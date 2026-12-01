@@ -122,22 +122,25 @@ class RecordingSyncWorker(
             .addFormDataPart("date", callDateMs.toString())
 
         var tempCopyFile: File? = null
-        if (matchedRecording != null) {
-            if (matchedRecording.directFile != null && matchedRecording.directFile.exists()) {
+        val recording = matchedRecording
+        if (recording != null) {
+            val directFile = recording.directFile
+            val recUri = recording.uri
+            if (directFile != null && directFile.exists()) {
                 multipart.addFormDataPart(
                     "file",
-                    matchedRecording.fileName,
-                    matchedRecording.directFile.asRequestBody(matchedRecording.mimeType.toMediaTypeOrNull())
+                    recording.fileName,
+                    directFile.asRequestBody(recording.mimeType.toMediaTypeOrNull())
                 )
-            } else if (matchedRecording.uri != null) {
-                applicationContext.contentResolver.openInputStream(matchedRecording.uri)?.use { input ->
-                    val tmp = File(applicationContext.cacheDir, matchedRecording.fileName)
+            } else if (recUri != null) {
+                applicationContext.contentResolver.openInputStream(recUri)?.use { input ->
+                    val tmp = File(applicationContext.cacheDir, recording.fileName)
                     tmp.outputStream().use { output -> input.copyTo(output) }
                     tempCopyFile = tmp
                     multipart.addFormDataPart(
                         "file",
-                        matchedRecording.fileName,
-                        tmp.asRequestBody(matchedRecording.mimeType.toMediaTypeOrNull())
+                        recording.fileName,
+                        tmp.asRequestBody(recording.mimeType.toMediaTypeOrNull())
                     )
                 }
             }
