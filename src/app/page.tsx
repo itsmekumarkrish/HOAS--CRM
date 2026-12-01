@@ -843,6 +843,7 @@ export default function HomePage() {
         {activeTab === 'dashboard' && (
           <RunoDashboard
             currentUser={currentUser}
+            users={users}
             leads={visibleLeads}
             calls={visibleCalls}
             dateRange={dateRange}
@@ -897,8 +898,28 @@ export default function HomePage() {
         )}
 
         {/* Admin-only screens */}
-        {isAdmin && activeTab === 'team' && <RunoLeaderboard />}
-        {isAdmin && activeTab === 'analytics' && <AnalyticsView calls={calls} />}
+        {isAdmin && activeTab === 'team' && (
+          <RunoLeaderboard
+            users={users}
+            calls={calls}
+            leads={leads}
+            dateRange={dateRange}
+            onChangeDateRange={setDateRange}
+            customFrom={customFrom}
+            customTo={customTo}
+          />
+        )}
+        {isAdmin && activeTab === 'analytics' && (
+          <AnalyticsView
+            calls={calls}
+            leads={leads}
+            users={users}
+            dateRange={dateRange}
+            onChangeDateRange={setDateRange}
+            customFrom={customFrom}
+            customTo={customTo}
+          />
+        )}
         {isAdmin && activeTab === 'missed' && (
           <MissedCallsView
             missedCalls={neverAttendedCalls}

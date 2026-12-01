@@ -21,11 +21,12 @@ import {
   Calendar,
 } from 'lucide-react';
 import { CallLog, CRMUser, Lead, TelecallerStats } from '@/types/crm';
-import { INITIAL_TELECALLERS } from '@/lib/mockData';
+import { computeEmployeeReports } from '@/lib/employeeStats';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 
 interface RunoDashboardProps {
   currentUser: CRMUser;
+  users: CRMUser[];
   leads: Lead[];
   calls: CallLog[];
   dateRange: DateRangeKey;
@@ -44,6 +45,7 @@ interface RunoDashboardProps {
 
 export default function RunoDashboard({
   currentUser,
+  users,
   leads,
   calls,
   dateRange,
@@ -59,7 +61,6 @@ export default function RunoDashboard({
   onManualSync,
   onNavigate,
 }: RunoDashboardProps) {
-  const [telecallers] = useState<TelecallerStats[]>(INITIAL_TELECALLERS);
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +78,35 @@ export default function RunoDashboard({
 
   const activeDateOptionLabel =
     DATE_OPTIONS.find((o) => o.id === dateRange)?.label ?? 'Today';
+
+  const customDays = (() => {
+    if (!customFrom || !customTo) return 1;
+    const diff = Math.round(
+      (new Date(customTo).getTime() - new Date(customFrom).getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return Math.max(1, diff + 1);
+  })();
+
+  const targetDays =
+    dateRange === 'today' || dateRange === 'yesterday'
+      ? 1
+      : dateRange === 'week'
+      ? 7
+      : dateRange === 'month' || dateRange === 'last_month'
+      ? 30
+      : dateRange === 'all_time'
+      ? 60
+      : customDays;
+
+  // All calls in the selected date range (for Team Employee-Wise breakdown)
+  const allRangeCalls = filterCallsByDateRange(calls, dateRange, customFrom, customTo);
+  const employeeReports = computeEmployeeReports(
+    users,
+    allRangeCalls,
+    leads,
+    targetDays,
+    dateRange === 'today'
+  );
 
   // Scope leads & calls when Admin filters by a specific agent
   const scopedLeads =
@@ -111,37 +141,22 @@ export default function RunoDashboard({
   // Match logged-in employee's stats (or Admin aggregate / selected agent)
   const targetAgentName =
     isAdmin && selectedAgent !== 'all' ? selectedAgent : currentUser.name;
-  const matchedAgent = telecallers.find(
-    (t) => t.name.toLowerCase() === targetAgentName.toLowerCase()
+  const matchedUser = users.find(
+    (u) => u.name.toLowerCase() === targetAgentName.toLowerCase()
   );
 
-  const customDays = (() => {
-    if (!customFrom || !customTo) return 1;
-    const diff = Math.round(
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    return Math.max(1, diff + 1);
-  })();
-
+  const activeEmployees = users.filter((u) => u.isActive && u.role === 'employee');
   const dailyTarget =
     isAdmin && selectedAgent === 'all'
-      ? telecallers.reduce((s, t) => s + t.targetCalls, 0)
-      : matchedAgent?.targetCalls ?? currentUser.targetCalls ?? 100;
-
-  const targetDays =
-    dateRange === 'today' || dateRange === 'yesterday'
-      ? 1
-      : dateRange === 'week'
-      ? 7
-      : dateRange === 'month' || dateRange === 'last_month'
-      ? 30
-      : dateRange === 'all_time'
-      ? 60
-      : customDays;
+      ? Math.max(
+          100,
+          activeEmployees.reduce((s, t) => s + (t.targetCalls || 100), 0)
+        )
+      : matchedUser?.targetCalls ?? currentUser.targetCalls ?? 100;
 
   const baseName =
     isAdmin && selectedAgent === 'all' ? `${currentUser.name} (Team Total)` : targetAgentName;
-  const baseAvatar = matchedAgent?.avatar ?? currentUser.avatar;
+  const baseAvatar = matchedUser?.avatar ?? currentUser.avatar;
 
   const me: TelecallerStats = {
     id: currentUser.id,
@@ -172,8 +187,8 @@ export default function RunoDashboard({
   const circ = 2 * Math.PI * radius;
   const offset = circ - (progressPct / 100) * circ;
 
-  // Derive Today's Follow-ups dynamically from live leads state
-  const todayFollowUps = leads
+  // Derive Today's Follow-ups dynamically from scoped leads state
+  const todayFollowUps = scopedLeads
     .filter((l) => {
       if (l.disposition === 'not_interested' || l.disposition === 'budget_mismatch' || l.disposition === 'closed_won') {
         return false;
@@ -189,17 +204,17 @@ export default function RunoDashboard({
     }));
 
   const buckets = [
-    { key: 'fresh', label: 'Fresh', count: leads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
-    { key: 'followup', label: 'Follow-up Today', count: leads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
-    { key: 'rnr_busy', label: 'RNR / Busy', count: leads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
-    { key: 'hot', label: 'Interested', count: leads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
-    { key: 'site', label: 'Assessments', count: leads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
-    { key: 'closed', label: '₹9,999 Paid', count: leads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
+    { key: 'fresh', label: 'Fresh', count: scopedLeads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
+    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+    { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
+    { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
+    { key: 'site', label: 'Assessments', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
+    { key: 'closed', label: '₹9,999 Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
   ];
 
-  const freshCount = leads.filter((l) => !l.disposition).length;
-  const rnrBusyCount = leads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
-  const followUpCount = leads.filter((l) => l.disposition === 'follow_up').length;
+  const freshCount = scopedLeads.filter((l) => !l.disposition).length;
+  const rnrBusyCount = scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
+  const followUpCount = scopedLeads.filter((l) => l.disposition === 'follow_up').length;
   const remainingTargetBucket =
     freshCount > 0 ? 'fresh' : rnrBusyCount > 0 ? 'rnr_busy' : followUpCount > 0 ? 'followup' : 'fresh';
 
@@ -326,7 +341,7 @@ export default function RunoDashboard({
                 className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-blue-400 cursor-pointer"
               >
                 <option value="all">All Agents</option>
-                {telecallers.map((t) => (
+                {employeeReports.map((t) => (
                   <option key={t.id} value={t.name}>
                     {t.name}
                   </option>
@@ -663,48 +678,95 @@ export default function RunoDashboard({
           </div>
         </div>
 
-        {/* ── Team Live Status (Admin Only) ── */}
+        {/* ── Employee-Wise Report (Admin Only) ── */}
         {isAdmin && (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-3 gap-2">
             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
               <Users className="w-4 h-4 text-teal-600" />
-              Team Live Status
+              Employee-Wise Report
             </h3>
-            <button
-              onClick={() => onNavigate('team')}
-              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
-            >
-              Leaderboard <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('analytics')}
+                className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline"
+              >
+                Full Report <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('team')}
+                className="text-xs text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-0.5 cursor-pointer"
+              >
+                Leaderboard <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           <div className="space-y-2">
-            {telecallers.map((agent) => (
-              <div key={agent.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                {/* Avatar */}
-                <div className="relative shrink-0">
-                  <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
-                    {agent.avatar}
-                  </div>
-                  <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${statusDot[agent.status]}`} />
-                </div>
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-slate-900 text-xs">{agent.name}</div>
-                  <div className="w-full bg-slate-200 rounded-full h-1 mt-1">
-                    <div
-                      className="bg-blue-500 h-1 rounded-full"
-                      style={{ width: `${Math.min(100, Math.round((agent.todayCalls / agent.targetCalls) * 100))}%` }}
+            {employeeReports.map((agent) => {
+              const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
+              const talkFmt =
+                agent.talkDurationSeconds >= 3600
+                  ? `${Math.floor(agent.talkDurationSeconds / 3600)}h ${Math.floor((agent.talkDurationSeconds % 3600) / 60)}m`
+                  : `${Math.floor(agent.talkDurationSeconds / 60)}m ${agent.talkDurationSeconds % 60}s`;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
+                  className={`w-full text-left flex items-center gap-3 p-2.5 rounded-2xl border transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
+                      : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100/80'
+                  }`}
+                >
+                  {/* Avatar */}
+                  <div className="relative shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
+                      {agent.avatar}
+                    </div>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                        agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
                     />
                   </div>
-                </div>
-                {/* Call count */}
-                <div className="shrink-0 text-right">
-                  <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.todayCalls}</div>
-                  <div className="text-[10px] text-slate-500 font-medium">calls</div>
-                </div>
-              </div>
-            ))}
+                  {/* Info */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
+                      {agent.role === 'admin' && (
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
+                      <span>{agent.connectedCalls} connected</span>
+                      <span>· {talkFmt}</span>
+                      {agent.assessmentsCount > 0 && (
+                        <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} assess</span>
+                      )}
+                      {agent.paidCount > 0 && (
+                        <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
+                      )}
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-1 mt-1.5">
+                      <div
+                        className="bg-blue-600 h-1 rounded-full transition-all"
+                        style={{ width: `${agent.targetPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  {/* Call count */}
+                  <div className="shrink-0 text-right">
+                    <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.totalCalls}</div>
+                    <div className="text-[10px] text-slate-500 font-medium">/{agent.targetCalls}</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
         )}

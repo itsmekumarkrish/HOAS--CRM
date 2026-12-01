@@ -87,8 +87,8 @@ const ADMIN_DROPDOWN_NAV: {
   },
   {
     id: 'analytics',
-    label: 'Analytics',
-    sublabel: 'Conversion funnel & call metrics',
+    label: 'Employee Report',
+    sublabel: 'Per-employee calls, talk time & CSV export',
     icon: <BarChart2 className="w-4 h-4 text-emerald-400" />,
   },
   {
