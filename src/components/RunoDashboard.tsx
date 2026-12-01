@@ -19,9 +19,11 @@ import {
   RefreshCw,
   WifiOff,
   Calendar,
+  AlertTriangle,
 } from 'lucide-react';
 import { CallLog, CRMUser, Lead, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
+import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 
 interface RunoDashboardProps {
@@ -41,6 +43,7 @@ interface RunoDashboardProps {
   pendingSyncCount: number;
   onManualSync: () => void;
   onNavigate: (tab: string, subFilter?: string) => void;
+  onCallLead?: (target: { name?: string; phone: string }) => void;
 }
 
 export default function RunoDashboard({
@@ -60,11 +63,18 @@ export default function RunoDashboard({
   pendingSyncCount,
   onManualSync,
   onNavigate,
+  onCallLead,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = currentUser.role === 'admin';
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -187,21 +197,13 @@ export default function RunoDashboard({
   const circ = 2 * Math.PI * radius;
   const offset = circ - (progressPct / 100) * circ;
 
-  // Derive Today's Follow-ups dynamically from scoped leads state
-  const todayFollowUps = scopedLeads
-    .filter((l) => {
-      if (l.disposition === 'not_interested' || l.disposition === 'budget_mismatch' || l.disposition === 'closed_won') {
-        return false;
-      }
-      return Boolean(l.nextFollowUp) || l.disposition === 'follow_up' || l.disposition === 'site_visit_scheduled';
-    })
-    .map((l) => ({
-      name: l.name,
-      time: l.nextFollowUp?.time || '11:00 AM',
-      note: l.nextFollowUp?.note || `${l.propertyInterest} follow-up`,
-      hot: l.disposition === 'interested_hot' || l.disposition === 'site_visit_scheduled',
-      agent: l.assignedAgent,
-    }));
+  // Derive Today's & Overdue Follow-ups dynamically by comparing schedule time against synced calls
+  const todayStr = toIsoDate(new Date(nowMs));
+  const allFollowUpItems = computeFollowUpItems(scopedLeads, scopedCalls, nowMs);
+  const todayFollowUps = allFollowUpItems.filter(
+    (f) => f.status === 'overdue' || f.date <= todayStr
+  );
+  const overdueFollowUps = todayFollowUps.filter((f) => f.status === 'overdue');
 
   const buckets = [
     { key: 'fresh', label: 'Fresh', count: scopedLeads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
@@ -698,12 +700,18 @@ export default function RunoDashboard({
         {/* ── Today's Follow-ups ── */}
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
           <div className="flex items-center justify-between mb-3 gap-2">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5 whitespace-nowrap min-w-0">
               <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
-              Today&apos;s Follow-ups
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-none tabular-nums">
+              <span className="truncate">Today&apos;s Follow-ups</span>
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-none tabular-nums shrink-0">
                 {todayFollowUps.length}
               </span>
+              {overdueFollowUps.length > 0 && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold animate-pulse shrink-0">
+                  <AlertTriangle className="w-2.5 h-2.5" />
+                  {overdueFollowUps.length} Missed
+                </span>
+              )}
             </h3>
             <button
               onClick={() => onNavigate('followups')}
@@ -713,25 +721,83 @@ export default function RunoDashboard({
             </button>
           </div>
           <div className="space-y-2 flex-1">
-            {todayFollowUps.slice(0, 4).map((f) => (
-              <div key={f.name} className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-slate-900 text-xs truncate">{f.name}</span>
-                    {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
-                  </div>
-                  <div className="text-[11px] text-slate-500 truncate mt-0.5">{f.note}</div>
-                </div>
-                <div className="shrink-0 flex flex-col items-end gap-1.5">
-                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg">
-                    {f.time}
-                  </span>
-                  <button className="p-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-colors">
-                    <Phone className="w-3 h-3 text-white" />
-                  </button>
-                </div>
+            {todayFollowUps.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-400 py-8">
+                No pending follow-ups for today.
               </div>
-            ))}
+            ) : (
+              todayFollowUps.slice(0, 4).map((f) => {
+                const isOverdue = f.status === 'overdue';
+                const isDone = f.status === 'completed';
+                return (
+                  <div
+                    key={f.id}
+                    className={`flex items-center justify-between p-3 rounded-2xl border gap-3 transition-colors ${
+                      isOverdue
+                        ? 'bg-rose-50/90 border-rose-200'
+                        : isDone
+                        ? 'bg-emerald-50/40 border-emerald-200/70'
+                        : 'bg-slate-50 border-slate-200/80'
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-900 text-xs truncate">
+                          {f.leadName}
+                        </span>
+                        {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
+                        {isOverdue && (
+                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
+                            Missed
+                          </span>
+                        )}
+                        {isDone && (
+                          <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">
+                            Called
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {isOverdue
+                          ? `Scheduled ${f.time} (${f.overdueLabel}) · Not called yet`
+                          : f.note}
+                      </div>
+                    </div>
+                    <div className="shrink-0 flex flex-col items-end gap-1.5">
+                      <span
+                        className={`text-[10px] font-bold border px-2 py-0.5 rounded-lg whitespace-nowrap ${
+                          isOverdue
+                            ? 'text-rose-700 bg-white border-rose-300'
+                            : isDone
+                            ? 'text-emerald-700 bg-white border-emerald-200'
+                            : 'text-blue-700 bg-blue-50 border-blue-200'
+                        }`}
+                      >
+                        {isOverdue ? f.overdueLabel : f.time}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onCallLead) {
+                            onCallLead({ name: f.leadName, phone: f.phone });
+                          } else {
+                            window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                          }
+                        }}
+                        title={`Call ${f.leadName}`}
+                        className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                          isOverdue
+                            ? 'bg-rose-600 hover:bg-rose-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
+                        }`}
+                      >
+                        <Phone className="w-3 h-3 text-white" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 

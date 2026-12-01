@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Phone,
@@ -11,83 +11,47 @@ import {
   Star,
   CalendarDays,
   List,
+  AlertTriangle,
+  CheckCircle,
 } from 'lucide-react';
-import { CRMUser, Lead } from '@/types/crm';
-
-interface FollowUpItem {
-  id: string;
-  leadName: string;
-  phone: string;
-  time: string;
-  note: string;
-  hot: boolean;
-  date: string; // 'YYYY-MM-DD'
-  agent: string;
-}
-
-function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-  if (!match) return 0;
-  let hours = parseInt(match[1], 10);
-  const mins = parseInt(match[2], 10);
-  const period = match[3]?.toUpperCase();
-  if (period === 'PM' && hours !== 12) hours += 12;
-  if (period === 'AM' && hours === 12) hours = 0;
-  return hours * 60 + mins;
-}
+import { CallLog, CRMUser, Lead } from '@/types/crm';
+import {
+  computeFollowUpItems,
+  FollowUpAlertItem,
+  parseTimeToMinutes,
+  toIsoDate,
+} from '@/lib/followUps';
 
 const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface RunoFollowUpViewProps {
   currentUser: CRMUser;
   leads: Lead[];
+  calls?: CallLog[];
   onCallLead?: (target: { name?: string; phone: string }) => void;
 }
 
-export default function RunoFollowUpView({ currentUser, leads, onCallLead }: RunoFollowUpViewProps) {
-  const todayStr = useMemo(() => toIsoDate(new Date()), []);
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+export default function RunoFollowUpView({
+  currentUser,
+  leads,
+  calls = [],
+  onCallLead,
+}: RunoFollowUpViewProps) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const todayStr = useMemo(() => toIsoDate(new Date(nowMs)), [nowMs]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toIsoDate(new Date()));
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
 
-  // Derive follow-ups dynamically from live leads state
-  const dynamicFollowUps: FollowUpItem[] = useMemo(() => {
-    return leads
-      .filter((l) => {
-        if (
-          l.disposition === 'not_interested' ||
-          l.disposition === 'budget_mismatch' ||
-          l.disposition === 'closed_won'
-        ) {
-          return false;
-        }
-        return (
-          Boolean(l.nextFollowUp) ||
-          l.disposition === 'follow_up' ||
-          l.disposition === 'site_visit_scheduled'
-        );
-      })
-      .map((l) => ({
-        id: l.id,
-        leadName: l.name,
-        phone: l.phone,
-        time: l.nextFollowUp?.time || '11:00 AM',
-        note: l.nextFollowUp?.note || `${l.propertyInterest} follow-up`,
-        hot: l.disposition === 'interested_hot' || l.disposition === 'site_visit_scheduled',
-        date:
-          l.nextFollowUp?.date && l.nextFollowUp.date >= todayStr
-            ? l.nextFollowUp.date
-            : todayStr,
-        agent: l.assignedAgent,
-      }));
-  }, [leads, todayStr]);
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Derive follow-ups dynamically with call-sync & overdue comparison
+  const dynamicFollowUps: FollowUpAlertItem[] = useMemo(() => {
+    return computeFollowUpItems(leads, calls, nowMs);
+  }, [leads, calls, nowMs]);
 
   const scopedFollowUps = useMemo(() => {
     return currentUser.role === 'admin'
@@ -96,6 +60,11 @@ export default function RunoFollowUpView({ currentUser, leads, onCallLead }: Run
           (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
         );
   }, [currentUser, dynamicFollowUps]);
+
+  const overdueFollowUps = useMemo(
+    () => scopedFollowUps.filter((f) => f.status === 'overdue'),
+    [scopedFollowUps]
+  );
 
   // Count follow-ups per date
   const countByDate = useMemo(() => {
@@ -360,6 +329,62 @@ export default function RunoFollowUpView({ currentUser, leads, onCallLead }: Run
         )}
       </div>
 
+      {/* ── Overdue / Missed Follow-ups Alert Banner ── */}
+      {overdueFollowUps.length > 0 && (
+        <div className="bg-rose-50 border border-rose-200 rounded-3xl p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-rose-900 text-sm leading-tight">
+                  {overdueFollowUps.length} Missed / Overdue Follow-up{overdueFollowUps.length === 1 ? '' : 's'}
+                </h3>
+                <p className="text-[11px] text-rose-700 font-medium">
+                  Scheduled callback time passed without a synced call
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {overdueFollowUps.map((f) => (
+              <div
+                key={`overdue-${f.id}`}
+                className="bg-white rounded-2xl border border-rose-200 p-3 flex items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-slate-900 text-xs truncate">{f.leadName}</span>
+                    <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
+                      {f.overdueLabel}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {f.date === todayStr ? 'Today' : f.date} at {f.time} · {f.agent.split(' ')[0]}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onCallLead) {
+                      onCallLead({ name: f.leadName, phone: f.phone });
+                    } else {
+                      window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                    }
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1 bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold px-3 py-2 rounded-xl cursor-pointer transition-colors"
+                >
+                  <Phone className="w-3 h-3" />
+                  Call Now
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Section Heading ── */}
       <div className="flex items-center justify-between px-1">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -378,22 +403,50 @@ export default function RunoFollowUpView({ currentUser, leads, onCallLead }: Run
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {followUpsForDate.map((f) => (
+          {followUpsForDate.map((f) => {
+            const isOverdue = f.status === 'overdue';
+            const isDone = f.status === 'completed';
+            return (
             <div
               key={f.id}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-3"
+              className={`bg-white rounded-2xl border shadow-sm p-4 space-y-3 ${
+                isOverdue
+                  ? 'border-rose-300 ring-1 ring-rose-100'
+                  : isDone
+                  ? 'border-emerald-200'
+                  : 'border-slate-200/90'
+              }`}
             >
               {/* Row 1: Name + time */}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-slate-900 text-sm truncate">{f.leadName}</span>
                     {f.hot && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />}
+                    {isOverdue && (
+                      <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                        Missed · {f.overdueLabel}
+                      </span>
+                    )}
+                    {isDone && (
+                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                        <CheckCircle className="w-2.5 h-2.5" />
+                        Called
+                      </span>
+                    )}
                   </div>
                   <div className="font-mono text-xs text-slate-500 mt-0.5">{f.phone}</div>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1">
-                  <span className="flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-xl">
+                  <span
+                    className={`flex items-center gap-1 text-xs font-bold border px-2.5 py-1 rounded-xl ${
+                      isOverdue
+                        ? 'text-rose-700 bg-rose-50 border-rose-200'
+                        : isDone
+                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                        : 'text-blue-700 bg-blue-50 border-blue-200'
+                    }`}
+                  >
                     <Clock className="w-3 h-3" />
                     {f.time}
                   </span>
@@ -416,7 +469,11 @@ export default function RunoFollowUpView({ currentUser, leads, onCallLead }: Run
                       window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
                     }
                   }}
-                  className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+                  className={`flex-1 flex items-center justify-center gap-1.5 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer ${
+                    isOverdue
+                      ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
+                      : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
+                  }`}
                 >
                   <Phone className="w-3.5 h-3.5" />
                   Call Now
@@ -435,7 +492,8 @@ export default function RunoFollowUpView({ currentUser, leads, onCallLead }: Run
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

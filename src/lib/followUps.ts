@@ -1,0 +1,158 @@
+import { CallLog, Lead } from '@/types/crm';
+
+export type FollowUpStatus = 'overdue' | 'upcoming' | 'completed';
+
+export interface FollowUpAlertItem {
+  id: string;
+  leadName: string;
+  phone: string;
+  time: string;
+  note: string;
+  hot: boolean;
+  date: string; // YYYY-MM-DD
+  agent: string;
+  scheduledAtMs: number;
+  status: FollowUpStatus;
+  overdueMinutes: number;
+  overdueLabel: string;
+  lastSyncedCallAt?: string;
+}
+
+export function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function normalizePhone10(phone: string): string {
+  return (phone || '').replace(/\D/g, '').slice(-10);
+}
+
+export function parseTimeTo24h(timeStr: string): { hours: number; minutes: number } {
+  const match = (timeStr || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return { hours: 11, minutes: 0 };
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3]?.toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  return {
+    hours: Math.max(0, Math.min(23, hours)),
+    minutes: Math.max(0, Math.min(59, minutes)),
+  };
+}
+
+export function parseTimeToMinutes(timeStr: string): number {
+  const { hours, minutes } = parseTimeTo24h(timeStr);
+  return hours * 60 + minutes;
+}
+
+export function formatTimeDisplay(timeStr: string): string {
+  const { hours, minutes } = parseTimeTo24h(timeStr);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const h12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${String(h12).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${period}`;
+}
+
+function formatOverdueDuration(diffMinutes: number): string {
+  if (diffMinutes < 60) return `${Math.max(1, diffMinutes)}m late`;
+  const hrs = Math.floor(diffMinutes / 60);
+  const mins = diffMinutes % 60;
+  if (hrs >= 24) {
+    const days = Math.floor(hrs / 24);
+    return days === 1 ? '1 day late' : `${days} days late`;
+  }
+  return mins > 0 ? `${hrs}h ${mins}m late` : `${hrs}h late`;
+}
+
+/**
+ * Computes live follow-up items and checks `calls` to detect whether an overdue
+ * follow-up still has NO synced callback after its scheduled time.
+ */
+export function computeFollowUpItems(
+  leads: Lead[],
+  calls: CallLog[],
+  nowMs = Date.now()
+): FollowUpAlertItem[] {
+  const todayStr = toIsoDate(new Date(nowMs));
+
+  const callsByPhone = new Map<string, CallLog[]>();
+  for (const c of calls) {
+    const key = normalizePhone10(c.callerNumber);
+    if (!key) continue;
+    const list = callsByPhone.get(key) ?? [];
+    list.push(c);
+    callsByPhone.set(key, list);
+  }
+
+  return leads
+    .filter((l) => {
+      if (
+        l.disposition === 'not_interested' ||
+        l.disposition === 'budget_mismatch' ||
+        l.disposition === 'closed_won'
+      ) {
+        return false;
+      }
+      return (
+        Boolean(l.nextFollowUp) ||
+        l.disposition === 'follow_up' ||
+        l.disposition === 'site_visit_scheduled'
+      );
+    })
+    .map((l) => {
+      const rawDate = l.nextFollowUp?.date;
+      // Preserve real 2026-11+ dates (including missed past days), map old seed dates to today
+      const date = rawDate && rawDate >= '2026-11-01' ? rawDate : todayStr;
+      const rawTime = l.nextFollowUp?.time || '11:00 AM';
+      const [y, m, d] = date.split('-').map(Number);
+      const { hours, minutes } = parseTimeTo24h(rawTime);
+      const scheduledAtMs = new Date(y, (m || 1) - 1, d || 1, hours, minutes, 0, 0).getTime();
+
+      const phoneKey = normalizePhone10(l.phone);
+      const matchingCalls = phoneKey ? callsByPhone.get(phoneKey) ?? [] : [];
+      // A call synced at/after (scheduledAt - 15m) satisfies the follow-up
+      const followUpThresholdMs = scheduledAtMs - 15 * 60 * 1000;
+      const completedCall = matchingCalls
+        .filter((c) => new Date(c.timestamp).getTime() >= followUpThresholdMs)
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+
+      let status: FollowUpStatus = 'upcoming';
+      let overdueMinutes = 0;
+      let overdueLabel = '';
+
+      if (completedCall) {
+        status = 'completed';
+      } else if (nowMs > scheduledAtMs) {
+        status = 'overdue';
+        overdueMinutes = Math.max(1, Math.round((nowMs - scheduledAtMs) / 60000));
+        overdueLabel = formatOverdueDuration(overdueMinutes);
+      }
+
+      return {
+        id: l.id,
+        leadName: l.name,
+        phone: l.phone,
+        time: formatTimeDisplay(rawTime),
+        note: l.nextFollowUp?.note || `${l.propertyInterest} follow-up`,
+        hot: l.disposition === 'interested_hot' || l.disposition === 'site_visit_scheduled',
+        date,
+        agent: l.assignedAgent,
+        scheduledAtMs,
+        status,
+        overdueMinutes,
+        overdueLabel,
+        lastSyncedCallAt: completedCall?.timestamp,
+      };
+    })
+    .sort((a, b) => {
+      const rank: Record<FollowUpStatus, number> = {
+        overdue: 0,
+        upcoming: 1,
+        completed: 2,
+      };
+      if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+      return a.scheduledAtMs - b.scheduledAtMs;
+    });
+}

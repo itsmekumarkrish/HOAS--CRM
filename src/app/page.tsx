@@ -17,6 +17,7 @@ import RunoAttendanceView from '@/components/RunoAttendanceView';
 import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { computeFollowUpItems } from '@/lib/followUps';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, RunoDisposition, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
@@ -446,6 +447,9 @@ export default function HomePage() {
     : calls.filter((c) => c.agentName.toLowerCase() === currentUser.name.toLowerCase());
 
   const neverAttendedCalls = visibleCalls.filter((c) => c.callType === 'missed' && !c.isAttended);
+  const overdueFollowUpsCount = computeFollowUpItems(visibleLeads, visibleCalls).filter(
+    (f) => f.status === 'overdue'
+  ).length;
 
   const handleOpenEditCall = (call: CallLog) => {
     const cleanTarget = call.callerNumber.replace(/\D/g, '').slice(-10);
@@ -813,6 +817,7 @@ export default function HomePage() {
           setIsPostCallModalOpen(true);
         }}
         missedCallsCount={neverAttendedCalls.length}
+        overdueFollowUpsCount={overdueFollowUpsCount}
         currentUser={currentUser}
         onLogout={handleLogout}
       />
@@ -859,6 +864,7 @@ export default function HomePage() {
             pendingSyncCount={pendingSyncQueue.length}
             onManualSync={handleManualSync}
             onNavigate={handleDashboardNavigate}
+            onCallLead={handleStartSimCall}
           />
         )}
         {activeTab === 'leads' && (
@@ -885,6 +891,7 @@ export default function HomePage() {
           <RunoFollowUpView
             currentUser={currentUser}
             leads={visibleLeads}
+            calls={visibleCalls}
             onCallLead={handleStartSimCall}
           />
         )}

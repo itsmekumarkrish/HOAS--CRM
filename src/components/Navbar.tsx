@@ -36,6 +36,7 @@ interface NavbarProps {
   setActiveTab: (tab: TabId) => void;
   onOpenPostCallModal: () => void;
   missedCallsCount: number;
+  overdueFollowUpsCount?: number;
   currentUser: CRMUser;
   onLogout: () => void;
 }
@@ -110,6 +111,7 @@ export default function Navbar({
   setActiveTab,
   onOpenPostCallModal,
   missedCallsCount,
+  overdueFollowUpsCount = 0,
   currentUser,
   onLogout,
 }: NavbarProps) {
@@ -173,6 +175,11 @@ export default function Navbar({
                   >
                     {tab.icon}
                     <span>{tab.label}</span>
+                    {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold animate-pulse">
+                        {overdueFollowUpsCount}
+                      </span>
+                    )}
                   </button>
                 ))}
 
@@ -198,6 +205,11 @@ export default function Navbar({
                       {tab.id === 'missed' && missedCallsCount > 0 && (
                         <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold">
                           {missedCallsCount}
+                        </span>
+                      )}
+                      {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
+                        <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold animate-pulse">
+                          {overdueFollowUpsCount}
                         </span>
                       )}
                     </button>
@@ -338,6 +350,11 @@ export default function Navbar({
               {tab.id === 'leads' && missedCallsCount > 0 && (
                 <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center">
                   {missedCallsCount}
+                </span>
+              )}
+              {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
+                <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center animate-pulse">
+                  {overdueFollowUpsCount}
                 </span>
               )}
             </button>
