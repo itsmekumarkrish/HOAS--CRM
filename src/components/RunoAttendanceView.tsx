@@ -32,28 +32,28 @@ const BREAK_PRESETS: {
   icon: 'coffee' | 'lunch';
   activeBg: string;
 }[] = [
-  {
-    type: 'morning_break',
-    label: 'Morning Break',
-    schedule: '11:15 AM',
-    icon: 'coffee',
-    activeBg: 'bg-amber-500 text-white',
-  },
-  {
-    type: 'lunch',
-    label: 'Lunch Break',
-    schedule: '1:00 PM – 2:00 PM',
-    icon: 'lunch',
-    activeBg: 'bg-orange-500 text-white',
-  },
-  {
-    type: 'evening_break',
-    label: 'Evening Break',
-    schedule: '5:15 PM – 5:30 PM',
-    icon: 'coffee',
-    activeBg: 'bg-purple-600 text-white',
-  },
-];
+    {
+      type: 'morning_break',
+      label: 'Morning Break',
+      schedule: '11:15 AM',
+      icon: 'coffee',
+      activeBg: 'bg-amber-500 text-white',
+    },
+    {
+      type: 'lunch',
+      label: 'Lunch Break',
+      schedule: '1:00 PM – 2:00 PM',
+      icon: 'lunch',
+      activeBg: 'bg-orange-500 text-white',
+    },
+    {
+      type: 'evening_break',
+      label: 'Evening Break',
+      schedule: '5:15 PM – 5:30 PM',
+      icon: 'coffee',
+      activeBg: 'bg-purple-600 text-white',
+    },
+  ];
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -171,23 +171,22 @@ export default function RunoAttendanceView({
           </div>
 
           <span
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${
-              !myTodayRecord
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${!myTodayRecord
                 ? 'bg-slate-700 text-slate-200'
                 : myTodayRecord.checkOutTime
-                ? 'bg-teal-500/20 text-teal-300 border border-teal-400/30'
-                : activeBreak
-                ? 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
-                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-            }`}
+                  ? 'bg-teal-500/20 text-teal-300 border border-teal-400/30'
+                  : activeBreak
+                    ? 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+              }`}
           >
             {!myTodayRecord
               ? 'Not Checked In'
               : myTodayRecord.checkOutTime
-              ? 'Shift Completed'
-              : activeBreak
-              ? `On ${activeBreak.label}`
-              : 'Working'}
+                ? 'Shift Completed'
+                : activeBreak
+                  ? `On ${activeBreak.label}`
+                  : 'Working'}
           </span>
         </div>
 
@@ -200,9 +199,8 @@ export default function RunoAttendanceView({
             </div>
             {myTodayRecord && (
               <div
-                className={`text-[10px] font-bold mt-0.5 ${
-                  myTodayRecord.isLate ? 'text-amber-300' : 'text-emerald-300'
-                }`}
+                className={`text-[10px] font-bold mt-0.5 ${myTodayRecord.isLate ? 'text-amber-300' : 'text-emerald-300'
+                  }`}
               >
                 {myTodayRecord.isLate ? 'Late' : 'On Time'}
               </div>
@@ -381,9 +379,8 @@ export default function RunoAttendanceView({
                         <div className="font-bold text-slate-900 text-xs truncate">{emp.name}</div>
                         <div className="text-[11px] text-slate-500 font-mono">
                           {rec
-                            ? `In: ${fmtTime(rec.checkInTime)}${
-                                rec.checkOutTime ? ` · Out: ${fmtTime(rec.checkOutTime)}` : ''
-                              }`
+                            ? `In: ${fmtTime(rec.checkInTime)}${rec.checkOutTime ? ` · Out: ${fmtTime(rec.checkOutTime)}` : ''
+                            }`
                             : 'Not checked in yet'}
                         </div>
                       </div>
@@ -397,11 +394,10 @@ export default function RunoAttendanceView({
                       )}
                       {rec ? (
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${
-                            rec.isLate
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${rec.isLate
                               ? 'bg-amber-50 text-amber-700 border-amber-200'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }`}
+                            }`}
                         >
                           {rec.isLate && <AlertTriangle className="w-2.5 h-2.5" />}
                           {rec.isLate ? 'Late' : 'On Time'}
@@ -450,11 +446,10 @@ export default function RunoAttendanceView({
                 </div>
                 <div className="text-right">
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                      r.isLate
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${r.isLate
                         ? 'bg-amber-50 text-amber-700 border-amber-200'
                         : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    }`}
+                      }`}
                   >
                     {r.isLate ? 'Late' : 'On Time'}
                   </span>
