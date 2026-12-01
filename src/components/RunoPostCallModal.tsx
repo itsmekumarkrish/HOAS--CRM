@@ -508,7 +508,7 @@ export default function RunoPostCallModal({
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <label className="text-[11px] font-semibold text-slate-500 block mb-1">
                         Current Stay &amp; Rent
                       </label>
@@ -517,10 +517,10 @@ export default function RunoPostCallModal({
                         placeholder="e.g. Rented · ₹20k/mo"
                         value={propertyInterest}
                         onChange={(e) => setPropertyInterest(e.target.value)}
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                        className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="text-[11px] font-semibold text-slate-500 block mb-1">
                         Family Income / Mo
                       </label>
@@ -529,7 +529,7 @@ export default function RunoPostCallModal({
                         placeholder="e.g. ₹85,000/mo"
                         value={budget}
                         onChange={(e) => setBudget(e.target.value)}
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                        className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
                       />
                     </div>
                   </div>
@@ -698,7 +698,7 @@ export default function RunoPostCallModal({
                     onClick={() => setSelectedDisp(isActive ? null : d)}
                     className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${
                       isActive
-                        ? `${cfg.color} border-transparent shadow-xs ring-2 ring-offset-1 ring-blue-500/30`
+                        ? `${cfg.color} border-transparent shadow-sm`
                         : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
                     }`}
                   >
@@ -721,24 +721,28 @@ export default function RunoPostCallModal({
                   Schedule Follow-up
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="text-[11px] text-blue-700 font-semibold block mb-1">Date</label>
+                  <div className="min-w-0">
+                    <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      <span>Date</span>
+                    </label>
                     <input
                       type="date"
                       value={followUpDate}
                       onChange={(e) => setFollowUpDate(e.target.value)}
-                      className="w-full border border-blue-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
+                      className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
                     />
                   </div>
-                  <div>
-                    <label className="text-[11px] text-blue-700 font-semibold block mb-1 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />Time
+                  <div className="min-w-0">
+                    <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>Time</span>
                     </label>
                     <input
                       type="time"
                       value={followUpTime}
                       onChange={(e) => setFollowUpTime(e.target.value)}
-                      className="w-full border border-blue-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
+                      className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
                     />
                   </div>
                 </div>
