@@ -92,15 +92,15 @@ const DISPOSITION_ORDER: RunoDisposition[] = [
   'closed_won',
 ];
 
-const DISPOSITION_DOT: Record<RunoDisposition, string> = {
-  interested_hot: 'bg-emerald-500',
-  site_visit_scheduled: 'bg-purple-600',
-  follow_up: 'bg-blue-600',
-  rnr: 'bg-amber-500',
-  busy: 'bg-slate-400',
-  budget_mismatch: 'bg-orange-500',
-  not_interested: 'bg-rose-500',
-  closed_won: 'bg-teal-600',
+const DISPOSITION_STYLES: Record<RunoDisposition, { dot: string; active: string }> = {
+  interested_hot: { dot: 'bg-emerald-500', active: 'bg-emerald-500 text-white' },
+  site_visit_scheduled: { dot: 'bg-purple-600', active: 'bg-purple-600 text-white' },
+  follow_up: { dot: 'bg-blue-600', active: 'bg-blue-600 text-white' },
+  rnr: { dot: 'bg-amber-500', active: 'bg-amber-500 text-white' },
+  busy: { dot: 'bg-slate-600', active: 'bg-slate-700 text-white' },
+  budget_mismatch: { dot: 'bg-orange-500', active: 'bg-orange-500 text-white' },
+  not_interested: { dot: 'bg-rose-500', active: 'bg-rose-500 text-white' },
+  closed_won: { dot: 'bg-teal-600', active: 'bg-teal-600 text-white' },
 };
 
 const LEAD_TYPE_CHIPS = [
@@ -690,7 +690,7 @@ export default function RunoPostCallModal({
               {DISPOSITION_ORDER.map((d) => {
                 const cfg = RUNO_DISPOSITIONS[d];
                 const isActive = selectedDisp === d;
-                const dotClass = DISPOSITION_DOT[d];
+                const style = DISPOSITION_STYLES[d];
                 return (
                   <button
                     key={d}
@@ -698,13 +698,13 @@ export default function RunoPostCallModal({
                     onClick={() => setSelectedDisp(isActive ? null : d)}
                     className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${
                       isActive
-                        ? `${cfg.color} border-transparent shadow-sm`
+                        ? `${style.active} border-transparent shadow-sm`
                         : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : dotClass
+                        isActive ? 'bg-white' : style.dot
                       }`}
                     />
                     <span className="leading-snug flex-1">{cfg.label}</span>

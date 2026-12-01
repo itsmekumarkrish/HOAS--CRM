@@ -73,8 +73,8 @@ export const RUNO_DISPOSITIONS: Record<
   },
   busy: {
     label: 'Busy / Disconnected',
-    color: 'bg-slate-500 text-white',
-    badge: 'bg-slate-50 text-slate-700 border-slate-200',
+    color: 'bg-slate-700 text-white',
+    badge: 'bg-slate-100 text-slate-700 border-slate-300',
   },
   budget_mismatch: {
     label: 'Already Owns / Low Eligibility',
