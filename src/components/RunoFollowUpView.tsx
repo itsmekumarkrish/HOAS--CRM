@@ -72,6 +72,24 @@ export default function RunoFollowUpView({
     return map;
   }, [scopedFollowUps]);
 
+  const scheduledDates = useMemo(() => {
+    return Object.entries(countByDate)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, 6);
+  }, [countByDate]);
+
+  const summaryCounts = useMemo(() => {
+    let overdue = 0;
+    let completed = 0;
+    let upcoming = 0;
+    for (const f of scopedFollowUps) {
+      if (f.status === 'overdue') overdue += 1;
+      else if (f.status === 'completed') completed += 1;
+      else upcoming += 1;
+    }
+    return { overdue, completed, upcoming };
+  }, [scopedFollowUps]);
+
   // Build 7-day Monday-start week around anchorDate
   const weekDays = useMemo(() => {
     const start = new Date(anchorDate);
@@ -177,8 +195,10 @@ export default function RunoFollowUpView({
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0 lg:items-start">
+      {/* ── Left Column (Desktop): Calendar + Quick Overview ── */}
+      <div className="lg:col-span-5 space-y-4">
       {/* ── Calendar Card ── */}
-      <div className="lg:col-span-5 bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
+      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
         {/* Top Row: Title + Month/Year + Controls */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5">
@@ -340,6 +360,76 @@ export default function RunoFollowUpView({
         )}
       </div>
 
+      {/* Desktop-Only: Schedule Summary & Active Dates */}
+      <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+            Schedule Summary
+          </h3>
+          <span className="text-[11px] font-semibold text-slate-400">
+            {scopedFollowUps.length} total alerts
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-2.5 text-center">
+            <div className="text-base font-extrabold text-blue-700 tabular-nums">{summaryCounts.upcoming}</div>
+            <div className="text-[10px] font-bold text-blue-600 mt-0.5">Upcoming</div>
+          </div>
+          <div className="bg-rose-50/70 border border-rose-100 rounded-xl p-2.5 text-center">
+            <div className="text-base font-extrabold text-rose-700 tabular-nums">{summaryCounts.overdue}</div>
+            <div className="text-[10px] font-bold text-rose-600 mt-0.5">Missed</div>
+          </div>
+          <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-center">
+            <div className="text-base font-extrabold text-emerald-700 tabular-nums">{summaryCounts.completed}</div>
+            <div className="text-[10px] font-bold text-emerald-600 mt-0.5">Called</div>
+          </div>
+        </div>
+
+        {scheduledDates.length > 0 && (
+          <div className="border-t border-slate-100 pt-3 space-y-2">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              Jump to Scheduled Date
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {scheduledDates.map(([iso, cnt]) => {
+                const isSel = iso === selectedDate;
+                const [y, m, d] = iso.split('-').map(Number);
+                const label = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                });
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDate(iso);
+                      setAnchorDate(new Date(y, (m || 1) - 1, d || 1));
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      isSel
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <span>{iso === todayStr ? `Today (${label})` : label}</span>
+                    <span
+                      className={`text-[10px] px-1.5 rounded-full tabular-nums ${
+                        isSel ? 'bg-blue-500 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                      }`}
+                    >
+                      {cnt}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+      </div>
+
       {/* ── Right Column (Desktop): Follow-up Schedule List ── */}
       <div className="lg:col-span-7 space-y-4">
       {/* ── Section Heading ── */}
@@ -367,7 +457,9 @@ export default function RunoFollowUpView({
           No follow-ups scheduled for {selectedDate === todayStr ? 'today' : selectedDateDisplay}.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3">
+        <>
+        {/* Mobile & Tablet Follow-up Cards (Unchanged) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
           {followUpsForDate.map((f) => {
             const isOverdue = f.status === 'overdue';
             const isDone = f.status === 'completed';
@@ -470,6 +562,123 @@ export default function RunoFollowUpView({
             );
           })}
         </div>
+
+        {/* Desktop Agenda List (lg+ only) */}
+        <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="divide-y divide-slate-100">
+            {followUpsForDate.map((f) => {
+              const isOverdue = f.status === 'overdue';
+              const isDone = f.status === 'completed';
+              return (
+                <div
+                  key={`desk-fu-row-${f.id}`}
+                  className={`flex items-center justify-between gap-4 px-4 py-3.5 transition-colors ${
+                    isOverdue
+                      ? 'bg-rose-50/60 hover:bg-rose-50'
+                      : isDone
+                      ? 'bg-emerald-50/30 hover:bg-emerald-50/50'
+                      : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  {/* Time Pill */}
+                  <div className="shrink-0 w-24">
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-bold border px-2.5 py-1 rounded-xl whitespace-nowrap ${
+                        isOverdue
+                          ? 'text-rose-700 bg-white border-rose-200'
+                          : isDone
+                          ? 'text-emerald-700 bg-white border-emerald-200'
+                          : 'text-blue-700 bg-blue-50 border-blue-200'
+                      }`}
+                    >
+                      <Clock className="w-3 h-3 shrink-0" />
+                      {f.time}
+                    </span>
+                  </div>
+
+                  {/* Client & Note */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                        className="font-bold text-slate-900 hover:text-blue-600 text-sm truncate cursor-pointer transition-colors"
+                        title="View Customer History"
+                      >
+                        {f.leadName}
+                      </button>
+                      <span className="font-mono text-xs text-slate-500">{f.phone}</span>
+                      {f.hot && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />}
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        · {f.agent.split(' ')[0]}
+                      </span>
+                      {isOverdue && (
+                        <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                          Missed · {f.overdueLabel}
+                        </span>
+                      )}
+                      {isDone && (
+                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                          <CheckCircle className="w-2.5 h-2.5" />
+                          Called
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 truncate mt-0.5" title={f.note}>
+                      {f.note}
+                    </p>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="shrink-0 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onCallLead) {
+                          onCallLead({ name: f.leadName, phone: f.phone });
+                        } else {
+                          window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-bold transition-colors cursor-pointer ${
+                        isOverdue
+                          ? 'bg-rose-600 hover:bg-rose-500'
+                          : 'bg-emerald-600 hover:bg-emerald-500'
+                      }`}
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Call
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const msg = encodeURIComponent(
+                          `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
+                        );
+                        window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                      }}
+                      className="p-1.5 rounded-lg bg-[#25D366] hover:bg-[#20BD5A] text-white transition-colors cursor-pointer"
+                      title="WhatsApp"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </button>
+                    {onViewHistory && (
+                      <button
+                        type="button"
+                        onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                        className="p-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition-colors cursor-pointer"
+                        title="View 1st, 2nd, 3rd Call History"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        </>
       )}
       </div>
       </div>
