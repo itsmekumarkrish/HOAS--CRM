@@ -128,6 +128,12 @@ class MainActivity : AppCompatActivity() {
         deliverPendingPostCallIfReady()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deliverPendingPostCallIfReady()
+    }
+
     override fun onDestroy() {
         unregisterReceiver(callSyncedReceiver)
         super.onDestroy()

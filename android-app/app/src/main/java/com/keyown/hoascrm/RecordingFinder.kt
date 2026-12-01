@@ -3,6 +3,7 @@ package com.keyown.hoascrm
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
@@ -15,23 +16,39 @@ data class MatchedRecording(
 )
 
 /**
- * Searches MediaStore Audio & common OEM Call Recorder folders (Samsung, Xiaomi/MIUI,
- * OnePlus, Vivo, Oppo, Realme) to match the recording written during the active SIM call.
+ * Searches MediaStore Audio (including RELATIVE_PATH on Android 10+) and recursively
+ * scans OEM Call Recorder folders (OnePlus/Oppo/Realme, Samsung, Xiaomi/MIUI, Vivo,
+ * Motorola, etc.) to match the audio file written during the SIM call.
  */
 object RecordingFinder {
 
-    private val KNOWN_OEM_DIRS = listOf(
-        "Recordings/Call",
+    private val KNOWN_OEM_ROOTS = listOf(
         "Recordings",
-        "MIUI/sound_recorder/call_rec",
-        "Record/Call",
+        "Music/Recordings",
+        "Music/Record",
+        "Record",
+        "MIUI/sound_recorder",
+        "SoundRecorder",
         "CallRecordings",
-        "Music/Recordings/Call Recordings",
-        "Sounds/CallRecord",
-        "Audio/Call"
+        "Sounds",
+        "Recorder",
+        "PhoneRecord",
+        "Audio"
     )
 
-    private val AUDIO_EXTS = setOf("m4a", "mp3", "amr", "3gp", "wav", "ogg", "aac", "opus")
+    private val EXCLUDED_KEYWORDS = listOf(
+        "whatsapp",
+        "telegram",
+        "ringtone",
+        "notification",
+        "alarm",
+        "podcast",
+        "audiobook"
+    )
+
+    private val AUDIO_EXTS = setOf(
+        "m4a", "mp3", "amr", "3gp", "3gpp", "wav", "ogg", "aac", "opus", "awb", "flac"
+    )
 
     fun findLatestRecording(
         context: Context,
@@ -40,14 +57,14 @@ object RecordingFinder {
         phoneNumber: String?
     ): MatchedRecording? {
         val windowStartSec = (callStartMs - 20_000L) / 1000L
-        val windowEndSec = (callEndMs + 30_000L) / 1000L
+        val windowEndSec = (System.currentTimeMillis() + 30_000L) / 1000L
         val lastDigits = phoneNumber?.replace(Regex("[^0-9]"), "")?.takeLast(6)
 
-        // 1. Query MediaStore Audio (works on Android 10–14+ with READ_MEDIA_AUDIO)
+        // 1. Query MediaStore Audio (Android 10-14+ friendly via RELATIVE_PATH + DISPLAY_NAME)
         queryMediaStore(context, windowStartSec, windowEndSec, lastDigits)?.let { return it }
 
-        // 2. Fallback scan of known OEM call recording folders
-        return scanOemDirectories(callStartMs - 20_000L, callEndMs + 30_000L, lastDigits)
+        // 2. Recursive fallback scan across all known OEM call recording folders
+        return scanOemDirectories(callStartMs - 20_000L, System.currentTimeMillis() + 30_000L, lastDigits)
     }
 
     private fun queryMediaStore(
@@ -56,23 +73,29 @@ object RecordingFinder {
         windowEndSec: Long,
         lastDigits: String?
     ): MatchedRecording? {
-        val projection = arrayOf(
+        val cols = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATA
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            cols.add(MediaStore.Audio.Media.RELATIVE_PATH)
+            cols.add(MediaStore.Audio.Media.IS_PENDING)
+        }
 
         val selection = "${MediaStore.Audio.Media.DATE_MODIFIED} >= ? AND ${MediaStore.Audio.Media.DATE_MODIFIED} <= ?"
         val selectionArgs = arrayOf(windowStartSec.toString(), windowEndSec.toString())
         val sortOrder = "${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
 
-        val candidates = mutableListOf<MatchedRecording>()
+        val strongMatches = mutableListOf<MatchedRecording>()
+        val fallbackRecent = mutableListOf<MatchedRecording>()
 
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
+            cols.toTypedArray(),
             selection,
             selectionArgs,
             sortOrder
@@ -80,37 +103,48 @@ object RecordingFinder {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+            val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else -1
+            val pendingCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.IS_PENDING)
+            } else -1
 
             while (cursor.moveToNext()) {
+                if (pendingCol >= 0 && cursor.getInt(pendingCol) == 1) continue
+                val sizeBytes = cursor.getLong(sizeCol)
+                if (sizeBytes < 1024L) continue
+
                 val id = cursor.getLong(idCol)
                 val name = cursor.getString(nameCol) ?: continue
                 val mime = cursor.getString(mimeCol) ?: "audio/mp4"
-                val path = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
+                val fullLower = "$relPath/$dataPath/$name".lowercase()
 
-                val lowerPath = path.lowercase()
-                val lowerName = name.lowercase()
-                val looksLikeCallRec = lowerPath.contains("call") ||
-                    lowerPath.contains("record") ||
-                    lowerName.contains("call") ||
-                    lowerName.contains("rec") ||
-                    (!lastDigits.isNullOrEmpty() && lowerName.contains(lastDigits))
+                if (EXCLUDED_KEYWORDS.any { fullLower.contains(it) }) continue
 
-                if (looksLikeCallRec) {
-                    val contentUri = ContentUris.withAppendedId(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        id
-                    )
-                    val match = MatchedRecording(name, mime, contentUri, null)
-                    if (!lastDigits.isNullOrEmpty() && lowerName.contains(lastDigits)) {
-                        return match
-                    }
-                    candidates.add(match)
+                val contentUri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    id
+                )
+                val item = MatchedRecording(name, mime, contentUri, null)
+
+                if (!lastDigits.isNullOrEmpty() && name.contains(lastDigits)) {
+                    return item
+                }
+
+                if (fullLower.contains("call") || fullLower.contains("record")) {
+                    strongMatches.add(item)
+                } else {
+                    fallbackRecent.add(item)
                 }
             }
         }
 
-        return candidates.firstOrNull()
+        return strongMatches.firstOrNull() ?: fallbackRecent.firstOrNull()
     }
 
     private fun scanOemDirectories(
@@ -118,41 +152,88 @@ object RecordingFinder {
         windowEndMs: Long,
         lastDigits: String?
     ): MatchedRecording? {
-        val root = Environment.getExternalStorageDirectory() ?: return null
+        val candidateDirs = mutableListOf<File>()
+        val extRoot = Environment.getExternalStorageDirectory()
+        if (extRoot != null) {
+            for (rel in KNOWN_OEM_ROOTS) {
+                candidateDirs.add(File(extRoot, rel))
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            candidateDirs.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RECORDINGS))
+        }
+        candidateDirs.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC))
+
         var bestFile: File? = null
         var bestModified = 0L
 
-        for (relPath in KNOWN_OEM_DIRS) {
-            val dir = File(root, relPath)
+        for (dir in candidateDirs) {
             if (!dir.exists() || !dir.isDirectory) continue
-
-            val files = dir.listFiles() ?: continue
-            for (f in files) {
-                if (!f.isFile) continue
-                val ext = f.extension.lowercase()
-                if (ext !in AUDIO_EXTS) continue
-
-                val mod = f.lastModified()
-                if (mod in windowStartMs..windowEndMs) {
-                    if (!lastDigits.isNullOrEmpty() && f.name.contains(lastDigits)) {
-                        return MatchedRecording(f.name, guessMime(ext), null, f)
-                    }
-                    if (mod > bestModified) {
-                        bestModified = mod
-                        bestFile = f
-                    }
+            val matched = findNewestAudioRecursive(dir, 0, 3, windowStartMs, windowEndMs, lastDigits)
+            if (matched != null) {
+                if (!lastDigits.isNullOrEmpty() && matched.name.contains(lastDigits)) {
+                    return MatchedRecording(matched.name, guessMime(matched.extension.lowercase()), null, matched)
+                }
+                if (matched.lastModified() > bestModified) {
+                    bestModified = matched.lastModified()
+                    bestFile = matched
                 }
             }
         }
 
-        return bestFile?.let { MatchedRecording(it.name, guessMime(it.extension.lowercase()), null, it) }
+        return bestFile?.let {
+            MatchedRecording(it.name, guessMime(it.extension.lowercase()), null, it)
+        }
+    }
+
+    private fun findNewestAudioRecursive(
+        dir: File,
+        depth: Int,
+        maxDepth: Int,
+        windowStartMs: Long,
+        windowEndMs: Long,
+        lastDigits: String?
+    ): File? {
+        if (depth > maxDepth) return null
+        val children = dir.listFiles() ?: return null
+        var best: File? = null
+        var bestMod = 0L
+
+        for (entry in children) {
+            if (entry.name.startsWith(".")) continue
+            if (entry.isDirectory) {
+                if (EXCLUDED_KEYWORDS.any { entry.name.lowercase().contains(it) }) continue
+                val nested = findNewestAudioRecursive(entry, depth + 1, maxDepth, windowStartMs, windowEndMs, lastDigits)
+                if (nested != null) {
+                    if (!lastDigits.isNullOrEmpty() && nested.name.contains(lastDigits)) return nested
+                    if (nested.lastModified() > bestMod) {
+                        bestMod = nested.lastModified()
+                        best = nested
+                    }
+                }
+            } else if (entry.isFile && entry.length() >= 1024L) {
+                val ext = entry.extension.lowercase()
+                if (ext !in AUDIO_EXTS) continue
+                val mod = entry.lastModified()
+                if (mod in windowStartMs..windowEndMs) {
+                    if (!lastDigits.isNullOrEmpty() && entry.name.contains(lastDigits)) return entry
+                    if (mod > bestMod) {
+                        bestMod = mod
+                        best = entry
+                    }
+                }
+            }
+        }
+        return best
     }
 
     private fun guessMime(ext: String): String = when (ext) {
         "mp3" -> "audio/mpeg"
         "wav" -> "audio/wav"
         "ogg", "opus" -> "audio/ogg"
-        "amr" -> "audio/amr"
+        "amr", "awb" -> "audio/amr"
+        "aac" -> "audio/aac"
+        "3gp", "3gpp" -> "audio/3gpp"
         else -> "audio/mp4"
     }
 }

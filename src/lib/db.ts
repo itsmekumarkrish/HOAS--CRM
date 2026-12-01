@@ -188,6 +188,13 @@ export async function ensureDbReady(): Promise<void> {
         `;
       }
     }
+
+    // Ensure seeded demo calls don't stay in the future ahead of live synced calls
+    await sql`
+      UPDATE crm_calls
+      SET timestamp = NOW() - INTERVAL '6 hours'
+      WHERE id LIKE 'call-%' AND timestamp > NOW()
+    `;
   })().catch((err) => {
     _schemaPromise = null;
     throw err;

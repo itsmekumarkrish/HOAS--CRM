@@ -95,15 +95,20 @@ class RecordingSyncWorker(
             return@withContext Result.success()
         }
 
-        // Only search for an audio recording when call was actually connected
-        val matchedRecording = if (durationSec > 0) {
-            RecordingFinder.findLatestRecording(
-                applicationContext,
-                callDateMs,
-                callEndMs,
-                number
-            )
-        } else null
+        // Retry up to 4 times (2.5s apart) to allow OEM dialer + MediaStore to finish saving audio
+        var matchedRecording: MatchedRecording? = null
+        if (durationSec > 0) {
+            for (attempt in 0 until 4) {
+                matchedRecording = RecordingFinder.findLatestRecording(
+                    applicationContext,
+                    callDateMs,
+                    callEndMs,
+                    number
+                )
+                if (matchedRecording != null) break
+                if (attempt < 3) kotlinx.coroutines.delay(2500L)
+            }
+        }
 
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("deviceId", "${Build.MANUFACTURER}-${Build.MODEL}")
