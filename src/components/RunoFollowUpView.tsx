@@ -18,7 +18,6 @@ import { CallLog, CRMUser, Lead } from '@/types/crm';
 import {
   computeFollowUpItems,
   FollowUpAlertItem,
-  parseTimeToMinutes,
   toIsoDate,
 } from '@/lib/followUps';
 
@@ -60,11 +59,6 @@ export default function RunoFollowUpView({
           (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
         );
   }, [currentUser, dynamicFollowUps]);
-
-  const overdueFollowUps = useMemo(
-    () => scopedFollowUps.filter((f) => f.status === 'overdue'),
-    [scopedFollowUps]
-  );
 
   // Count follow-ups per date
   const countByDate = useMemo(() => {
@@ -159,10 +153,23 @@ export default function RunoFollowUpView({
   }, [selectedDate]);
 
   const followUpsForDate = useMemo(() => {
+    const rank = { overdue: 0, upcoming: 1, completed: 2 } as const;
     return scopedFollowUps
-      .filter((f) => f.date === selectedDate)
-      .sort((a, b) => parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time));
-  }, [scopedFollowUps, selectedDate]);
+      .filter(
+        (f) =>
+          f.date === selectedDate ||
+          (selectedDate === todayStr && f.status === 'overdue' && f.date < todayStr)
+      )
+      .sort((a, b) => {
+        if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+        return a.scheduledAtMs - b.scheduledAtMs;
+      });
+  }, [scopedFollowUps, selectedDate, todayStr]);
+
+  const overdueForDateCount = useMemo(
+    () => followUpsForDate.filter((f) => f.status === 'overdue').length,
+    [followUpsForDate]
+  );
 
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
@@ -329,67 +336,19 @@ export default function RunoFollowUpView({
         )}
       </div>
 
-      {/* ── Overdue / Missed Follow-ups Alert Banner ── */}
-      {overdueFollowUps.length > 0 && (
-        <div className="bg-rose-50 border border-rose-200 rounded-3xl p-4 space-y-3 shadow-xs">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-rose-900 text-sm leading-tight">
-                  {overdueFollowUps.length} Missed / Overdue Follow-up{overdueFollowUps.length === 1 ? '' : 's'}
-                </h3>
-                <p className="text-[11px] text-rose-700 font-medium">
-                  Scheduled callback time passed without a synced call
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {overdueFollowUps.map((f) => (
-              <div
-                key={`overdue-${f.id}`}
-                className="bg-white rounded-2xl border border-rose-200 p-3 flex items-center justify-between gap-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-slate-900 text-xs truncate">{f.leadName}</span>
-                    <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
-                      {f.overdueLabel}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {f.date === todayStr ? 'Today' : f.date} at {f.time} · {f.agent.split(' ')[0]}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onCallLead) {
-                      onCallLead({ name: f.leadName, phone: f.phone });
-                    } else {
-                      window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
-                    }
-                  }}
-                  className="shrink-0 inline-flex items-center gap-1 bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold px-3 py-2 rounded-xl cursor-pointer transition-colors"
-                >
-                  <Phone className="w-3 h-3" />
-                  Call Now
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* ── Section Heading ── */}
-      <div className="flex items-center justify-between px-1">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
-        </h3>
+      <div className="flex items-center justify-between px-1 gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
+          </h3>
+          {overdueForDateCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold animate-pulse">
+              <AlertTriangle className="w-2.5 h-2.5" />
+              {overdueForDateCount} Missed
+            </span>
+          )}
+        </div>
         <span className="text-xs font-semibold text-slate-500">
           {followUpsForDate.length} {followUpsForDate.length === 1 ? 'task' : 'tasks'}
         </span>
