@@ -294,3 +294,87 @@ export function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord
     breaks,
   };
 }
+
+/**
+ * Links a newly synced/saved CallLog to any matching Lead by normalized phone
+ * (last 10 digits), backfills missing caller_name / lead_id on crm_calls,
+ * and recalculates real total_calls_count, has_recording & last_call_timestamp on crm_leads.
+ */
+export async function syncLeadAndCallLink(
+  sql: ReturnType<typeof getSql>,
+  call: CallLog
+): Promise<{ call: CallLog; lead: Lead | null }> {
+  const digits = (call.callerNumber || '').replace(/\D/g, '');
+  const phone10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  if (!phone10) {
+    return { call, lead: null };
+  }
+
+  // Find matching Lead by last 10 phone digits
+  const leadRows = (await sql`
+    SELECT * FROM crm_leads
+    WHERE RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10) = ${phone10}
+    ORDER BY created_at DESC
+    LIMIT 1
+  `) as Record<string, unknown>[];
+
+  if (!leadRows[0]) {
+    return { call, lead: null };
+  }
+
+  const matchedLead = mapLeadRow(leadRows[0]);
+  const updatedCallTags =
+    call.tags && call.tags.length > 0 && !(call.tags.length === 1 && call.tags[0] === 'Synced Call')
+      ? call.tags
+      : matchedLead.source
+      ? [matchedLead.source]
+      : call.tags;
+
+  // Backfill lead_id, missing caller_name, and lead source tag on crm_calls
+  const callRows = (await sql`
+    UPDATE crm_calls
+    SET
+      lead_id = COALESCE(lead_id, ${matchedLead.id}),
+      caller_name = COALESCE(NULLIF(caller_name, ''), ${matchedLead.name}),
+      tags = CASE
+        WHEN tags IS NULL OR jsonb_array_length(tags) = 0 OR tags = '["Synced Call"]'::jsonb
+        THEN ${JSON.stringify(updatedCallTags ?? [])}::jsonb
+        ELSE tags
+      END
+    WHERE id = ${call.id}
+    RETURNING *
+  `) as Record<string, unknown>[];
+
+  const finalCall = callRows[0] ? mapCallRow(callRows[0]) : call;
+
+  // Recompute real call totals directly from crm_calls for this customer phone number
+  const aggRows = (await sql`
+    SELECT
+      COUNT(*)::int AS total_calls,
+      BOOL_OR(has_recording) AS any_recording,
+      MAX(timestamp) AS latest_ts
+    FROM crm_calls
+    WHERE RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${phone10}
+  `) as Record<string, unknown>[];
+
+  const totalCalls = Number(aggRows[0]?.total_calls ?? matchedLead.totalCallsCount ?? 1);
+  const anyRecording = Boolean(aggRows[0]?.any_recording ?? matchedLead.hasRecording);
+  const latestTs = aggRows[0]?.latest_ts
+    ? new Date(String(aggRows[0].latest_ts)).toISOString()
+    : finalCall.timestamp;
+
+  const updatedLeadRows = (await sql`
+    UPDATE crm_leads
+    SET
+      total_calls_count = ${totalCalls},
+      has_recording = ${anyRecording},
+      last_call_timestamp = ${latestTs}
+    WHERE id = ${matchedLead.id}
+    RETURNING *
+  `) as Record<string, unknown>[];
+
+  return {
+    call: finalCall,
+    lead: updatedLeadRows[0] ? mapLeadRow(updatedLeadRows[0]) : matchedLead,
+  };
+}

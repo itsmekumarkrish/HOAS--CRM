@@ -13,9 +13,11 @@ import {
   Search,
   Users,
   History,
+  Phone,
 } from 'lucide-react';
 import { CallLog, CRMUser } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { computeCallAttemptMap } from '@/lib/callSequence';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 
@@ -31,6 +33,7 @@ export type CallLogFilterKey =
 
 interface RunoCallLogsProps {
   calls: CallLog[];
+  allCustomerCalls?: CallLog[];
   users?: CRMUser[];
   initialFilter?: CallLogFilterKey;
   initialAgentFilter?: string;
@@ -38,6 +41,7 @@ interface RunoCallLogsProps {
   dateRangeLabel?: string;
   onEditCall?: (call: CallLog) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  onCallLead?: (target: { name?: string; phone: string }) => void;
 }
 
 function CallTypeIcon({ type }: { type: string }) {
@@ -50,6 +54,7 @@ function CallTypeIcon({ type }: { type: string }) {
 
 export default function RunoCallLogs({
   calls,
+  allCustomerCalls,
   users = [],
   initialFilter = 'all',
   initialAgentFilter = 'all',
@@ -57,11 +62,13 @@ export default function RunoCallLogs({
   dateRangeLabel,
   onEditCall,
   onViewHistory,
+  onCallLead,
 }: RunoCallLogsProps) {
   const [filter, setFilter] = useState<CallLogFilterKey>(initialFilter);
   const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const attemptMap = computeCallAttemptMap(allCustomerCalls ?? calls);
 
   useEffect(() => {
     setFilter(initialFilter);
@@ -193,6 +200,7 @@ export default function RunoCallLogs({
           {filtered.map((call) => {
             const isExpanded = expandedCallId === call.id;
             const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
+            const attemptInfo = attemptMap.get(call.id);
             return (
               <div
                 key={call.id}
@@ -219,10 +227,21 @@ export default function RunoCallLogs({
 
                     {/* Info */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-slate-900 text-sm truncate">
                           {call.callerName ?? call.callerNumber}
                         </span>
+                        {attemptInfo && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              attemptInfo.attemptNumber >= 2
+                                ? 'bg-[#0B1B3D] text-white'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {attemptInfo.label}
+                          </span>
+                        )}
                         {call.hasRecording && (
                           <Mic className="w-3 h-3 text-blue-500 shrink-0" />
                         )}
@@ -288,7 +307,7 @@ export default function RunoCallLogs({
                         {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
                       </div>
                     )}
-                    {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory) && (
+                    {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory || onCallLead) && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         {call.tags?.map((t) => (
                           <span
@@ -298,6 +317,28 @@ export default function RunoCallLogs({
                             {t}
                           </span>
                         ))}
+                        {onCallLead ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCallLead({ name: call.callerName, phone: call.callerNumber });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
+                          >
+                            <Phone className="w-3 h-3" />
+                            Call
+                          </button>
+                        ) : (
+                          <a
+                            href={`tel:${call.callerNumber}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-all"
+                          >
+                            <Phone className="w-3 h-3" />
+                            Call
+                          </a>
+                        )}
                         {onViewHistory && (
                           <button
                             type="button"

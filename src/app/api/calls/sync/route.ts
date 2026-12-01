@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow } from '@/lib/db';
-import { CallLog, RunoDisposition } from '@/types/crm';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink } from '@/lib/db';
+import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 
 interface SyncCallItem {
   id?: string;
@@ -159,6 +159,7 @@ export async function POST(request: Request) {
     await ensureDbReady();
     const sql = getSql();
     const saved: CallLog[] = [];
+    const updatedLeadsMap = new Map<string, Lead>();
 
     for (const c of normalized) {
       const rows = (await sql`
@@ -194,12 +195,18 @@ export async function POST(request: Request) {
         RETURNING *
       `) as Record<string, unknown>[];
 
-      if (rows[0]) saved.push(mapCallRow(rows[0]));
+      if (rows[0]) {
+        const mapped = mapCallRow(rows[0]);
+        const linked = await syncLeadAndCallLink(sql, mapped);
+        saved.push(linked.call);
+        if (linked.lead) updatedLeadsMap.set(linked.lead.id, linked.lead);
+      }
     }
 
     return NextResponse.json({
       success: true,
       syncedCount: saved.length,
+      updatedLeads: Array.from(updatedLeadsMap.values()),
       message: `Synchronized ${saved.length} call logs from ${deviceId}`,
       data: saved,
     });

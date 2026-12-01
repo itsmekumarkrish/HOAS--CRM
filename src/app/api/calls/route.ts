@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink } from '@/lib/db';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
 
@@ -137,10 +137,13 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
+    const linked = rows[0] ? await syncLeadAndCallLink(sql, mapCallRow(rows[0])) : null;
+
     return NextResponse.json({
       success: true,
       message: 'Call logged successfully',
-      data: mapCallRow(rows[0]),
+      data: linked?.call ?? mapCallRow(rows[0]),
+      updatedLead: linked?.lead ?? null,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to log call';

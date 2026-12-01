@@ -21,12 +21,14 @@ interface MissedCallsViewProps {
   missedCalls: CallLog[];
   onMarkAsAttended: (id: string) => void;
   onCreateLeadFromCall: (call: CallLog) => void;
+  onCallLead?: (target: { name?: string; phone: string }) => void;
 }
 
 export default function MissedCallsView({
   missedCalls,
   onMarkAsAttended,
   onCreateLeadFromCall,
+  onCallLead,
 }: MissedCallsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
@@ -173,13 +175,20 @@ export default function MissedCallsView({
                     </svg>
                   </a>
 
-                  <a
-                    href={`tel:${call.callerNumber}`}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onCallLead) {
+                        onCallLead({ name: call.callerName, phone: call.callerNumber });
+                      } else {
+                        window.location.href = `tel:${call.callerNumber.replace(/[^\d+]/g, '')}`;
+                      }
+                    }}
                     title="Call"
-                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700 transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer"
                   >
                     <Phone className="w-3.5 h-3.5" />
-                  </a>
+                  </button>
 
                   <div className="h-3 w-px bg-slate-200 mx-0.5" />
 

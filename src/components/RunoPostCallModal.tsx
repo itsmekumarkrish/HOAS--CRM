@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 
 export interface PostCallSaveData {
@@ -52,6 +53,8 @@ export interface PostCallSaveData {
 export interface PostCallPrefill {
   id?: string;
   isEdit?: boolean;
+  attemptNumber?: number;
+  previousDisposition?: RunoDisposition;
   callerName?: string;
   callerNumber?: string;
   callType?: 'incoming' | 'outgoing';
@@ -342,9 +345,23 @@ export default function RunoPostCallModal({
         {/* Navy Gradient Header */}
         <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
-              {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
+                {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
+              </h2>
+              {prefill?.attemptNumber && prefill.attemptNumber > 0 && (
+                <span
+                  className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
+                    prefill.attemptNumber >= 2
+                      ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
+                      : 'bg-white/10 text-blue-200 border-white/15'
+                  }`}
+                >
+                  {getOrdinalLabel(prefill.attemptNumber)} Call
+                  {prefill.attemptNumber >= 2 ? ' Update' : ''}
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
               <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 text-blue-100 px-2 py-0.5 rounded-full font-mono text-[11px]">
                 {prefill?.callType === 'incoming' ? (
@@ -364,6 +381,11 @@ export default function RunoPostCallModal({
                       ? `Rang ${prefill.ringDurationSeconds}s · 0s`
                       : '0s · Missed'
                     : `${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
+                </span>
+              )}
+              {prefill?.previousDisposition && (
+                <span className="text-[10px] font-semibold text-blue-200/90 bg-white/10 px-2 py-0.5 rounded-full">
+                  Prev: {RUNO_DISPOSITIONS[prefill.previousDisposition]?.label}
                 </span>
               )}
             </div>

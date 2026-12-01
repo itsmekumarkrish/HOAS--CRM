@@ -18,7 +18,8 @@ import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/componen
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
-import { computeFollowUpItems } from '@/lib/followUps';
+import { computeFollowUpItems, normalizePhone10 } from '@/lib/followUps';
+import { getCustomerCalls } from '@/lib/callSequence';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, RunoDisposition, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
@@ -60,6 +61,94 @@ export default function HomePage() {
   );
   const currentUserRef = useRef<CRMUser | null>(null);
   currentUserRef.current = currentUser;
+  const leadsRef = useRef<Lead[]>(leads);
+  leadsRef.current = leads;
+  const callsRef = useRef<CallLog[]>(calls);
+  callsRef.current = calls;
+
+  const refreshFromCloud = async (activeSessionId?: string | null) => {
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/crm/bootstrap', { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      if (!data?.success || data.source !== 'postgres') return;
+
+      if (Array.isArray(data.users) && data.users.length > 0) {
+        setUsers(data.users);
+        try {
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
+        } catch {
+          // ignore
+        }
+        if (activeSessionId) {
+          const matched = (data.users as CRMUser[]).find(
+            (u) => u.id === activeSessionId && u.isActive
+          );
+          if (matched) setCurrentUser(matched);
+        }
+      }
+      if (Array.isArray(data.leads)) {
+        setLeads(data.leads);
+        try {
+          localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
+        } catch {
+          // ignore
+        }
+      }
+      if (Array.isArray(data.calls)) {
+        setCalls(data.calls);
+        try {
+          localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
+        } catch {
+          // ignore
+        }
+      }
+      if (Array.isArray(data.attendance)) {
+        setAttendanceRecords(data.attendance);
+        try {
+          localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // fallback silently to localStorage when offline
+    }
+  };
+
+  const buildPostCallPrefill = (
+    phone: string,
+    base: PostCallPrefill,
+    callsList: CallLog[] = callsRef.current,
+    leadsList: Lead[] = leadsRef.current
+  ): PostCallPrefill => {
+    const phoneKey = normalizePhone10(phone);
+    const matchedLead = phoneKey
+      ? leadsList.find((l) => normalizePhone10(l.phone) === phoneKey)
+      : undefined;
+    const customerCalls = getCustomerCalls(callsList, phone);
+    const existingIdx = base.id ? customerCalls.findIndex((c) => c.id === base.id) : -1;
+    const attemptNumber = existingIdx !== -1 ? existingIdx + 1 : customerCalls.length + 1;
+    const latestPriorCall = [...customerCalls]
+      .reverse()
+      .find((c) => !base.id || c.id !== base.id);
+    const priorNamedCall = [...customerCalls].reverse().find((c) => Boolean(c.callerName));
+
+    return {
+      ...base,
+      attemptNumber,
+      previousDisposition: matchedLead?.disposition ?? latestPriorCall?.disposition,
+      callerName: base.callerName || matchedLead?.name || priorNamedCall?.callerName,
+      email: base.email ?? matchedLead?.email,
+      leadSource:
+        base.leadSource ??
+        matchedLead?.source ??
+        (latestPriorCall?.tags?.[0] as Lead['source'] | undefined),
+      propertyInterest: base.propertyInterest ?? matchedLead?.propertyInterest,
+      budget: base.budget ?? matchedLead?.budget,
+      disposition: base.disposition ?? (base.isEdit ? matchedLead?.disposition : undefined),
+    };
+  };
 
   const apiSyncJson = async (url: string, method: 'POST' | 'PATCH', payload: unknown) => {
     try {
@@ -74,7 +163,7 @@ export default function HomePage() {
     }
   };
 
-  // Hydrate from localStorage first, then sync live shared data from Neon Postgres
+  // Hydrate from localStorage first, then sync live shared data from Neon Postgres & poll every 15s
   useEffect(() => {
     let activeSessionId: string | null = null;
     try {
@@ -107,53 +196,25 @@ export default function HomePage() {
       setHydrated(true);
     }
 
-    // Fetch live Neon Postgres bootstrap data
-    fetch('/api/crm/bootstrap')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data?.success || data.source !== 'postgres') return;
-        if (Array.isArray(data.users) && data.users.length > 0) {
-          setUsers(data.users);
-          try {
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
-          } catch {
-            // ignore
-          }
-          if (activeSessionId) {
-            const matched = (data.users as CRMUser[]).find(
-              (u) => u.id === activeSessionId && u.isActive
-            );
-            if (matched) setCurrentUser(matched);
-          }
-        }
-        if (Array.isArray(data.leads)) {
-          setLeads(data.leads);
-          try {
-            localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
-          } catch {
-            // ignore
-          }
-        }
-        if (Array.isArray(data.calls)) {
-          setCalls(data.calls);
-          try {
-            localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
-          } catch {
-            // ignore
-          }
-        }
-        if (Array.isArray(data.attendance)) {
-          setAttendanceRecords(data.attendance);
-          try {
-            localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
-          } catch {
-            // ignore
-          }
-        }
-      })
-      .catch(() => {
-        // fallback silently to localStorage when offline
-      });
+    refreshFromCloud(activeSessionId);
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshFromCloud();
+      }
+    }, 15000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshFromCloud();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   // Sync active user session to native Android Companion App (if running inside APK)
@@ -185,19 +246,26 @@ export default function HomePage() {
       const syncedId = payload.id || `android-${Date.now()}`;
       const hasRec = Boolean(payload.recordingUrl);
       const activeUser = currentUserRef.current;
+      const callerNum = payload.callerNumber || 'Unknown';
+      const phoneKey = normalizePhone10(callerNum);
+      const matchedLead = phoneKey
+        ? leadsRef.current.find((l) => normalizePhone10(l.phone) === phoneKey)
+        : undefined;
+      const nowIso = new Date().toISOString();
 
-      // Recording is already auto-uploaded & saved on server; immediately reflect in local Call Logs even if modal is closed
+      // Recording is already auto-uploaded & saved on server; immediately reflect in local Call Logs & Lead counts
       const autoSavedCall: CallLog = {
         id: syncedId,
-        callerNumber: payload.callerNumber || 'Unknown',
-        callerName: payload.callerName || undefined,
+        leadId: matchedLead?.id,
+        callerNumber: callerNum,
+        callerName: payload.callerName || matchedLead?.name || undefined,
         calleeNumber: '+91 99999 00001',
         calleeName: activeUser?.name || 'Telecaller',
         callType: payload.callType ?? 'outgoing',
         durationSeconds: payload.durationSeconds ?? 0,
         ringDurationSeconds: payload.ringDurationSeconds ?? 0,
-        timestamp: new Date().toISOString(),
-        tags: ['Synced Call'],
+        timestamp: nowIso,
+        tags: matchedLead?.source ? [matchedLead.source] : ['Synced Call'],
         isAttended: true,
         agentId: activeUser?.id || 'agent-1',
         agentName: activeUser?.name || 'Telecaller',
@@ -205,27 +273,54 @@ export default function HomePage() {
         recordingUrl: payload.recordingUrl || undefined,
         hasRecording: hasRec,
       };
-      setCalls((prev) => {
-        const next = [autoSavedCall, ...prev.filter((c) => c.id !== syncedId)];
+
+      const nextCalls = [autoSavedCall, ...callsRef.current.filter((c) => c.id !== syncedId)];
+      setCalls(nextCalls);
+      try {
+        localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(nextCalls));
+      } catch {
+        // ignore
+      }
+
+      if (matchedLead) {
+        const trueCount = getCustomerCalls(nextCalls, callerNum).length;
+        const nextLeads = leadsRef.current.map((l) =>
+          l.id === matchedLead.id
+            ? {
+                ...l,
+                lastCallTimestamp: nowIso,
+                hasRecording: l.hasRecording || hasRec,
+                totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueCount),
+              }
+            : l
+        );
+        setLeads(nextLeads);
         try {
-          localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(nextLeads));
         } catch {
           // ignore
         }
-        return next;
-      });
+      }
 
-      setPostCallPrefill({
-        id: syncedId,
-        callerName: payload.callerName,
-        callerNumber: payload.callerNumber,
-        callType: payload.callType ?? 'outgoing',
-        durationSeconds: payload.durationSeconds ?? 0,
-        ringDurationSeconds: payload.ringDurationSeconds ?? 0,
-        hasRecording: hasRec,
-        recordingUrl: payload.recordingUrl || undefined,
-      });
+      setPostCallPrefill(
+        buildPostCallPrefill(
+          callerNum,
+          {
+            id: syncedId,
+            callerName: payload.callerName || matchedLead?.name,
+            callerNumber: callerNum,
+            callType: payload.callType ?? 'outgoing',
+            durationSeconds: payload.durationSeconds ?? 0,
+            ringDurationSeconds: payload.ringDurationSeconds ?? 0,
+            hasRecording: hasRec,
+            recordingUrl: payload.recordingUrl || undefined,
+          },
+          nextCalls,
+          leadsRef.current
+        )
+      );
       setIsPostCallModalOpen(true);
+      setTimeout(() => refreshFromCloud(), 1200);
     };
 
     const handleVisibility = () => {
@@ -239,12 +334,14 @@ export default function HomePage() {
       } else if (document.visibilityState === 'visible' && dial.wentHidden) {
         const elapsed = Math.max(1, Math.round((Date.now() - dial.startedAt) / 1000));
         activeDialRef.current = null;
-        setPostCallPrefill({
-          callerName: dial.name,
-          callerNumber: dial.phone,
-          callType: 'outgoing',
-          durationSeconds: elapsed,
-        });
+        setPostCallPrefill(
+          buildPostCallPrefill(dial.phone, {
+            callerName: dial.name,
+            callerNumber: dial.phone,
+            callType: 'outgoing',
+            durationSeconds: elapsed,
+          })
+        );
         setIsPostCallModalOpen(true);
       }
     };
@@ -288,6 +385,35 @@ export default function HomePage() {
         }),
       });
       if (res.ok) {
+        const result = await res.json().catch(() => null);
+        if (Array.isArray(result?.data) && result.data.length > 0) {
+          const syncedMap = new Map<string, CallLog>(
+            (result.data as CallLog[]).map((c) => [c.id, c])
+          );
+          setCalls((prev) => {
+            const next = prev.map((c) => syncedMap.get(c.id) ?? c);
+            try {
+              localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
+        if (Array.isArray(result?.updatedLeads) && result.updatedLeads.length > 0) {
+          const leadMap = new Map<string, Lead>(
+            (result.updatedLeads as Lead[]).map((l) => [l.id, l])
+          );
+          setLeads((prev) => {
+            const next = prev.map((l) => leadMap.get(l.id) ?? l);
+            try {
+              localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
         setPendingSyncQueue([]);
         localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
         showToast(`Synced ${queueToSync.length} call record(s) to cloud.`);
@@ -454,32 +580,25 @@ export default function HomePage() {
   ).length;
 
   const handleOpenEditCall = (call: CallLog) => {
-    const cleanTarget = call.callerNumber.replace(/\D/g, '').slice(-10);
-    const matchedLead = leads.find((l) => {
-      const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
-      return cleanTarget && cleanLeadPhone === cleanTarget;
-    });
-
-    setPostCallPrefill({
-      id: call.id,
-      isEdit: true,
-      callerName: call.callerName ?? matchedLead?.name,
-      callerNumber: call.callerNumber,
-      callType: call.callType === 'incoming' ? 'incoming' : 'outgoing',
-      durationSeconds: call.durationSeconds,
-      ringDurationSeconds: call.ringDurationSeconds,
-      timestamp: call.timestamp,
-      hasRecording: call.hasRecording,
-      recordingUrl: call.recordingUrl,
-      disposition: call.disposition ?? matchedLead?.disposition,
-      note: call.note,
-      nextFollowUpDate: call.nextFollowUpDate ?? matchedLead?.nextFollowUp?.date,
-      nextFollowUpTime: call.nextFollowUpTime ?? matchedLead?.nextFollowUp?.time,
-      email: matchedLead?.email,
-      leadSource: matchedLead?.source ?? (call.tags?.[0] as Lead['source'] | undefined),
-      propertyInterest: matchedLead?.propertyInterest,
-      budget: matchedLead?.budget,
-    });
+    setPostCallPrefill(
+      buildPostCallPrefill(call.callerNumber, {
+        id: call.id,
+        isEdit: true,
+        callerName: call.callerName,
+        callerNumber: call.callerNumber,
+        callType: call.callType === 'incoming' ? 'incoming' : 'outgoing',
+        durationSeconds: call.durationSeconds,
+        ringDurationSeconds: call.ringDurationSeconds,
+        timestamp: call.timestamp,
+        hasRecording: call.hasRecording,
+        recordingUrl: call.recordingUrl,
+        disposition: call.disposition,
+        note: call.note,
+        nextFollowUpDate: call.nextFollowUpDate,
+        nextFollowUpTime: call.nextFollowUpTime,
+        leadSource: (call.tags?.[0] as Lead['source'] | undefined),
+      })
+    );
     setIsPostCallModalOpen(true);
   };
 
@@ -489,15 +608,30 @@ export default function HomePage() {
     const existingCall = calls.find((c) => c.id === targetId);
     const shouldRecord = Boolean(callData.recordingUrl);
 
+    // Match lead first so leadId & customer profile stay linked immediately
+    const cleanTargetPhone = callData.callerNumber.replace(/\D/g, '').slice(-10);
+    const matchedIdx = leads.findIndex((l) => {
+      const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
+      return (
+        (cleanTargetPhone && cleanLeadPhone === cleanTargetPhone) ||
+        (callData.callerName && l.name.toLowerCase() === callData.callerName.toLowerCase())
+      );
+    });
+    const matchedLead = matchedIdx !== -1 ? leads[matchedIdx] : undefined;
+
     const newCall: CallLog = {
       id: targetId,
+      leadId: existingCall?.leadId || matchedLead?.id,
       callerNumber: callData.callerNumber,
-      callerName: callData.callerName || existingCall?.callerName,
+      callerName: callData.callerName || existingCall?.callerName || matchedLead?.name,
       calleeNumber: existingCall?.calleeNumber || callData.calleeNumber,
       calleeName: existingCall?.calleeName || callData.calleeName,
       callType: callData.callType,
       durationSeconds: callData.durationSeconds,
-      ringDurationSeconds: callData.ringDurationSeconds ?? existingCall?.ringDurationSeconds ?? postCallPrefill?.ringDurationSeconds,
+      ringDurationSeconds:
+        callData.ringDurationSeconds ??
+        existingCall?.ringDurationSeconds ??
+        postCallPrefill?.ringDurationSeconds,
       note: callData.note,
       tags: callData.tags.length ? callData.tags : existingCall?.tags ?? [],
       disposition: callData.disposition ?? existingCall?.disposition,
@@ -512,7 +646,8 @@ export default function HomePage() {
       hasRecording: shouldRecord || Boolean(existingCall?.recordingUrl),
     };
 
-    persistCalls([newCall, ...calls.filter((c) => c.id !== newCall.id)]);
+    const updatedCallList = [newCall, ...calls.filter((c) => c.id !== newCall.id)];
+    persistCalls(updatedCallList);
 
     if (!isOnline) {
       const nextQueue = [newCall, ...pendingSyncQueue.filter((q) => q.id !== newCall.id)];
@@ -526,15 +661,10 @@ export default function HomePage() {
       flushSyncQueue([newCall], currentUser);
     }
 
-    // Sync matching lead (by phone digits or name) — or create a new Lead when Name/Source/Disposition is entered
-    const cleanTargetPhone = callData.callerNumber.replace(/\D/g, '').slice(-10);
-    const matchedIdx = leads.findIndex((l) => {
-      const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
-      return (
-        (cleanTargetPhone && cleanLeadPhone === cleanTargetPhone) ||
-        (callData.callerName && l.name.toLowerCase() === callData.callerName.toLowerCase())
-      );
-    });
+    const trueTotalCalls = Math.max(
+      1,
+      getCustomerCalls(updatedCallList, callData.callerNumber).length
+    );
 
     if (matchedIdx !== -1) {
       let updatedLeadRecord: Lead | null = null;
@@ -550,7 +680,7 @@ export default function HomePage() {
           disposition: callData.disposition ?? l.disposition,
           lastCallTimestamp: newCall.timestamp,
           hasRecording: l.hasRecording || newCall.hasRecording,
-          totalCallsCount: existingCall ? l.totalCallsCount ?? 1 : (l.totalCallsCount ?? 0) + 1,
+          totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueTotalCalls),
           nextFollowUp: callData.nextFollowUpDate
             ? {
                 date: callData.nextFollowUpDate,
@@ -884,6 +1014,7 @@ export default function HomePage() {
         {activeTab === 'calls' && (
           <RunoCallLogs
             calls={filterCallsByDateRange(visibleCalls, dateRange, customFrom, customTo)}
+            allCustomerCalls={calls}
             users={users}
             initialFilter={callLogFilter}
             initialAgentFilter={callLogAgentFilter}
@@ -891,6 +1022,7 @@ export default function HomePage() {
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
             onEditCall={handleOpenEditCall}
             onViewHistory={(t) => setHistoryTarget(t)}
+            onCallLead={handleStartSimCall}
           />
         )}
         {activeTab === 'followups' && (
@@ -947,6 +1079,7 @@ export default function HomePage() {
             missedCalls={neverAttendedCalls}
             onMarkAsAttended={handleMarkAsAttended}
             onCreateLeadFromCall={handleCreateLeadFromCall}
+            onCallLead={handleStartSimCall}
           />
         )}
         {isAdmin && activeTab === 'users' && (
