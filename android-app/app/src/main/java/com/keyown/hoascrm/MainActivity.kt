@@ -1,0 +1,190 @@
+package com.keyown.hoascrm
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private var isPageLoaded = false
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = fileUploadCallback
+        fileUploadCallback = null
+        if (callback == null) return@registerForActivityResult
+        val uri = result.data?.data
+        if (result.resultCode == RESULT_OK && uri != null) {
+            callback.onReceiveValue(arrayOf(uri))
+        } else {
+            callback.onReceiveValue(null)
+        }
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { /* Permissions recorded by OS */ }
+
+    private val callSyncedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != RecordingSyncWorker.ACTION_CALL_SYNCED) return
+            deliverPendingPostCallIfReady()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        webView = WebView(this)
+        setContentView(webView)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            userAgentString = "$userAgentString HoasAndroidApp/1.0"
+        }
+
+        webView.addJavascriptInterface(HoasAndroidBridge(this), "HoasAndroidBridge")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString() ?: return false
+                if (
+                    url.startsWith("tel:") ||
+                    url.startsWith("sms:") ||
+                    url.startsWith("mailto:") ||
+                    url.contains("wa.me")
+                ) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                isPageLoaded = true
+                deliverPendingPostCallIfReady()
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = filePathCallback
+                val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "*/*"
+                }
+                fileChooserLauncher.launch(intent)
+                return true
+            }
+        }
+
+        val filter = IntentFilter(RecordingSyncWorker.ACTION_CALL_SYNCED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(callSyncedReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(callSyncedReceiver, filter)
+        }
+
+        requestRequiredPermissions()
+        webView.loadUrl(BuildConfig.CRM_BASE_URL)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        deliverPendingPostCallIfReady()
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(callSyncedReceiver)
+        super.onDestroy()
+    }
+
+    private fun deliverPendingPostCallIfReady() {
+        if (!isPageLoaded) return
+        val payload = PrefsManager(this).consumePendingPostCallJson() ?: return
+        val js = "window.onHoasNativeCallEnded && window.onHoasNativeCallEnded($payload);"
+        webView.post { webView.evaluateJavascript(js, null) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    private fun requestRequiredPermissions() {
+        val needed = mutableListOf(
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.CALL_PHONE
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            needed.add(Manifest.permission.READ_MEDIA_AUDIO)
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            needed.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    inner class HoasAndroidBridge(private val context: Context) {
+        @JavascriptInterface
+        fun isAndroidApp(): Boolean = true
+
+        @JavascriptInterface
+        fun setAgentSession(agentId: String, agentName: String) {
+            PrefsManager(context).setAgentSession(agentId, agentName)
+        }
+
+        @JavascriptInterface
+        fun dialNumber(phone: String) {
+            val clean = phone.replace(Regex("[^0-9+]"), "")
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
+            context.startActivity(intent)
+        }
+    }
+}

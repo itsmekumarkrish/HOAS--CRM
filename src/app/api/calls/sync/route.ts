@@ -1,0 +1,193 @@
+import { NextResponse } from 'next/server';
+import { put } from '@vercel/blob';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow } from '@/lib/db';
+import { CallLog, RunoDisposition } from '@/types/crm';
+
+interface SyncCallItem {
+  id?: string;
+  leadId?: string;
+  number?: string;
+  callerNumber?: string;
+  cachedName?: string;
+  callerName?: string;
+  calleeNumber?: string;
+  calleeName?: string;
+  type?: number;
+  callType?: 'incoming' | 'outgoing' | 'missed';
+  duration?: string | number;
+  durationSeconds?: number;
+  date?: string | number;
+  timestamp?: string;
+  disposition?: RunoDisposition;
+  nextFollowUpDate?: string;
+  nextFollowUpTime?: string;
+  note?: string;
+  tags?: string[];
+  simId?: number;
+  simSlot?: 1 | 2;
+  recordingUrl?: string;
+  hasRecording?: boolean;
+  isAttended?: boolean;
+}
+
+export async function POST(request: Request) {
+  try {
+    const contentType = request.headers.get('content-type') || '';
+    let deviceId = 'web-browser';
+    let agentId = 'agent-1';
+    let agentName = 'Rahul Sharma';
+    let batch: SyncCallItem[] = [];
+
+    // Support both multipart/form-data (Android uploading audio + call JSON) and JSON batch
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await request.formData();
+      deviceId = formData.get('deviceId')?.toString() || 'android-device';
+      agentId = formData.get('agentId')?.toString() || 'agent-1';
+      agentName = formData.get('agentName')?.toString() || 'Agent';
+
+      const batchRaw = formData.get('batch')?.toString();
+      const singleRaw = formData.get('call')?.toString();
+      if (batchRaw) {
+        batch = JSON.parse(batchRaw);
+      } else if (singleRaw) {
+        batch = [JSON.parse(singleRaw)];
+      } else {
+        batch = [
+          {
+            id: formData.get('id')?.toString(),
+            number: formData.get('number')?.toString() || formData.get('callerNumber')?.toString(),
+            cachedName: formData.get('cachedName')?.toString() || formData.get('callerName')?.toString(),
+            type: Number(formData.get('type') || 2),
+            duration: formData.get('duration')?.toString() || '0',
+            date: formData.get('date')?.toString(),
+            note: formData.get('note')?.toString(),
+            disposition: formData.get('disposition')?.toString() as RunoDisposition | undefined,
+            simId: Number(formData.get('simId') || 1),
+          },
+        ];
+      }
+
+      const audioFile = formData.get('file') || formData.get('recording');
+      if (audioFile instanceof File && process.env.BLOB_READ_WRITE_TOKEN && batch.length > 0) {
+        const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '');
+        const ext = audioFile.name.split('.').pop() || 'm4a';
+        const blob = await put(
+          `recordings/${agentId}/${Date.now()}_${phone || 'call'}.${ext}`,
+          audioFile,
+          {
+            access: 'public',
+            addRandomSuffix: true,
+            contentType: audioFile.type || 'audio/mp4',
+          }
+        );
+        batch[0].recordingUrl = blob.url;
+        batch[0].hasRecording = true;
+      }
+    } else {
+      const body = await request.json();
+      deviceId = body.deviceId || 'web-browser';
+      agentId = body.agentId || 'agent-1';
+      agentName = body.agentName || 'Agent';
+      batch = Array.isArray(body.batch) ? body.batch : [];
+    }
+
+    if (!Array.isArray(batch)) {
+      return NextResponse.json(
+        { success: false, error: 'batch must be an array of call records' },
+        { status: 400 }
+      );
+    }
+
+    const normalized: CallLog[] = batch.map((item, idx) => {
+      const callType: CallLog['callType'] =
+        item.callType ?? (item.type === 1 ? 'incoming' : item.type === 3 ? 'missed' : 'outgoing');
+      const durationSeconds =
+        item.durationSeconds !== undefined
+          ? Number(item.durationSeconds)
+          : parseInt(String(item.duration ?? '0'), 10) || 0;
+      const timestamp = item.timestamp
+        ? new Date(item.timestamp).toISOString()
+        : item.date
+        ? new Date(
+            typeof item.date === 'number' || /^\d+$/.test(String(item.date))
+              ? parseInt(String(item.date), 10)
+              : String(item.date)
+          ).toISOString()
+        : new Date().toISOString();
+
+      return {
+        id: item.id || `synced-${Date.now()}-${idx}`,
+        leadId: item.leadId,
+        callerNumber: item.callerNumber || item.number || 'Unknown',
+        callerName: item.callerName || item.cachedName || undefined,
+        calleeNumber: item.calleeNumber || '+91 99999 00001',
+        calleeName: item.calleeName || agentName || 'HOAS Relationship Manager',
+        callType,
+        durationSeconds,
+        timestamp,
+        disposition: item.disposition,
+        nextFollowUpDate: item.nextFollowUpDate,
+        nextFollowUpTime: item.nextFollowUpTime,
+        note: item.note || '',
+        tags: Array.isArray(item.tags) && item.tags.length ? item.tags : ['Synced Call'],
+        isAttended: item.isAttended !== undefined ? item.isAttended : callType !== 'missed',
+        agentId,
+        agentName,
+        simSlot: (item.simSlot === 2 || item.simId === 2 ? 2 : 1) as 1 | 2,
+        recordingUrl: item.recordingUrl || undefined,
+        hasRecording: Boolean(item.hasRecording ?? item.recordingUrl),
+      };
+    });
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({
+        success: true,
+        syncedCount: normalized.length,
+        message: `Processed ${normalized.length} call logs from ${deviceId}`,
+        data: normalized,
+      });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    const saved: CallLog[] = [];
+
+    for (const c of normalized) {
+      const rows = (await sql`
+        INSERT INTO crm_calls (
+          id, lead_id, caller_number, caller_name, callee_number, callee_name,
+          call_type, duration_seconds, timestamp, disposition,
+          next_follow_up_date, next_follow_up_time, note, tags, is_attended,
+          agent_id, agent_name, sim_slot, recording_url, has_recording, device_id
+        )
+        VALUES (
+          ${c.id}, ${c.leadId ?? null}, ${c.callerNumber}, ${c.callerName ?? null},
+          ${c.calleeNumber}, ${c.calleeName ?? null}, ${c.callType}, ${c.durationSeconds},
+          ${c.timestamp}, ${c.disposition ?? null}, ${c.nextFollowUpDate ?? null},
+          ${c.nextFollowUpTime ?? null}, ${c.note ?? ''}, ${JSON.stringify(c.tags)}::jsonb,
+          ${c.isAttended}, ${c.agentId}, ${c.agentName}, ${c.simSlot},
+          ${c.recordingUrl ?? null}, ${Boolean(c.hasRecording)}, ${deviceId}
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          disposition = COALESCE(EXCLUDED.disposition, crm_calls.disposition),
+          note = COALESCE(NULLIF(EXCLUDED.note, ''), crm_calls.note),
+          recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
+          has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
+          duration_seconds = GREATEST(crm_calls.duration_seconds, EXCLUDED.duration_seconds)
+        RETURNING *
+      `) as Record<string, unknown>[];
+
+      if (rows[0]) saved.push(mapCallRow(rows[0]));
+    }
+
+    return NextResponse.json({
+      success: true,
+      syncedCount: saved.length,
+      message: `Synchronized ${saved.length} call logs from ${deviceId}`,
+      data: saved,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Sync failed';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}

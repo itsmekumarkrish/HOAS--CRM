@@ -1,0 +1,636 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  Phone,
+  MessageCircle,
+  Mic,
+  Plus,
+  Star,
+  Clock,
+  Calendar,
+  ChevronDown,
+  X,
+  Check,
+  User,
+  Mail,
+} from 'lucide-react';
+import { Lead, RunoDisposition } from '@/types/crm';
+import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import CallAudioPlayer from '@/components/CallAudioPlayer';
+
+export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
+
+interface BucketConfig {
+  key: BucketKey;
+  label: string;
+  activeClass: string;
+  inactiveClass: string;
+  activeBadge: string;
+  inactiveBadge: string;
+  emptyMsg: string;
+}
+
+const BUCKETS: BucketConfig[] = [
+  {
+    key: 'fresh',
+    label: 'Fresh',
+    activeClass: 'bg-sky-500 text-white shadow-xs',
+    inactiveClass: 'bg-white text-sky-700 border border-sky-200 hover:bg-sky-50/50',
+    activeBadge: 'bg-white text-sky-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-sky-50 text-sky-700 border border-sky-300 font-bold',
+    emptyMsg: 'No fresh leads yet.',
+  },
+  {
+    key: 'followup',
+    label: 'Follow-up Today',
+    activeClass: 'bg-blue-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50/50',
+    activeBadge: 'bg-white text-blue-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-blue-50 text-blue-700 border border-blue-300 font-bold',
+    emptyMsg: 'No follow-ups scheduled for today.',
+  },
+  {
+    key: 'rnr_busy',
+    label: 'RNR / Busy',
+    activeClass: 'bg-amber-500 text-white shadow-xs',
+    inactiveClass: 'bg-white text-amber-700 border border-amber-200 hover:bg-amber-50/50',
+    activeBadge: 'bg-white text-amber-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-amber-50 text-amber-700 border border-amber-300 font-bold',
+    emptyMsg: 'No RNR or Busy leads to retry.',
+  },
+  {
+    key: 'site_visit',
+    label: 'Assessments',
+    activeClass: 'bg-purple-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50/50',
+    activeBadge: 'bg-white text-purple-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-purple-50 text-purple-700 border border-purple-300 font-bold',
+    emptyMsg: 'No financial assessments scheduled.',
+  },
+  {
+    key: 'hot',
+    label: 'Interested',
+    activeClass: 'bg-emerald-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50/50',
+    activeBadge: 'bg-white text-emerald-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold',
+    emptyMsg: 'No interested leads right now.',
+  },
+  {
+    key: 'closed',
+    label: '₹9,999 Paid',
+    activeClass: 'bg-teal-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-teal-700 border border-teal-200 hover:bg-teal-50/50',
+    activeBadge: 'bg-white text-teal-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-teal-50 text-teal-700 border border-teal-300 font-bold',
+    emptyMsg: 'No ₹9,999 subscriptions completed yet.',
+  },
+  {
+    key: 'junk',
+    label: 'Junk',
+    activeClass: 'bg-rose-500 text-white shadow-xs',
+    inactiveClass: 'bg-white text-rose-600 border border-rose-200 hover:bg-rose-50/50',
+    activeBadge: 'bg-white text-rose-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-rose-50 text-rose-600 border border-rose-300 font-bold',
+    emptyMsg: 'No junk leads.',
+  },
+];
+
+function dispositionToBucket(d?: RunoDisposition): BucketKey {
+  if (!d) return 'fresh';
+  if (d === 'closed_won') return 'closed';
+  if (d === 'site_visit_scheduled') return 'site_visit';
+  if (d === 'interested_hot') return 'hot';
+  if (d === 'follow_up') return 'followup';
+  if (d === 'rnr' || d === 'busy') return 'rnr_busy';
+  if (d === 'not_interested' || d === 'budget_mismatch') return 'junk';
+  return 'fresh';
+}
+
+function sourceBadge(source?: string) {
+  if (!source) return null;
+  const map: Record<string, string> = {
+    '99acres': 'bg-orange-100 text-orange-700 border-orange-200',
+    MagicBricks: 'bg-red-100 text-red-700 border-red-200',
+    'Housing.com': 'bg-blue-100 text-blue-700 border-blue-200',
+    'Meta / FB Ads': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'Google Ads': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    Justdial: 'bg-amber-100 text-amber-700 border-amber-200',
+    'Direct / Walk-in': 'bg-teal-100 text-teal-700 border-teal-200',
+    Referral: 'bg-purple-100 text-purple-700 border-purple-200',
+    Other: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+  const cls = map[source] ?? 'bg-slate-100 text-slate-700 border-slate-200';
+  return (
+    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${cls} shrink-0`}>
+      {source}
+    </span>
+  );
+}
+
+interface LeadCardProps {
+  lead: Lead;
+  onDispositionChange: (leadId: string, d: RunoDisposition) => void;
+  onCallLead?: (target: { name?: string; phone: string }) => void;
+}
+
+function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
+  const [showAudio, setShowAudio] = useState(false);
+  const [showDisp, setShowDisp] = useState(false);
+  const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
+
+  const handleWhatsApp = () => {
+    const msg = encodeURIComponent(
+      `Hi ${lead.name}, this is HOAS CRM team. Following up on your property enquiry.`
+    );
+    window.open(`https://wa.me/${lead.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 space-y-3">
+      {/* Row 1: Name + source + disposition */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-slate-900 text-sm truncate">{lead.name}</span>
+            {lead.disposition === 'interested_hot' && (
+              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+            {sourceBadge(lead.source)}
+            {disp && (
+              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${disp.badge}`}>
+                {disp.label}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-xs font-semibold text-slate-700">
+            {lead.assignedAgent?.split(' ')[0]}
+          </div>
+          <div className="text-[10px] text-slate-400">{lead.totalCallsCount ?? 0} calls</div>
+        </div>
+      </div>
+
+      {/* Row 2: Phone, Email + last call */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between text-xs text-slate-500 gap-2">
+          <span className="font-mono font-semibold text-slate-700">{lead.phone}</span>
+          {lead.lastCallTimestamp && (
+            <div className="flex items-center gap-1 shrink-0">
+              <Clock className="w-3 h-3 text-slate-400" />
+              <span className="text-[11px]">
+                {new Date(lead.lastCallTimestamp).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                })}
+              </span>
+            </div>
+          )}
+        </div>
+        {lead.email && (
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-600 truncate">
+            <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+            <span className="truncate">{lead.email}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Row 2b: HOAS Stay/Rent + Income (if recorded) */}
+      {(Boolean(lead.propertyInterest) || Boolean(lead.budget)) && (
+        <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl px-2.5 py-1.5">
+          <span className="text-slate-600 font-medium truncate">
+            {lead.propertyInterest || 'Stay: Unspecified'}
+          </span>
+          <span className="text-slate-900 font-bold shrink-0">
+            {lead.budget || 'Income: Unspecified'}
+          </span>
+        </div>
+      )}
+
+      {/* Row 3: Next follow-up */}
+      {lead.nextFollowUp && (
+        <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-1.5">
+          <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
+          <span className="text-[11px] text-blue-700 font-semibold">
+            Follow-up: {lead.nextFollowUp.date} at {lead.nextFollowUp.time}
+          </span>
+        </div>
+      )}
+
+      {/* Audio player (expandable) */}
+      {showAudio && lead.hasRecording && (
+        <div className="pt-1">
+          <CallAudioPlayer
+            fileName={`REC_${lead.name.replace(/\s/g, '_')}.m4a`}
+            durationSeconds={176}
+            compact
+          />
+        </div>
+      )}
+
+      {/* Quick dispositions (expandable) */}
+      {showDisp && (
+        <div className="pt-1 border-t border-slate-100">
+          <p className="text-[10px] font-bold text-slate-500 uppercase mb-2">Quick Disposition</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
+              <button
+                key={d}
+                onClick={() => {
+                  onDispositionChange(lead.id, d);
+                  setShowDisp(false);
+                }}
+                className={`text-[10px] font-bold px-2 py-1.5 rounded-xl border text-left truncate ${RUNO_DISPOSITIONS[d].badge}`}
+              >
+                {d === lead.disposition && <Check className="w-2.5 h-2.5 inline mr-1" />}
+                {RUNO_DISPOSITIONS[d].label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setShowDisp(false)}
+            className="mt-2 w-full text-[11px] text-slate-500 py-1 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+            {/* Action Row */}
+            <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+              <button
+                onClick={() => {
+                  if (onCallLead) {
+                    onCallLead({ name: lead.name, phone: lead.phone });
+                  } else {
+                    window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                Call
+              </button>
+              <button
+                onClick={handleWhatsApp}
+                className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </button>
+              {lead.hasRecording && (
+                <button
+                  onClick={() => setShowAudio(!showAudio)}
+                  className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showAudio
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+                    }`}
+                  title="Play Recording"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                onClick={() => setShowDisp(!showDisp)}
+                className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showDisp
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                  }`}
+                title="Set Disposition"
+              >
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showDisp ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+          </div>
+        );
+}
+
+interface RunoLeadBucketsProps {
+  leads: Lead[];
+  initialBucket?: BucketKey;
+  onAddLead: (data: Partial<Lead>) => void;
+  onDispositionChange: (leadId: string, d: RunoDisposition) => void;
+            onCallLead?: (target: {name ?: string; phone: string }) => void;
+}
+
+export default function RunoLeadBuckets({
+  leads,
+  initialBucket = 'fresh',
+  onAddLead,
+  onDispositionChange,
+              onCallLead,
+}: RunoLeadBucketsProps) {
+  const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
+
+  useEffect(() => {
+    setActiveBucket(initialBucket);
+  }, [initialBucket]);
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [newSource, setNewSource] = useState('99acres');
+  const [customSource, setCustomSource] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Validate optional email format
+  const validateEmail = (val: string): boolean => {
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setEmailError('');
+      return true;
+    }
+    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!regex.test(trimmed)) {
+      setEmailError('Please enter a valid email (e.g. name@domain.com)');
+      return false;
+    }
+    setEmailError('');
+    return true;
+  };
+
+  // Count per bucket
+  const bucketCounts = BUCKETS.reduce((acc, b) => {
+    acc[b.key] = leads.filter((l) => dispositionToBucket(l.disposition) === b.key).length;
+    return acc;
+  }, {} as Record<BucketKey, number>);
+
+  const filteredLeads = leads.filter((l) => {
+    const bucket = dispositionToBucket(l.disposition);
+    const matchesBucket = bucket === activeBucket;
+    const matchesSearch =
+      !searchQuery ||
+      l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      l.phone.includes(searchQuery);
+    return matchesBucket && matchesSearch;
+  });
+
+  const handleAddLead = () => {
+    if (!newName.trim() || !newPhone.trim()) return;
+    if (newEmail.trim() && !validateEmail(newEmail)) return;
+
+    const finalSource =
+      newSource === 'Other' ? customSource.trim() || 'Other' : newSource;
+
+    onAddLead({
+      name: newName.trim(),
+      phone: newPhone.trim(),
+      email: newEmail.trim() || undefined,
+      source: finalSource as Lead['source'],
+      propertyInterest: '',
+      budget: '',
+      status: 'new',
+      tags: ['New Leads'],
+    });
+
+    setNewName('');
+    setNewPhone('');
+    setNewEmail('');
+    setEmailError('');
+    setNewSource('99acres');
+    setCustomSource('');
+    setShowAddModal(false);
+  };
+
+  return (
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-6xl mx-auto space-y-4 pb-6">
+      {/* ── Search Bar ── */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm flex items-center gap-2 px-3 py-2.5">
+        <User className="w-4 h-4 text-slate-400 shrink-0" />
+        <input
+          type="text"
+          placeholder="Search leads by name or number…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+        />
+        {searchQuery && (
+          <button onClick={() => setSearchQuery('')} className="cursor-pointer">
+            <X className="w-4 h-4 text-slate-400" />
+          </button>
+        )}
+        <button
+          onClick={() => setShowAddModal(true)}
+          className="shrink-0 flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Add Lead
+        </button>
+      </div>
+
+      {/* ── Bucket Tabs (horizontal scroll) ── */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {BUCKETS.map((b) => {
+          const isActive = activeBucket === b.key;
+          return (
+            <button
+              key={b.key}
+              onClick={() => setActiveBucket(b.key)}
+              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                isActive ? b.activeClass : b.inactiveClass
+              }`}
+            >
+              <span>{b.label}</span>
+              <span
+                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${
+                  isActive ? b.activeBadge : b.inactiveBadge
+                }`}
+              >
+                {bucketCounts[b.key] ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+                    {/* ── Lead Cards ── */}
+                    {filteredLeads.length === 0 ? (
+                      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
+                        <p className="text-slate-500 text-sm">
+                          {activeBucket === 'fresh' && leads.length === 0
+                            ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
+                            : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
+                        </p>
+                        {activeBucket === 'fresh' && (
+                          <button
+                            onClick={() => setShowAddModal(true)}
+                            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Lead Manually
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {filteredLeads.map((lead) => (
+                          <LeadCard
+                            key={lead.id}
+                            lead={lead}
+                            onDispositionChange={onDispositionChange}
+                            onCallLead={onCallLead}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+      {/* ── Add Lead Modal ── */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden max-h-[86vh] flex flex-col">
+            {/* Navy Header */}
+            <div className="bg-[#0B1B3D] px-5 py-4 text-white flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="font-extrabold text-base leading-tight">Add New Lead</h3>
+                <p className="text-blue-300 text-[11px] mt-0.5">
+                  Assigns to your Fresh calling bucket
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="p-5 space-y-3.5 overflow-y-auto no-scrollbar">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Rajesh Patel"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  placeholder="+91 98765 43210"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-mono text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                />
+              </div>
+
+              {/* Email ID (Optional with validation) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Email ID
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-medium">(Optional)</span>
+                </div>
+                <input
+                  type="email"
+                  placeholder="e.g. rajesh@example.com"
+                  value={newEmail}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    if (emailError) validateEmail(e.target.value);
+                  }}
+                  onBlur={() => validateEmail(newEmail)}
+                  className={`w-full border rounded-xl px-3 py-2.5 text-sm text-slate-900 bg-slate-50/50 outline-none transition-all ${
+                    emailError
+                      ? 'border-rose-400 focus:ring-2 focus:ring-rose-400/20 bg-rose-50/30'
+                      : 'border-slate-200 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
+                  }`}
+                />
+                {emailError && (
+                  <p className="text-rose-500 text-[11px] font-semibold mt-1 flex items-center gap-1">
+                    <span>⚠</span> {emailError}
+                  </p>
+                )}
+              </div>
+
+              {/* Tappable Source Chips with Other manual entry */}
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                  Lead Source
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    '99acres',
+                    'MagicBricks',
+                    'Housing.com',
+                    'Meta / FB Ads',
+                    'Google Ads',
+                    'Justdial',
+                    'Direct / Walk-in',
+                    'Referral',
+                    'Other',
+                  ].map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setNewSource(src)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        newSource === src
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {src}
+                    </button>
+                  ))}
+                </div>
+
+                {/* If "Other" selected: manual text input */}
+                {newSource === 'Other' && (
+                  <div className="mt-2.5 pt-2.5 border-t border-slate-100 animate-in fade-in duration-150">
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                      Enter Custom Lead Source *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Newspaper, Exhibition, Cold Call, Pamphlet…"
+                      value={customSource}
+                      onChange={(e) => setCustomSource(e.target.value)}
+                      className="w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/30 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                      autoFocus
+                    />
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddLead}
+                disabled={
+                  !newName.trim() ||
+                  !newPhone.trim() ||
+                  Boolean(emailError) ||
+                  (newSource === 'Other' && !customSource.trim())
+                }
+                className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 text-white font-bold py-3 rounded-2xl text-sm shadow transition-all cursor-pointer mt-1"
+              >
+                Save Lead
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

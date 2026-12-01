@@ -1,0 +1,443 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import {
+  Calendar,
+  Phone,
+  MessageCircle,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  Star,
+  CalendarDays,
+  List,
+} from 'lucide-react';
+import { CRMUser, Lead } from '@/types/crm';
+
+interface FollowUpItem {
+  id: string;
+  leadName: string;
+  phone: string;
+  time: string;
+  note: string;
+  hot: boolean;
+  date: string; // 'YYYY-MM-DD'
+  agent: string;
+}
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseTimeToMinutes(timeStr: string): number {
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return 0;
+  let hours = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  const period = match[3]?.toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + mins;
+}
+
+const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+interface RunoFollowUpViewProps {
+  currentUser: CRMUser;
+  leads: Lead[];
+  onCallLead?: (target: { name?: string; phone: string }) => void;
+}
+
+export default function RunoFollowUpView({ currentUser, leads, onCallLead }: RunoFollowUpViewProps) {
+  const todayStr = useMemo(() => toIsoDate(new Date()), []);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+
+  // Derive follow-ups dynamically from live leads state
+  const dynamicFollowUps: FollowUpItem[] = useMemo(() => {
+    return leads
+      .filter((l) => {
+        if (
+          l.disposition === 'not_interested' ||
+          l.disposition === 'budget_mismatch' ||
+          l.disposition === 'closed_won'
+        ) {
+          return false;
+        }
+        return (
+          Boolean(l.nextFollowUp) ||
+          l.disposition === 'follow_up' ||
+          l.disposition === 'site_visit_scheduled'
+        );
+      })
+      .map((l) => ({
+        id: l.id,
+        leadName: l.name,
+        phone: l.phone,
+        time: l.nextFollowUp?.time || '11:00 AM',
+        note: l.nextFollowUp?.note || `${l.propertyInterest} follow-up`,
+        hot: l.disposition === 'interested_hot' || l.disposition === 'site_visit_scheduled',
+        date:
+          l.nextFollowUp?.date && l.nextFollowUp.date >= todayStr
+            ? l.nextFollowUp.date
+            : todayStr,
+        agent: l.assignedAgent,
+      }));
+  }, [leads, todayStr]);
+
+  const scopedFollowUps = useMemo(() => {
+    return currentUser.role === 'admin'
+      ? dynamicFollowUps
+      : dynamicFollowUps.filter(
+          (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
+        );
+  }, [currentUser, dynamicFollowUps]);
+
+  // Count follow-ups per date
+  const countByDate = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const f of scopedFollowUps) {
+      map[f.date] = (map[f.date] || 0) + 1;
+    }
+    return map;
+  }, [scopedFollowUps]);
+
+  // Build 7-day Monday-start week around anchorDate
+  const weekDays = useMemo(() => {
+    const start = new Date(anchorDate);
+    const day = start.getDay(); // 0=Sun..6=Sat
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    start.setDate(start.getDate() + diffToMon);
+
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      return {
+        iso: toIsoDate(d),
+        dayNum: d.getDate(),
+        dayName: d.toLocaleDateString('en-IN', { weekday: 'short' }),
+      };
+    });
+  }, [anchorDate]);
+
+  // Build full 6-week (or 5-week) month grid (Mon-Sun)
+  const monthCells = useMemo(() => {
+    const year = anchorDate.getFullYear();
+    const month = anchorDate.getMonth();
+    const firstOfMonth = new Date(year, month, 1);
+    const lastOfMonth = new Date(year, month + 1, 0);
+
+    const startDay = firstOfMonth.getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = startDay === 0 ? 6 : startDay - 1;
+    const totalDays = lastOfMonth.getDate();
+
+    const cells: { iso: string; dayNum: number; inMonth: boolean }[] = [];
+
+    for (let i = leadingBlanks; i > 0; i--) {
+      const d = new Date(year, month, 1 - i);
+      cells.push({ iso: toIsoDate(d), dayNum: d.getDate(), inMonth: false });
+    }
+    for (let day = 1; day <= totalDays; day++) {
+      const d = new Date(year, month, day);
+      cells.push({ iso: toIsoDate(d), dayNum: day, inMonth: true });
+    }
+    const trailing = (7 - (cells.length % 7)) % 7;
+    for (let i = 1; i <= trailing; i++) {
+      const d = new Date(year, month + 1, i);
+      cells.push({ iso: toIsoDate(d), dayNum: d.getDate(), inMonth: false });
+    }
+
+    return cells;
+  }, [anchorDate]);
+
+  const handlePrev = () => {
+    const next = new Date(anchorDate);
+    if (viewMode === 'week') next.setDate(next.getDate() - 7);
+    else next.setMonth(next.getMonth() - 1);
+    setAnchorDate(next);
+  };
+
+  const handleNext = () => {
+    const next = new Date(anchorDate);
+    if (viewMode === 'week') next.setDate(next.getDate() + 7);
+    else next.setMonth(next.getMonth() + 1);
+    setAnchorDate(next);
+  };
+
+  const handleJumpToday = () => {
+    const now = new Date();
+    setAnchorDate(now);
+    setSelectedDate(toIsoDate(now));
+  };
+
+  const monthLabel = anchorDate.toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const selectedDateDisplay = useMemo(() => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    return dt.toLocaleDateString('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    });
+  }, [selectedDate]);
+
+  const followUpsForDate = useMemo(() => {
+    return scopedFollowUps
+      .filter((f) => f.date === selectedDate)
+      .sort((a, b) => parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time));
+  }, [scopedFollowUps, selectedDate]);
+
+  return (
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
+      {/* ── Calendar Card ── */}
+      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
+        {/* Top Row: Title + Month/Year + Controls */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-blue-500/20 rounded-xl border border-blue-400/20">
+              <Calendar className="w-4 h-4 text-blue-300" />
+            </div>
+            <div>
+              <h2 className="font-extrabold text-white text-sm sm:text-base leading-tight">
+                {monthLabel}
+              </h2>
+              <p className="text-[11px] text-blue-300 font-medium">
+                {followUpsForDate.length} follow-up{followUpsForDate.length === 1 ? '' : 's'} on{' '}
+                {selectedDate === todayStr ? 'Today' : selectedDateDisplay}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {selectedDate !== todayStr && (
+              <button
+                onClick={handleJumpToday}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-[11px] font-bold text-blue-200 transition-colors cursor-pointer"
+              >
+                Today
+              </button>
+            )}
+
+            {/* Week / Month Toggle */}
+            <div className="flex items-center bg-white/10 rounded-xl p-0.5">
+              <button
+                onClick={() => setViewMode('week')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  viewMode === 'week' ? 'bg-blue-500 text-white shadow' : 'text-blue-200 hover:text-white'
+                }`}
+              >
+                <List className="w-3 h-3" />
+                Week
+              </button>
+              <button
+                onClick={() => setViewMode('month')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  viewMode === 'month' ? 'bg-blue-500 text-white shadow' : 'text-blue-200 hover:text-white'
+                }`}
+              >
+                <CalendarDays className="w-3 h-3" />
+                Month
+              </button>
+            </div>
+
+            {/* Prev / Next */}
+            <button
+              onClick={handlePrev}
+              className="p-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors cursor-pointer"
+              title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
+            >
+              <ChevronLeft className="w-4 h-4 text-white" />
+            </button>
+            <button
+              onClick={handleNext}
+              className="p-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors cursor-pointer"
+              title={viewMode === 'week' ? 'Next week' : 'Next month'}
+            >
+              <ChevronRight className="w-4 h-4 text-white" />
+            </button>
+          </div>
+        </div>
+
+        {/* Week Strip View */}
+        {viewMode === 'week' && (
+          <div className="grid grid-cols-7 gap-1.5">
+            {weekDays.map((d) => {
+              const isToday = d.iso === todayStr;
+              const isSelected = d.iso === selectedDate;
+              const count = countByDate[d.iso] || 0;
+              return (
+                <button
+                  key={d.iso}
+                  onClick={() => setSelectedDate(d.iso)}
+                  className={`flex flex-col items-center justify-center py-2.5 rounded-2xl transition-all cursor-pointer relative ${
+                    isSelected
+                      ? 'bg-blue-500 text-white shadow-md ring-2 ring-blue-300/40'
+                      : isToday
+                      ? 'bg-white/15 text-white border border-blue-400/40'
+                      : 'bg-white/5 text-blue-200 hover:bg-white/10'
+                  }`}
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+                    {d.dayName}
+                  </span>
+                  <span className="text-sm sm:text-base font-extrabold tabular-nums mt-0.5">
+                    {d.dayNum}
+                  </span>
+                  <span
+                    className={`mt-1 w-1.5 h-1.5 rounded-full ${
+                      count > 0
+                        ? isSelected
+                          ? 'bg-white'
+                          : 'bg-amber-400'
+                        : 'bg-transparent'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Full Month Grid View */}
+        {viewMode === 'month' && (
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-7 gap-1 text-center">
+              {WEEKDAY_HEADERS.map((wd) => (
+                <div
+                  key={wd}
+                  className="text-[10px] font-bold uppercase tracking-wider text-blue-300/80 py-1"
+                >
+                  {wd}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {monthCells.map((cell) => {
+                const isToday = cell.iso === todayStr;
+                const isSelected = cell.iso === selectedDate;
+                const count = countByDate[cell.iso] || 0;
+                return (
+                  <button
+                    key={cell.iso}
+                    onClick={() => setSelectedDate(cell.iso)}
+                    className={`flex flex-col items-center justify-center py-2 rounded-xl transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-500 text-white font-extrabold shadow'
+                        : isToday
+                        ? 'bg-white/15 text-white border border-blue-400/50 font-bold'
+                        : cell.inMonth
+                        ? 'bg-white/5 text-blue-100 hover:bg-white/10'
+                        : 'bg-transparent text-blue-300/35 hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="text-xs sm:text-sm tabular-nums">{cell.dayNum}</span>
+                    {count > 0 ? (
+                      <span
+                        className={`mt-0.5 text-[9px] font-extrabold px-1.5 rounded-full leading-tight ${
+                          isSelected
+                            ? 'bg-white text-blue-600'
+                            : 'bg-amber-400 text-[#0B1B3D]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 h-3" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Section Heading ── */}
+      <div className="flex items-center justify-between px-1">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
+        </h3>
+        <span className="text-xs font-semibold text-slate-500">
+          {followUpsForDate.length} {followUpsForDate.length === 1 ? 'task' : 'tasks'}
+        </span>
+      </div>
+
+      {/* ── Follow-up Cards ── */}
+      {followUpsForDate.length === 0 ? (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-10 text-center text-slate-400 text-sm">
+          <Calendar className="w-8 h-8 text-slate-200 mx-auto mb-3" />
+          No follow-ups scheduled for {selectedDate === todayStr ? 'today' : selectedDateDisplay}.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {followUpsForDate.map((f) => (
+            <div
+              key={f.id}
+              className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-3"
+            >
+              {/* Row 1: Name + time */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-slate-900 text-sm truncate">{f.leadName}</span>
+                    {f.hot && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />}
+                  </div>
+                  <div className="font-mono text-xs text-slate-500 mt-0.5">{f.phone}</div>
+                </div>
+                <div className="shrink-0 flex flex-col items-end gap-1">
+                  <span className="flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-xl">
+                    <Clock className="w-3 h-3" />
+                    {f.time}
+                  </span>
+                  <span className="text-[10px] text-slate-400">{f.agent.split(' ')[0]}</span>
+                </div>
+              </div>
+
+              {/* Note */}
+              <div className="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-xs text-slate-600 leading-relaxed">
+                {f.note}
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    if (onCallLead) {
+                      onCallLead({ name: f.leadName, phone: f.phone });
+                    } else {
+                      window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                    }
+                  }}
+                  className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  Call Now
+                </button>
+                <button
+                  onClick={() => {
+                    const msg = encodeURIComponent(
+                      `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
+                    );
+                    window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                  }}
+                  className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import {
+  ensureDbReady,
+  getSql,
+  hasDatabaseConfigured,
+  mapAttendanceRow,
+  mapCallRow,
+  mapLeadRow,
+  mapUserRow,
+} from '@/lib/db';
+import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({
+        success: true,
+        source: 'fallback',
+        users: INITIAL_USERS,
+        leads: INITIAL_LEADS,
+        calls: INITIAL_CALL_LOGS,
+        attendance: [],
+      });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+
+    const [userRows, leadRows, callRows, attendanceRows] = await Promise.all([
+      sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
+      sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
+      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      source: 'postgres',
+      users: (userRows as Record<string, unknown>[]).map(mapUserRow),
+      leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
+      calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
+      attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Bootstrap failed';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}

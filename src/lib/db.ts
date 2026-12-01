@@ -1,0 +1,282 @@
+import { neon } from '@neondatabase/serverless';
+import {
+  AttendanceRecord,
+  BreakEntry,
+  CallLog,
+  CRMUser,
+  Lead,
+  RunoDisposition,
+  UserRole,
+} from '@/types/crm';
+import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
+
+type SqlClient = ReturnType<typeof neon>;
+
+let _sql: SqlClient | null = null;
+let _schemaPromise: Promise<void> | null = null;
+
+export function hasDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+}
+
+export function getSql(): SqlClient {
+  if (!_sql) {
+    const connStr = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    if (!connStr) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+    _sql = neon(connStr);
+  }
+  return _sql;
+}
+
+export async function ensureDbReady(): Promise<void> {
+  if (!hasDatabaseConfigured()) return;
+  if (_schemaPromise) return _schemaPromise;
+
+  _schemaPromise = (async () => {
+    const sql = getSql();
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        username TEXT NOT NULL UNIQUE,
+        password TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'employee',
+        avatar TEXT NOT NULL DEFAULT 'US',
+        target_calls INTEGER NOT NULL DEFAULT 100,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_leads (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT,
+        property_interest TEXT NOT NULL DEFAULT '',
+        budget TEXT NOT NULL DEFAULT '',
+        disposition TEXT,
+        status TEXT DEFAULT 'new',
+        source TEXT NOT NULL DEFAULT 'Direct Call',
+        assigned_agent TEXT NOT NULL,
+        tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_call_timestamp TIMESTAMPTZ,
+        next_follow_up JSONB,
+        has_recording BOOLEAN NOT NULL DEFAULT false,
+        total_calls_count INTEGER NOT NULL DEFAULT 0
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_calls (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT,
+        caller_number TEXT NOT NULL,
+        caller_name TEXT,
+        callee_number TEXT NOT NULL,
+        callee_name TEXT,
+        call_type TEXT NOT NULL,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        disposition TEXT,
+        next_follow_up_date TEXT,
+        next_follow_up_time TEXT,
+        note TEXT,
+        tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+        is_attended BOOLEAN NOT NULL DEFAULT true,
+        agent_id TEXT NOT NULL,
+        agent_name TEXT NOT NULL,
+        sim_slot SMALLINT NOT NULL DEFAULT 1,
+        recording_url TEXT,
+        has_recording BOOLEAN NOT NULL DEFAULT false,
+        device_id TEXT
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_attendance (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        date TEXT NOT NULL,
+        check_in_time TIMESTAMPTZ NOT NULL,
+        check_out_time TIMESTAMPTZ,
+        is_late BOOLEAN NOT NULL DEFAULT false,
+        breaks JSONB NOT NULL DEFAULT '[]'::jsonb
+      )
+    `;
+
+    // Seed initial data once if crm_users is empty
+    const userCountRows = (await sql`SELECT COUNT(*)::int AS count FROM crm_users`) as {
+      count: number;
+    }[];
+
+    if ((userCountRows[0]?.count ?? 0) === 0) {
+      for (const u of INITIAL_USERS) {
+        await sql`
+          INSERT INTO crm_users (id, name, username, password, role, avatar, target_calls, is_active, created_at)
+          VALUES (${u.id}, ${u.name}, ${u.username}, ${u.password}, ${u.role}, ${u.avatar}, ${u.targetCalls}, ${u.isActive}, ${u.createdAt})
+          ON CONFLICT (id) DO NOTHING
+        `;
+      }
+
+      for (const l of INITIAL_LEADS) {
+        await sql`
+          INSERT INTO crm_leads (
+            id, name, phone, email, property_interest, budget, disposition, status,
+            source, assigned_agent, tags, created_at, last_call_timestamp,
+            next_follow_up, has_recording, total_calls_count
+          )
+          VALUES (
+            ${l.id},
+            ${l.name},
+            ${l.phone},
+            ${l.email ?? null},
+            ${l.propertyInterest ?? ''},
+            ${l.budget ?? ''},
+            ${l.disposition ?? null},
+            ${l.status ?? 'new'},
+            ${l.source},
+            ${l.assignedAgent},
+            ${JSON.stringify(l.tags ?? [])}::jsonb,
+            ${l.createdAt},
+            ${l.lastCallTimestamp ?? null},
+            ${l.nextFollowUp ? JSON.stringify(l.nextFollowUp) : null}::jsonb,
+            ${Boolean(l.hasRecording)},
+            ${l.totalCallsCount ?? 0}
+          )
+          ON CONFLICT (id) DO NOTHING
+        `;
+      }
+
+      for (const c of INITIAL_CALL_LOGS) {
+        await sql`
+          INSERT INTO crm_calls (
+            id, lead_id, caller_number, caller_name, callee_number, callee_name,
+            call_type, duration_seconds, timestamp, disposition,
+            next_follow_up_date, next_follow_up_time, note, tags, is_attended,
+            agent_id, agent_name, sim_slot, recording_url, has_recording
+          )
+          VALUES (
+            ${c.id},
+            ${c.leadId ?? null},
+            ${c.callerNumber},
+            ${c.callerName ?? null},
+            ${c.calleeNumber},
+            ${c.calleeName ?? null},
+            ${c.callType},
+            ${c.durationSeconds ?? 0},
+            ${c.timestamp},
+            ${c.disposition ?? null},
+            ${c.nextFollowUpDate ?? null},
+            ${c.nextFollowUpTime ?? null},
+            ${c.note ?? null},
+            ${JSON.stringify(c.tags ?? [])}::jsonb,
+            ${c.isAttended},
+            ${c.agentId},
+            ${c.agentName},
+            ${c.simSlot ?? 1},
+            ${c.recordingUrl ?? null},
+            ${Boolean(c.hasRecording)}
+          )
+          ON CONFLICT (id) DO NOTHING
+        `;
+      }
+    }
+  })().catch((err) => {
+    _schemaPromise = null;
+    throw err;
+  });
+
+  return _schemaPromise;
+}
+
+export function mapUserRow(row: Record<string, unknown>): CRMUser {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    username: String(row.username),
+    password: String(row.password),
+    role: (row.role === 'admin' ? 'admin' : 'employee') as UserRole,
+    avatar: String(row.avatar || 'US'),
+    targetCalls: Number(row.target_calls ?? 100),
+    isActive: Boolean(row.is_active),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+  };
+}
+
+export function mapLeadRow(row: Record<string, unknown>): Lead {
+  const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
+  const nextFollowUp =
+    row.next_follow_up && typeof row.next_follow_up === 'object'
+      ? (row.next_follow_up as Lead['nextFollowUp'])
+      : undefined;
+
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    phone: String(row.phone),
+    email: row.email ? String(row.email) : undefined,
+    propertyInterest: String(row.property_interest ?? ''),
+    budget: String(row.budget ?? ''),
+    disposition: (row.disposition as RunoDisposition | undefined) ?? undefined,
+    status: (row.status as Lead['status']) ?? undefined,
+    source: String(row.source) as Lead['source'],
+    assignedAgent: String(row.assigned_agent),
+    tags,
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    lastCallTimestamp: row.last_call_timestamp
+      ? new Date(String(row.last_call_timestamp)).toISOString()
+      : undefined,
+    nextFollowUp,
+    hasRecording: Boolean(row.has_recording),
+    totalCallsCount: Number(row.total_calls_count ?? 0),
+  };
+}
+
+export function mapCallRow(row: Record<string, unknown>): CallLog {
+  const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
+  return {
+    id: String(row.id),
+    leadId: row.lead_id ? String(row.lead_id) : undefined,
+    callerNumber: String(row.caller_number),
+    callerName: row.caller_name ? String(row.caller_name) : undefined,
+    calleeNumber: String(row.callee_number),
+    calleeName: row.callee_name ? String(row.callee_name) : undefined,
+    callType: String(row.call_type) as CallLog['callType'],
+    durationSeconds: Number(row.duration_seconds ?? 0),
+    timestamp: new Date(String(row.timestamp)).toISOString(),
+    disposition: (row.disposition as RunoDisposition | undefined) ?? undefined,
+    nextFollowUpDate: row.next_follow_up_date ? String(row.next_follow_up_date) : undefined,
+    nextFollowUpTime: row.next_follow_up_time ? String(row.next_follow_up_time) : undefined,
+    note: row.note ? String(row.note) : undefined,
+    tags,
+    isAttended: Boolean(row.is_attended),
+    agentId: String(row.agent_id),
+    agentName: String(row.agent_name),
+    simSlot: (Number(row.sim_slot) === 2 ? 2 : 1) as 1 | 2,
+    recordingUrl: row.recording_url ? String(row.recording_url) : undefined,
+    hasRecording: Boolean(row.has_recording),
+  };
+}
+
+export function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord {
+  const breaks = Array.isArray(row.breaks) ? (row.breaks as BreakEntry[]) : [];
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    userName: String(row.user_name),
+    date: String(row.date),
+    checkInTime: new Date(String(row.check_in_time)).toISOString(),
+    checkOutTime: row.check_out_time
+      ? new Date(String(row.check_out_time)).toISOString()
+      : undefined,
+    isLate: Boolean(row.is_late),
+    breaks,
+  };
+}

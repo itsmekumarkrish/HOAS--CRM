@@ -1,0 +1,883 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Navbar, { TabId } from '@/components/Navbar';
+import LoginScreen from '@/components/LoginScreen';
+import RunoDashboard from '@/components/RunoDashboard';
+import RunoLeadBuckets, { BucketKey } from '@/components/RunoLeadBuckets';
+import RunoCallLogs, { CallLogFilterKey } from '@/components/RunoCallLogs';
+import RunoFollowUpView from '@/components/RunoFollowUpView';
+import RunoLeaderboard from '@/components/RunoLeaderboard';
+import AdminUsersView from '@/components/AdminUsersView';
+import AnalyticsView from '@/components/AnalyticsView';
+import MissedCallsView from '@/components/MissedCallsView';
+import CloudSyncSettingsView from '@/components/CloudSyncSettingsView';
+import AndroidAppGuideView from '@/components/AndroidAppGuideView';
+import RunoAttendanceView from '@/components/RunoAttendanceView';
+import RunoPostCallModal from '@/components/RunoPostCallModal';
+import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
+import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, RunoDisposition, UserRole } from '@/types/crm';
+
+const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
+const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
+const CALLS_STORAGE_KEY = 'hoas_crm_calls_v4';
+const LEADS_STORAGE_KEY = 'hoas_crm_leads_v2';
+const SYNC_QUEUE_STORAGE_KEY = 'hoas_crm_sync_queue_v1';
+const ATTENDANCE_STORAGE_KEY = 'hoas_crm_attendance_v1';
+
+export default function HomePage() {
+  const [users, setUsers] = useState<CRMUser[]>(INITIAL_USERS);
+  const [currentUser, setCurrentUser] = useState<CRMUser | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  const [isOnline, setIsOnline] = useState(true);
+  const [agentStatus, setAgentStatus] = useState<'online' | 'calling' | 'idle' | 'offline'>('online');
+  const [pendingSyncQueue, setPendingSyncQueue] = useState<CallLog[]>([]);
+
+  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [dateRange, setDateRange] = useState<DateRangeKey>('today');
+  const [customFrom, setCustomFrom] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return d.toISOString().split('T')[0];
+  });
+  const [customTo, setCustomTo] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [leadBucket, setLeadBucket] = useState<BucketKey>('fresh');
+  const [callLogFilter, setCallLogFilter] = useState<CallLogFilterKey>('all');
+  const [calls, setCalls] = useState<CallLog[]>(INITIAL_CALL_LOGS);
+  const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
+  const [postCallPrefill, setPostCallPrefill] = useState<{
+    id?: string;
+    callerName?: string;
+    callerNumber?: string;
+    callType?: 'incoming' | 'outgoing';
+    durationSeconds?: number;
+    hasRecording?: boolean;
+    recordingUrl?: string;
+  } | undefined>(undefined);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
+    null
+  );
+
+  const apiSyncJson = async (url: string, method: 'POST' | 'PATCH', payload: unknown) => {
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Keep local state optimistic; offline queue handles retry for calls
+    }
+  };
+
+  // Hydrate from localStorage first, then sync live shared data from Neon Postgres
+  useEffect(() => {
+    let activeSessionId: string | null = null;
+    try {
+      const savedUsers = localStorage.getItem(USERS_STORAGE_KEY);
+      const parsedUsers: CRMUser[] = savedUsers ? JSON.parse(savedUsers) : INITIAL_USERS;
+      setUsers(parsedUsers);
+
+      activeSessionId = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (activeSessionId) {
+        const found = parsedUsers.find((u) => u.id === activeSessionId && u.isActive);
+        if (found) setCurrentUser(found);
+      }
+
+      const savedCalls = localStorage.getItem(CALLS_STORAGE_KEY);
+      if (savedCalls) setCalls(JSON.parse(savedCalls));
+
+      const savedLeads = localStorage.getItem(LEADS_STORAGE_KEY);
+      if (savedLeads) setLeads(JSON.parse(savedLeads));
+
+      const savedQueue = localStorage.getItem(SYNC_QUEUE_STORAGE_KEY);
+      if (savedQueue) setPendingSyncQueue(JSON.parse(savedQueue));
+
+      const savedAttendance = localStorage.getItem(ATTENDANCE_STORAGE_KEY);
+      if (savedAttendance) setAttendanceRecords(JSON.parse(savedAttendance));
+
+      setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    } catch {
+      // fallback to defaults
+    } finally {
+      setHydrated(true);
+    }
+
+    // Fetch live Neon Postgres bootstrap data
+    fetch('/api/crm/bootstrap')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.success || data.source !== 'postgres') return;
+        if (Array.isArray(data.users) && data.users.length > 0) {
+          setUsers(data.users);
+          try {
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
+          } catch {
+            // ignore
+          }
+          if (activeSessionId) {
+            const matched = (data.users as CRMUser[]).find(
+              (u) => u.id === activeSessionId && u.isActive
+            );
+            if (matched) setCurrentUser(matched);
+          }
+        }
+        if (Array.isArray(data.leads)) {
+          setLeads(data.leads);
+          try {
+            localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
+          } catch {
+            // ignore
+          }
+        }
+        if (Array.isArray(data.calls)) {
+          setCalls(data.calls);
+          try {
+            localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
+          } catch {
+            // ignore
+          }
+        }
+        if (Array.isArray(data.attendance)) {
+          setAttendanceRecords(data.attendance);
+          try {
+            localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // fallback silently to localStorage when offline
+      });
+  }, []);
+
+  // Sync active user session to native Android Companion App (if running inside APK)
+  useEffect(() => {
+    if (!currentUser) return;
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: { setAgentSession?: (id: string, name: string) => void };
+    }).HoasAndroidBridge;
+    bridge?.setAgentSession?.(currentUser.id, currentUser.name);
+  }, [currentUser]);
+
+  // Listen for return from native SIM dialer & native Android background recording sync
+  useEffect(() => {
+    const win = window as unknown as {
+      HoasAndroidBridge?: { isAndroidApp?: () => boolean };
+      onHoasNativeCallEnded?: (payload: {
+        id?: string;
+        callerNumber?: string;
+        callerName?: string;
+        durationSeconds?: number;
+        callType?: 'incoming' | 'outgoing';
+        recordingUrl?: string;
+      }) => void;
+    };
+
+    win.onHoasNativeCallEnded = (payload) => {
+      activeDialRef.current = null;
+      setPostCallPrefill({
+        id: payload.id,
+        callerName: payload.callerName,
+        callerNumber: payload.callerNumber,
+        callType: payload.callType ?? 'outgoing',
+        durationSeconds: payload.durationSeconds ?? 0,
+        hasRecording: Boolean(payload.recordingUrl),
+        recordingUrl: payload.recordingUrl || undefined,
+      });
+      setIsPostCallModalOpen(true);
+    };
+
+    const handleVisibility = () => {
+      // Inside the Android APK, wait for RecordingSyncWorker's native event (with real recording URL)
+      if (win.HoasAndroidBridge?.isAndroidApp?.()) return;
+
+      const dial = activeDialRef.current;
+      if (!dial) return;
+      if (document.visibilityState === 'hidden') {
+        dial.wentHidden = true;
+      } else if (document.visibilityState === 'visible' && dial.wentHidden) {
+        const elapsed = Math.max(1, Math.round((Date.now() - dial.startedAt) / 1000));
+        activeDialRef.current = null;
+        setPostCallPrefill({
+          callerName: dial.name,
+          callerNumber: dial.phone,
+          callType: 'outgoing',
+          durationSeconds: elapsed,
+        });
+        setIsPostCallModalOpen(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      delete win.onHoasNativeCallEnded;
+    };
+  }, []);
+
+  // Flush offline sync queue to /api/calls/sync when online
+  const flushSyncQueue = async (queueToSync: CallLog[], user: CRMUser | null) => {
+    if (!queueToSync.length || !user) return;
+    try {
+      const res = await fetch('/api/calls/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId: 'web-browser',
+          agentId: user.id,
+          agentName: user.name,
+          batch: queueToSync.map((c) => ({
+            id: c.id,
+            leadId: c.leadId,
+            number: c.callerNumber,
+            cachedName: c.callerName,
+            calleeNumber: c.calleeNumber,
+            calleeName: c.calleeName,
+            type: c.callType === 'incoming' ? 1 : c.callType === 'outgoing' ? 2 : 3,
+            duration: c.durationSeconds,
+            timestamp: c.timestamp,
+            disposition: c.disposition,
+            nextFollowUpDate: c.nextFollowUpDate,
+            nextFollowUpTime: c.nextFollowUpTime,
+            note: c.note,
+            tags: c.tags,
+            recordingUrl: c.recordingUrl,
+            hasRecording: c.hasRecording,
+          })),
+        }),
+      });
+      if (res.ok) {
+        setPendingSyncQueue([]);
+        localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
+        showToast(`Synced ${queueToSync.length} call record(s) to cloud.`);
+      }
+    } catch {
+      // keep queued for next online event
+    }
+  };
+
+  // Listen to browser online/offline events
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setAgentStatus('online');
+      setPendingSyncQueue((prev) => {
+        if (prev.length > 0) {
+          flushSyncQueue(prev, currentUser);
+        } else {
+          showToast('Back online.');
+        }
+        return prev;
+      });
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      showToast('You are offline. Changes will sync when reconnected.');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [currentUser]);
+
+  const persistUsers = (nextUsers: CRMUser[]) => {
+    setUsers(nextUsers);
+    try {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(nextUsers));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const persistCalls = (nextCalls: CallLog[]) => {
+    setCalls(nextCalls);
+    try {
+      localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(nextCalls));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const persistLeads = (nextLeads: Lead[]) => {
+    setLeads(nextLeads);
+    try {
+      localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(nextLeads));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const persistAttendance = (next: AttendanceRecord[]) => {
+    setAttendanceRecords(next);
+    try {
+      localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleLogin = (user: CRMUser) => {
+    setCurrentUser(user);
+    setActiveTab('dashboard');
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, user.id);
+    } catch {
+      // ignore
+    }
+    showToast(`Signed in as ${user.name} (${user.role === 'admin' ? 'Admin' : 'Employee'})`);
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setActiveTab('dashboard');
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Admin User Management handlers
+  const handleAddUser = (data: Omit<CRMUser, 'id' | 'avatar' | 'createdAt'>) => {
+    const initials = data.name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('');
+
+    const newUser: CRMUser = {
+      id: `user-${Date.now()}`,
+      ...data,
+      avatar: initials || 'US',
+      createdAt: new Date().toISOString(),
+    };
+    persistUsers([...users, newUser]);
+    apiSyncJson('/api/users', 'POST', newUser);
+    showToast(`Account created for ${newUser.name} (@${newUser.username}).`);
+  };
+
+  const handleUpdateUserRole = (userId: string, role: UserRole) => {
+    const next = users.map((u) => (u.id === userId ? { ...u, role } : u));
+    persistUsers(next);
+    apiSyncJson('/api/users', 'PATCH', { id: userId, role });
+    showToast('User role updated.');
+  };
+
+  const handleToggleUserActive = (userId: string) => {
+    const target = users.find((u) => u.id === userId);
+    const nextActive = target ? !target.isActive : true;
+    const next = users.map((u) => (u.id === userId ? { ...u, isActive: nextActive } : u));
+    persistUsers(next);
+    apiSyncJson('/api/users', 'PATCH', { id: userId, isActive: nextActive });
+    showToast('User status updated.');
+  };
+
+  const handleResetPassword = (userId: string, newPassword: string) => {
+    const next = users.map((u) => (u.id === userId ? { ...u, password: newPassword } : u));
+    persistUsers(next);
+    apiSyncJson('/api/users', 'PATCH', { id: userId, password: newPassword });
+    showToast('Password updated.');
+  };
+
+  if (!hydrated) {
+    return <div className="min-h-screen bg-slate-100" />;
+  }
+
+  if (!currentUser) {
+    return <LoginScreen users={users} onLogin={handleLogin} />;
+  }
+
+  const isAdmin = currentUser.role === 'admin';
+
+  // Scope leads & calls to logged-in employee (Admin sees all)
+  const visibleLeads = isAdmin
+    ? leads
+    : leads.filter((l) => l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase());
+
+  const visibleCalls = isAdmin
+    ? calls
+    : calls.filter((c) => c.agentName.toLowerCase() === currentUser.name.toLowerCase());
+
+  const neverAttendedCalls = visibleCalls.filter((c) => c.callType === 'missed' && !c.isAttended);
+
+  const handleSavePostCall = (callData: {
+    callerNumber: string;
+    callerName?: string;
+    calleeNumber: string;
+    calleeName?: string;
+    callType: 'incoming' | 'outgoing';
+    durationSeconds: number;
+    note: string;
+    tags: string[];
+    disposition?: RunoDisposition;
+    nextFollowUpDate?: string;
+    nextFollowUpTime?: string;
+    recordingUrl?: string;
+    hasRecording?: boolean;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const shouldRecord =
+      callData.hasRecording ??
+      (callData.disposition !== 'rnr' && callData.disposition !== 'busy');
+    const newCall: CallLog = {
+      id: postCallPrefill?.id || `call-${Date.now()}`,
+      callerNumber: callData.callerNumber,
+      callerName: callData.callerName,
+      calleeNumber: callData.calleeNumber,
+      calleeName: callData.calleeName,
+      callType: callData.callType,
+      durationSeconds: callData.durationSeconds,
+      note: callData.note,
+      tags: callData.tags,
+      disposition: callData.disposition,
+      nextFollowUpDate: callData.nextFollowUpDate,
+      nextFollowUpTime: callData.nextFollowUpTime,
+      timestamp: nowIso,
+      isAttended: true,
+      agentId: currentUser.id,
+      agentName: currentUser.name,
+      simSlot: 1,
+      recordingUrl: shouldRecord ? callData.recordingUrl : undefined,
+      hasRecording: shouldRecord,
+    };
+
+    persistCalls([newCall, ...calls.filter((c) => c.id !== newCall.id)]);
+
+    if (!isOnline) {
+      const nextQueue = [newCall, ...pendingSyncQueue];
+      setPendingSyncQueue(nextQueue);
+      try {
+        localStorage.setItem(SYNC_QUEUE_STORAGE_KEY, JSON.stringify(nextQueue));
+      } catch {
+        // ignore
+      }
+    } else {
+      flushSyncQueue([newCall], currentUser);
+    }
+
+    // Sync matching lead (by phone digits or name) with latest disposition & follow-up
+    const cleanTargetPhone = callData.callerNumber.replace(/\D/g, '').slice(-10);
+    const matchedIdx = leads.findIndex((l) => {
+      const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
+      return (cleanTargetPhone && cleanLeadPhone === cleanTargetPhone) ||
+        (callData.callerName && l.name.toLowerCase() === callData.callerName.toLowerCase());
+    });
+
+    if (matchedIdx !== -1) {
+      let updatedLeadRecord: Lead | null = null;
+      const updatedLeads = leads.map((l, idx) => {
+        if (idx !== matchedIdx) return l;
+        updatedLeadRecord = {
+          ...l,
+          disposition: callData.disposition ?? l.disposition,
+          lastCallTimestamp: nowIso,
+          hasRecording: l.hasRecording || shouldRecord,
+          totalCallsCount: (l.totalCallsCount ?? 0) + 1,
+          nextFollowUp:
+            callData.nextFollowUpDate
+              ? {
+                  date: callData.nextFollowUpDate,
+                  time: callData.nextFollowUpTime || '11:00 AM',
+                  note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
+                }
+              : l.nextFollowUp,
+        };
+        return updatedLeadRecord;
+      });
+      persistLeads(updatedLeads);
+      if (updatedLeadRecord) {
+        apiSyncJson('/api/leads', 'PATCH', updatedLeadRecord);
+      }
+    } else if (callData.disposition) {
+      const createdLead: Lead = {
+        id: `lead-${Date.now()}`,
+        name: callData.callerName || `Caller (${callData.callerNumber.slice(-4)})`,
+        phone: callData.callerNumber,
+        propertyInterest: 'HOAS CRM - Enquiry',
+        budget: '₹60L - ₹1 Cr',
+        disposition: callData.disposition,
+        source: 'Direct Call',
+        assignedAgent: currentUser.name,
+        tags: callData.tags.length ? callData.tags : ['New Leads'],
+        createdAt: nowIso,
+        lastCallTimestamp: nowIso,
+        hasRecording: shouldRecord,
+        totalCallsCount: 1,
+        nextFollowUp: callData.nextFollowUpDate
+          ? {
+              date: callData.nextFollowUpDate,
+              time: callData.nextFollowUpTime || '11:00 AM',
+              note: callData.note || 'Follow-up call',
+            }
+          : undefined,
+      };
+      persistLeads([createdLead, ...leads]);
+      apiSyncJson('/api/leads', 'POST', createdLead);
+    }
+
+    showToast(
+      isOnline
+        ? `Call with ${callData.callerName || callData.callerNumber} logged & synced.`
+        : `Saved offline — will sync when online.`
+    );
+  };
+
+  const handleMarkAsAttended = (callId: string) => {
+    persistCalls(calls.map((c) => (c.id === callId ? { ...c, isAttended: true } : c)));
+    apiSyncJson('/api/calls', 'PATCH', { id: callId, isAttended: true });
+    showToast('Missed call marked as attended.');
+  };
+
+  const handleCreateLeadFromCall = (call: CallLog) => {
+    const newLead: Lead = {
+      id: `lead-${Date.now()}`,
+      name: call.callerName || `Caller (${call.callerNumber.slice(-4)})`,
+      phone: call.callerNumber,
+      propertyInterest: 'HOAS CRM - Enquiry',
+      budget: '₹75L - ₹1 Cr',
+      status: 'new' as LeadStatus,
+      source: 'Direct Missed Call' as const,
+      assignedAgent: currentUser.name,
+      tags: ['New Leads', ...call.tags],
+      createdAt: new Date().toISOString(),
+      lastCallTimestamp: call.timestamp,
+    };
+    persistLeads([newLead, ...leads]);
+    apiSyncJson('/api/leads', 'POST', newLead);
+    handleMarkAsAttended(call.id);
+    setActiveTab('leads');
+    showToast(`Lead created for ${call.callerNumber}.`);
+  };
+
+  const handleAddLead = (leadData: Partial<Lead>) => {
+    const newLead: Lead = {
+      id: `lead-${Date.now()}`,
+      name: leadData.name || 'Enquirer',
+      phone: leadData.phone || '',
+      email: leadData.email || undefined,
+      propertyInterest: leadData.propertyInterest ?? '',
+      budget: leadData.budget ?? '',
+      status: leadData.status || 'new',
+      source: (leadData.source || 'Website') as Lead['source'],
+      assignedAgent: currentUser.name,
+      tags: leadData.tags || ['New Leads'],
+      createdAt: new Date().toISOString(),
+    };
+    persistLeads([newLead, ...leads]);
+    apiSyncJson('/api/leads', 'POST', newLead);
+    showToast(`Lead "${newLead.name}" added & saved.`);
+  };
+
+  const handleDispositionChange = (leadId: string, d: RunoDisposition) => {
+    persistLeads(leads.map((l) => (l.id === leadId ? { ...l, disposition: d } : l)));
+    apiSyncJson('/api/leads', 'PATCH', { id: leadId, disposition: d });
+    showToast('Disposition updated & synced.');
+  };
+
+  const handleStartSimCall = (target: { name?: string; phone: string }) => {
+    const cleanTel = target.phone.replace(/[^\d+]/g, '');
+    setAgentStatus('calling');
+    activeDialRef.current = {
+      name: target.name,
+      phone: target.phone,
+      startedAt: Date.now(),
+      wentHidden: false,
+    };
+
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: { isAndroidApp?: () => boolean; dialNumber?: (phone: string) => void };
+    }).HoasAndroidBridge;
+    const isAndroidApp = Boolean(bridge?.isAndroidApp?.());
+
+    showToast(`Opening SIM dialer for ${target.name || target.phone}…`);
+    if (isAndroidApp && bridge?.dialNumber && cleanTel) {
+      bridge.dialNumber(cleanTel);
+      return;
+    }
+
+    if (cleanTel) {
+      window.location.href = `tel:${cleanTel}`;
+    }
+
+    // If running on desktop where no external dialer backgrounds the browser tab, open Post-Call modal
+    setTimeout(() => {
+      const dial = activeDialRef.current;
+      if (dial && !dial.wentHidden && document.visibilityState === 'visible') {
+        activeDialRef.current = null;
+        setPostCallPrefill({
+          callerName: target.name,
+          callerNumber: target.phone,
+          callType: 'outgoing',
+          durationSeconds: 0,
+        });
+        setIsPostCallModalOpen(true);
+      }
+    }, 1200);
+  };
+
+  const getTodayDateStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  };
+
+  const handleCheckIn = () => {
+    const now = new Date();
+    const todayStr = getTodayDateStr();
+    if (attendanceRecords.some((r) => r.userId === currentUser.id && r.date === todayStr)) return;
+    // Shift starts at 9:30 AM -> > 9:30 AM is Late
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const isLate = minutes > 9 * 60 + 30;
+    const rec: AttendanceRecord = {
+      id: `att-${Date.now()}`,
+      userId: currentUser.id,
+      userName: currentUser.name,
+      date: todayStr,
+      checkInTime: now.toISOString(),
+      isLate,
+      breaks: [],
+    };
+    persistAttendance([rec, ...attendanceRecords]);
+    apiSyncJson('/api/attendance', 'POST', rec);
+    setAgentStatus('online');
+    showToast(isLate ? 'Checked in (Marked Late after 9:30 AM).' : 'Checked in On Time!');
+  };
+
+  const handleStartBreak = (type: BreakType, label: string) => {
+    const todayStr = getTodayDateStr();
+    const nowIso = new Date().toISOString();
+    let updatedRec: AttendanceRecord | null = null;
+    const next = attendanceRecords.map((r) => {
+      if (r.userId !== currentUser.id || r.date !== todayStr) return r;
+      updatedRec = {
+        ...r,
+        breaks: [...r.breaks, { id: `brk-${Date.now()}`, type, label, startTime: nowIso }],
+      };
+      return updatedRec;
+    });
+    persistAttendance(next);
+    if (updatedRec) apiSyncJson('/api/attendance', 'POST', updatedRec);
+    setAgentStatus('idle');
+    showToast(`${label} started.`);
+  };
+
+  const handleEndBreak = () => {
+    const todayStr = getTodayDateStr();
+    const nowIso = new Date().toISOString();
+    let updatedRec: AttendanceRecord | null = null;
+    const next = attendanceRecords.map((r) => {
+      if (r.userId !== currentUser.id || r.date !== todayStr) return r;
+      updatedRec = {
+        ...r,
+        breaks: r.breaks.map((b) => (!b.endTime ? { ...b, endTime: nowIso } : b)),
+      };
+      return updatedRec;
+    });
+    persistAttendance(next);
+    if (updatedRec) apiSyncJson('/api/attendance', 'POST', updatedRec);
+    setAgentStatus('online');
+    showToast('Resumed work — status Online.');
+  };
+
+  const handleCheckOut = () => {
+    const todayStr = getTodayDateStr();
+    const nowIso = new Date().toISOString();
+    let updatedRec: AttendanceRecord | null = null;
+    const next = attendanceRecords.map((r) => {
+      if (r.userId !== currentUser.id || r.date !== todayStr) return r;
+      updatedRec = {
+        ...r,
+        checkOutTime: nowIso,
+        breaks: r.breaks.map((b) => (!b.endTime ? { ...b, endTime: nowIso } : b)),
+      };
+      return updatedRec;
+    });
+    persistAttendance(next);
+    if (updatedRec) apiSyncJson('/api/attendance', 'POST', updatedRec);
+    setAgentStatus('offline');
+    showToast('Checked out. Shift completed!');
+  };
+
+  const handleDashboardNavigate = (tab: string, subFilter?: string) => {
+    if (tab === 'leads' && subFilter) {
+      setLeadBucket(subFilter as BucketKey);
+    }
+    if (tab === 'calls' && subFilter) {
+      setCallLogFilter(subFilter as CallLogFilterKey);
+    }
+    setActiveTab(tab as TabId);
+  };
+
+  const handleCycleAgentStatus = () => {
+    const order: ('online' | 'calling' | 'idle')[] = ['online', 'calling', 'idle'];
+    const currentIdx = order.indexOf(agentStatus === 'offline' ? 'online' : agentStatus);
+    const next = order[(currentIdx + 1) % order.length];
+    setAgentStatus(next);
+    showToast(`Status set to ${next.charAt(0).toUpperCase() + next.slice(1)}.`);
+  };
+
+  const handleManualSync = () => {
+    if (!isOnline) {
+      showToast(`Offline — ${pendingSyncQueue.length} item(s) waiting to sync.`);
+      return;
+    }
+    if (pendingSyncQueue.length > 0) {
+      flushSyncQueue(pendingSyncQueue, currentUser);
+    } else {
+      showToast('All data is synced.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-slate-100 selection:bg-slate-900 selection:text-white">
+      {/* Top Navbar */}
+      <Navbar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onOpenPostCallModal={() => {
+          setPostCallPrefill(undefined);
+          setAgentStatus('calling');
+          setIsPostCallModalOpen(true);
+        }}
+        missedCallsCount={neverAttendedCalls.length}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+      />
+
+      {/* Offline / Pending Sync Banner */}
+      {(!isOnline || pendingSyncQueue.length > 0) && (
+        <div
+          className={`w-full px-4 py-2 text-center text-xs font-bold ${
+            !isOnline
+              ? 'bg-rose-600 text-white'
+              : 'bg-amber-500 text-slate-950'
+          }`}
+        >
+          {!isOnline
+            ? `Offline Mode — ${pendingSyncQueue.length} pending change(s) saved locally`
+            : `Syncing ${pendingSyncQueue.length} pending item(s)…`}
+        </div>
+      )}
+
+      {/* Floating Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl font-semibold text-xs border border-slate-700 whitespace-nowrap">
+          {toastMessage}
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="flex-1 w-full flex flex-col items-center justify-start px-3 sm:px-4 py-4 sm:py-6 pb-24 md:pb-6 box-border">
+        {activeTab === 'dashboard' && (
+          <RunoDashboard
+            currentUser={currentUser}
+            leads={visibleLeads}
+            calls={visibleCalls}
+            dateRange={dateRange}
+            onChangeDateRange={setDateRange}
+            customFrom={customFrom}
+            onChangeCustomFrom={setCustomFrom}
+            customTo={customTo}
+            onChangeCustomTo={setCustomTo}
+            isOnline={isOnline}
+            agentStatus={agentStatus}
+            onCycleAgentStatus={handleCycleAgentStatus}
+            pendingSyncCount={pendingSyncQueue.length}
+            onManualSync={handleManualSync}
+            onNavigate={handleDashboardNavigate}
+          />
+        )}
+        {activeTab === 'leads' && (
+          <RunoLeadBuckets
+            leads={visibleLeads}
+            initialBucket={leadBucket}
+            onAddLead={handleAddLead}
+            onDispositionChange={handleDispositionChange}
+            onCallLead={handleStartSimCall}
+          />
+        )}
+        {activeTab === 'calls' && (
+          <RunoCallLogs
+            calls={filterCallsByDateRange(visibleCalls, dateRange, customFrom, customTo)}
+            initialFilter={callLogFilter}
+            isAdmin={isAdmin}
+            dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
+          />
+        )}
+        {activeTab === 'followups' && (
+          <RunoFollowUpView
+            currentUser={currentUser}
+            leads={visibleLeads}
+            onCallLead={handleStartSimCall}
+          />
+        )}
+        {activeTab === 'attendance' && (
+          <RunoAttendanceView
+            currentUser={currentUser}
+            allUsers={users}
+            records={attendanceRecords}
+            onCheckIn={handleCheckIn}
+            onStartBreak={handleStartBreak}
+            onEndBreak={handleEndBreak}
+            onCheckOut={handleCheckOut}
+          />
+        )}
+
+        {/* Admin-only screens */}
+        {isAdmin && activeTab === 'team' && <RunoLeaderboard />}
+        {isAdmin && activeTab === 'analytics' && <AnalyticsView calls={calls} />}
+        {isAdmin && activeTab === 'missed' && (
+          <MissedCallsView
+            missedCalls={neverAttendedCalls}
+            onMarkAsAttended={handleMarkAsAttended}
+            onCreateLeadFromCall={handleCreateLeadFromCall}
+          />
+        )}
+        {isAdmin && activeTab === 'users' && (
+          <AdminUsersView
+            users={users}
+            currentUserId={currentUser.id}
+            onAddUser={handleAddUser}
+            onUpdateUserRole={handleUpdateUserRole}
+            onToggleUserActive={handleToggleUserActive}
+            onResetPassword={handleResetPassword}
+          />
+        )}
+        {isAdmin && activeTab === 'cloud' && <CloudSyncSettingsView />}
+        {activeTab === 'mobile_guide' && <AndroidAppGuideView />}
+      </main>
+
+      {/* Post-Call Modal */}
+      <RunoPostCallModal
+        isOpen={isPostCallModalOpen}
+        autoRecordEnabled={true}
+        agentId={currentUser.id}
+        agentName={currentUser.name}
+        prefill={postCallPrefill}
+        onClose={() => {
+          setIsPostCallModalOpen(false);
+          setPostCallPrefill(undefined);
+          setAgentStatus('online');
+        }}
+        onSave={handleSavePostCall}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,179 @@
+import { NextResponse } from 'next/server';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow } from '@/lib/db';
+import { INITIAL_CALL_LOGS } from '@/lib/mockData';
+import { CallLog } from '@/types/crm';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const filter = searchParams.get('filter');
+    const agentId = searchParams.get('agentId');
+
+    if (!hasDatabaseConfigured()) {
+      let filtered = [...INITIAL_CALL_LOGS];
+      if (filter === 'never_attended') {
+        filtered = filtered.filter((c) => c.callType === 'missed' && !c.isAttended);
+      } else if (filter === 'incoming' || filter === 'outgoing' || filter === 'missed') {
+        filtered = filtered.filter((c) => c.callType === filter);
+      }
+      if (agentId) {
+        filtered = filtered.filter((c) => c.agentId === agentId);
+      }
+      return NextResponse.json({ success: true, count: filtered.length, data: filtered });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    const rows = (await sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`) as Record<
+      string,
+      unknown
+    >[];
+    let calls = rows.map(mapCallRow);
+
+    if (filter === 'never_attended') {
+      calls = calls.filter((c) => c.callType === 'missed' && !c.isAttended);
+    } else if (filter === 'incoming' || filter === 'outgoing' || filter === 'missed') {
+      calls = calls.filter((c) => c.callType === filter);
+    }
+    if (agentId) {
+      calls = calls.filter((c) => c.agentId === agentId);
+    }
+
+    return NextResponse.json({
+      success: true,
+      count: calls.length,
+      data: calls,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load calls';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const id = String(body.id || `call-${Date.now()}`);
+    const callerNumber = String(body.callerNumber || 'Unknown');
+    const callerName = body.callerName ? String(body.callerName) : null;
+    const calleeNumber = String(body.calleeNumber || '+91 99999 00001');
+    const calleeName = body.calleeName ? String(body.calleeName) : 'Sales Agent';
+    const callType = String(body.callType || 'outgoing');
+    const durationSeconds = parseInt(String(body.durationSeconds ?? '0'), 10) || 0;
+    const timestamp = String(body.timestamp || new Date().toISOString());
+    const disposition = body.disposition ? String(body.disposition) : null;
+    const nextFollowUpDate = body.nextFollowUpDate ? String(body.nextFollowUpDate) : null;
+    const nextFollowUpTime = body.nextFollowUpTime ? String(body.nextFollowUpTime) : null;
+    const note = body.note ? String(body.note) : '';
+    const tags = Array.isArray(body.tags) ? body.tags : [];
+    const isAttended = body.isAttended !== undefined ? Boolean(body.isAttended) : true;
+    const agentId = String(body.agentId || 'agent-1');
+    const agentName = String(body.agentName || 'Rahul Sharma');
+    const simSlot = Number(body.simSlot) === 2 ? 2 : 1;
+    const recordingUrl = body.recordingUrl ? String(body.recordingUrl) : null;
+    const hasRecording = Boolean(body.hasRecording ?? recordingUrl);
+    const leadId = body.leadId ? String(body.leadId) : null;
+
+    if (!hasDatabaseConfigured()) {
+      const newCall: CallLog = {
+        id,
+        leadId: leadId ?? undefined,
+        callerNumber,
+        callerName: callerName ?? undefined,
+        calleeNumber,
+        calleeName: calleeName ?? undefined,
+        callType: callType as CallLog['callType'],
+        durationSeconds,
+        timestamp,
+        disposition: (disposition as CallLog['disposition']) ?? undefined,
+        nextFollowUpDate: nextFollowUpDate ?? undefined,
+        nextFollowUpTime: nextFollowUpTime ?? undefined,
+        note,
+        tags,
+        isAttended,
+        agentId,
+        agentName,
+        simSlot,
+        recordingUrl: recordingUrl ?? undefined,
+        hasRecording,
+      };
+      return NextResponse.json({ success: true, message: 'Call logged successfully', data: newCall });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    const rows = (await sql`
+      INSERT INTO crm_calls (
+        id, lead_id, caller_number, caller_name, callee_number, callee_name,
+        call_type, duration_seconds, timestamp, disposition,
+        next_follow_up_date, next_follow_up_time, note, tags, is_attended,
+        agent_id, agent_name, sim_slot, recording_url, has_recording
+      )
+      VALUES (
+        ${id}, ${leadId}, ${callerNumber}, ${callerName}, ${calleeNumber}, ${calleeName},
+        ${callType}, ${durationSeconds}, ${timestamp}, ${disposition},
+        ${nextFollowUpDate}, ${nextFollowUpTime}, ${note}, ${JSON.stringify(tags)}::jsonb, ${isAttended},
+        ${agentId}, ${agentName}, ${simSlot}, ${recordingUrl}, ${hasRecording}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        disposition = COALESCE(EXCLUDED.disposition, crm_calls.disposition),
+        note = COALESCE(EXCLUDED.note, crm_calls.note),
+        recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
+        has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
+        is_attended = EXCLUDED.is_attended
+      RETURNING *
+    `) as Record<string, unknown>[];
+
+    return NextResponse.json({
+      success: true,
+      message: 'Call logged successfully',
+      data: mapCallRow(rows[0]),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to log call';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json();
+    const id = String(body.id || '');
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Call id is required.' }, { status: 400 });
+    }
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({ success: true });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    if (body.isAttended !== undefined) {
+      await sql`
+        UPDATE crm_calls SET is_attended = ${Boolean(body.isAttended)} WHERE id = ${id}
+      `;
+    }
+    if (body.recordingUrl !== undefined) {
+      await sql`
+        UPDATE crm_calls
+        SET recording_url = ${String(body.recordingUrl)}, has_recording = true
+        WHERE id = ${id}
+      `;
+    }
+
+    const rows = (await sql`SELECT * FROM crm_calls WHERE id = ${id}`) as Record<
+      string,
+      unknown
+    >[];
+    return NextResponse.json({
+      success: true,
+      data: rows[0] ? mapCallRow(rows[0]) : null,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update call';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}

@@ -1,0 +1,714 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Phone,
+  PhoneIncoming,
+  PhoneOutgoing,
+  PhoneMissed,
+  Clock,
+  TrendingUp,
+  Users,
+  MapPin,
+  Star,
+  Zap,
+  ChevronRight,
+  ChevronDown,
+  Check,
+  Bell,
+  RefreshCw,
+  WifiOff,
+  Calendar,
+} from 'lucide-react';
+import { CallLog, CRMUser, Lead, TelecallerStats } from '@/types/crm';
+import { INITIAL_TELECALLERS } from '@/lib/mockData';
+import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+
+interface RunoDashboardProps {
+  currentUser: CRMUser;
+  leads: Lead[];
+  calls: CallLog[];
+  dateRange: DateRangeKey;
+  onChangeDateRange: (r: DateRangeKey) => void;
+  customFrom: string;
+  onChangeCustomFrom: (val: string) => void;
+  customTo: string;
+  onChangeCustomTo: (val: string) => void;
+  isOnline: boolean;
+  agentStatus: 'online' | 'calling' | 'idle' | 'offline';
+  onCycleAgentStatus: () => void;
+  pendingSyncCount: number;
+  onManualSync: () => void;
+  onNavigate: (tab: string, subFilter?: string) => void;
+}
+
+export default function RunoDashboard({
+  currentUser,
+  leads,
+  calls,
+  dateRange,
+  onChangeDateRange,
+  customFrom,
+  onChangeCustomFrom,
+  customTo,
+  onChangeCustomTo,
+  isOnline,
+  agentStatus,
+  onCycleAgentStatus,
+  pendingSyncCount,
+  onManualSync,
+  onNavigate,
+}: RunoDashboardProps) {
+  const [telecallers] = useState<TelecallerStats[]>(INITIAL_TELECALLERS);
+  const [selectedAgent, setSelectedAgent] = useState<string>('all');
+  const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const dateMenuRef = useRef<HTMLDivElement | null>(null);
+  const isAdmin = currentUser.role === 'admin';
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dateMenuRef.current && !dateMenuRef.current.contains(e.target as Node)) {
+        setIsDateMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const activeDateOptionLabel =
+    DATE_OPTIONS.find((o) => o.id === dateRange)?.label ?? 'Today';
+
+  // Scope leads & calls when Admin filters by a specific agent
+  const scopedLeads =
+    isAdmin && selectedAgent !== 'all'
+      ? leads.filter((l) => l.assignedAgent.toLowerCase() === selectedAgent.toLowerCase())
+      : leads;
+  const scopedCalls =
+    isAdmin && selectedAgent !== 'all'
+      ? calls.filter((c) => c.agentName.toLowerCase() === selectedAgent.toLowerCase())
+      : calls;
+
+  // Filter calls by the active date range so Dashboard & Call Logs match 1:1
+  const rangeCalls = filterCallsByDateRange(scopedCalls, dateRange, customFrom, customTo);
+
+  const rangeConnectedCalls = rangeCalls.filter(
+    (c) =>
+      c.callType !== 'missed' &&
+      c.durationSeconds > 0 &&
+      c.disposition !== 'rnr' &&
+      c.disposition !== 'busy'
+  ).length;
+  const rangeTotalDuration = rangeCalls.reduce((s, c) => s + (c.durationSeconds || 0), 0);
+  const rangeAssessments =
+    dateRange === 'today'
+      ? scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length
+      : rangeCalls.filter((c) => c.disposition === 'site_visit_scheduled').length;
+  const rangePaid =
+    dateRange === 'today'
+      ? scopedLeads.filter((l) => l.disposition === 'closed_won').length
+      : rangeCalls.filter((c) => c.disposition === 'closed_won').length;
+
+  // Match logged-in employee's stats (or Admin aggregate / selected agent)
+  const targetAgentName =
+    isAdmin && selectedAgent !== 'all' ? selectedAgent : currentUser.name;
+  const matchedAgent = telecallers.find(
+    (t) => t.name.toLowerCase() === targetAgentName.toLowerCase()
+  );
+
+  const customDays = (() => {
+    if (!customFrom || !customTo) return 1;
+    const diff = Math.round(
+      (new Date(customTo).getTime() - new Date(customFrom).getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return Math.max(1, diff + 1);
+  })();
+
+  const dailyTarget =
+    isAdmin && selectedAgent === 'all'
+      ? telecallers.reduce((s, t) => s + t.targetCalls, 0)
+      : matchedAgent?.targetCalls ?? currentUser.targetCalls ?? 100;
+
+  const targetDays =
+    dateRange === 'today' || dateRange === 'yesterday'
+      ? 1
+      : dateRange === 'week'
+      ? 7
+      : dateRange === 'month' || dateRange === 'last_month'
+      ? 30
+      : dateRange === 'all_time'
+      ? 60
+      : customDays;
+
+  const baseName =
+    isAdmin && selectedAgent === 'all' ? `${currentUser.name} (Team Total)` : targetAgentName;
+  const baseAvatar = matchedAgent?.avatar ?? currentUser.avatar;
+
+  const me: TelecallerStats = {
+    id: currentUser.id,
+    name: baseName,
+    avatar: baseAvatar,
+    status: 'online',
+    todayCalls: rangeCalls.length,
+    targetCalls: dailyTarget * targetDays,
+    totalDurationSeconds: rangeTotalDuration,
+    connectedCalls: rangeConnectedCalls,
+    siteVisitsScheduled: rangeAssessments,
+    dealsClosed: rangePaid,
+  };
+
+  const isSingleDay = dateRange === 'today' || dateRange === 'yesterday';
+  const connectRatePct =
+    me.todayCalls > 0 ? Math.round((me.connectedCalls / me.todayCalls) * 100) : 0;
+  const progressPct = isSingleDay
+    ? me.targetCalls > 0
+      ? Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))
+      : 0
+    : connectRatePct;
+  const notConnectedCalls = Math.max(0, me.todayCalls - me.connectedCalls);
+  const remainingTarget = Math.max(0, me.targetCalls - me.todayCalls);
+
+  // Circumference of the circular progress ring (r=42)
+  const radius = 42;
+  const circ = 2 * Math.PI * radius;
+  const offset = circ - (progressPct / 100) * circ;
+
+  // Derive Today's Follow-ups dynamically from live leads state
+  const todayFollowUps = leads
+    .filter((l) => {
+      if (l.disposition === 'not_interested' || l.disposition === 'budget_mismatch' || l.disposition === 'closed_won') {
+        return false;
+      }
+      return Boolean(l.nextFollowUp) || l.disposition === 'follow_up' || l.disposition === 'site_visit_scheduled';
+    })
+    .map((l) => ({
+      name: l.name,
+      time: l.nextFollowUp?.time || '11:00 AM',
+      note: l.nextFollowUp?.note || `${l.propertyInterest} follow-up`,
+      hot: l.disposition === 'interested_hot' || l.disposition === 'site_visit_scheduled',
+      agent: l.assignedAgent,
+    }));
+
+  const buckets = [
+    { key: 'fresh', label: 'Fresh', count: leads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
+    { key: 'followup', label: 'Follow-up Today', count: leads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+    { key: 'rnr_busy', label: 'RNR / Busy', count: leads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
+    { key: 'hot', label: 'Interested', count: leads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
+    { key: 'site', label: 'Assessments', count: leads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
+    { key: 'closed', label: '₹9,999 Paid', count: leads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
+  ];
+
+  const freshCount = leads.filter((l) => !l.disposition).length;
+  const rnrBusyCount = leads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
+  const followUpCount = leads.filter((l) => l.disposition === 'follow_up').length;
+  const remainingTargetBucket =
+    freshCount > 0 ? 'fresh' : rnrBusyCount > 0 ? 'rnr_busy' : followUpCount > 0 ? 'followup' : 'fresh';
+
+  const statCards = [
+    {
+      label: 'Total Calls',
+      value: me.todayCalls,
+      icon: <Phone className="w-4 h-4" />,
+      iconBg: 'bg-slate-100',
+      iconColor: 'text-slate-600',
+      sub: `Target: ${me.targetCalls}`,
+      onClick: () => onNavigate('calls', 'all'),
+    },
+    {
+      label: 'Connected',
+      value: me.connectedCalls,
+      icon: <PhoneIncoming className="w-4 h-4" />,
+      iconBg: 'bg-emerald-50',
+      iconColor: 'text-emerald-600',
+      sub: me.todayCalls > 0 ? `${Math.round((me.connectedCalls / me.todayCalls) * 100)}% connect rate` : '0% connect rate',
+      onClick: () => onNavigate('calls', 'connected'),
+    },
+    {
+      label: 'Not Connected',
+      value: notConnectedCalls,
+      icon: <PhoneMissed className="w-4 h-4" />,
+      iconBg: 'bg-amber-50',
+      iconColor: 'text-amber-600',
+      sub: 'RNR / Busy / Missed',
+      onClick: () => onNavigate('calls', 'not_connected'),
+    },
+    {
+      label: 'Remaining Target',
+      value: remainingTarget,
+      icon: <PhoneOutgoing className="w-4 h-4" />,
+      iconBg: 'bg-sky-50',
+      iconColor: 'text-sky-600',
+      sub: `Left for ${me.targetCalls} goal`,
+      onClick: () => onNavigate('leads', remainingTargetBucket),
+    },
+    {
+      label: 'Talk Time',
+      value:
+        me.totalDurationSeconds >= 3600
+          ? `${Math.floor(me.totalDurationSeconds / 3600)}h ${Math.floor((me.totalDurationSeconds % 3600) / 60)}m`
+          : `${Math.floor(me.totalDurationSeconds / 60)}m ${me.totalDurationSeconds % 60}s`,
+      icon: <Clock className="w-4 h-4" />,
+      iconBg: 'bg-blue-50',
+      iconColor: 'text-blue-600',
+      sub: activeDateOptionLabel,
+      onClick: () => onNavigate('calls', 'connected'),
+    },
+    {
+      label: 'Assessments',
+      value: me.siteVisitsScheduled,
+      icon: <MapPin className="w-4 h-4" />,
+      iconBg: 'bg-purple-50',
+      iconColor: 'text-purple-600',
+      sub: 'Docs / Scheduled',
+      onClick: () => onNavigate('leads', 'site_visit'),
+    },
+  ];
+
+  const statusDot: Record<string, string> = {
+    calling: 'bg-emerald-500',
+    online: 'bg-blue-400',
+    idle: 'bg-amber-400',
+    offline: 'bg-rose-500',
+  };
+
+  const liveStatus = isOnline ? agentStatus : 'offline';
+
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
+  return (
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-6xl mx-auto space-y-4 pb-6">
+      {/* ── Compact Single-Row Filter Box ── */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs px-3.5 py-2.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 min-w-0">
+            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="truncate">
+              {dateRange === 'custom'
+                ? (() => {
+                    const fmt = (iso: string) => {
+                      const [y, m, d] = iso.split('-').map(Number);
+                      return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      });
+                    };
+                    return `${fmt(customFrom)} – ${fmt(customTo)}`;
+                  })()
+                : dateRange === 'today'
+                ? new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                : dateRange === 'yesterday'
+                ? (() => {
+                    const d = new Date();
+                    d.setDate(d.getDate() - 1);
+                    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                  })()
+                : dateRange === 'week'
+                ? 'Last 7 Days'
+                : dateRange === 'month'
+                ? 'Last 30 Days'
+                : dateRange === 'last_month'
+                ? (() => {
+                    const d = new Date();
+                    d.setMonth(d.getMonth() - 1);
+                    return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+                  })()
+                : 'All Time'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && (
+              <select
+                value={selectedAgent}
+                onChange={(e) => setSelectedAgent(e.target.value)}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-blue-400 cursor-pointer"
+              >
+                <option value="all">All Agents</option>
+                {telecallers.map((t) => (
+                  <option key={t.id} value={t.name}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Desktop: Inline Pill Buttons (no dropdown) */}
+            <div className="hidden md:flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl">
+              {DATE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeDateRange(opt.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    dateRange === opt.id
+                      ? 'bg-[#0B1B3D] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Mobile: Custom Styled Date Dropdown */}
+            <div className="relative md:hidden" ref={dateMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsDateMenuOpen((o) => !o)}
+                className="flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#142b5c] text-white rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
+              >
+                <span>{activeDateOptionLabel}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-blue-300 transition-transform ${
+                    isDateMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isDateMenuOpen && (
+                <div className="absolute right-0 mt-2 w-44 bg-white rounded-2xl border border-slate-200 shadow-xl p-1.5 z-50">
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Select Period
+                  </div>
+                  {DATE_OPTIONS.map((opt) => {
+                    const active = dateRange === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          onChangeDateRange(opt.id);
+                          setIsDateMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-blue-50 text-blue-700 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Custom Date Range Pickers */}
+        {dateRange === 'custom' && (
+          <div className="pt-2 border-t border-slate-100 flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="font-bold text-slate-500">From</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => onChangeCustomFrom(e.target.value)}
+                className="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 outline-none focus:border-blue-400"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="font-bold text-slate-500">To</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => onChangeCustomTo(e.target.value)}
+                className="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 outline-none focus:border-blue-400"
+              />
+            </div>
+            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-xl ml-auto">
+              {customDays} day{customDays === 1 ? '' : 's'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ── Top Row: Hero Card + 4 Stat Cards (2-col on desktop) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* ── Hero Card: Progress Ring ── */}
+        <div className="lg:col-span-5 bg-[#0B1B3D] rounded-3xl p-5 text-white relative overflow-hidden flex flex-col justify-between">
+          {/* Background decoration */}
+          <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-600/10 rounded-full" />
+          <div className="absolute -bottom-6 -left-6 w-24 h-24 bg-blue-600/10 rounded-full" />
+
+          {/* Header row */}
+          <div className="flex items-center justify-between mb-5 relative z-10">
+            <div>
+              <p className="text-blue-300 text-xs font-semibold tracking-wide">{greeting}</p>
+              <p className="text-white font-bold text-sm mt-0.5">{me.name}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onCycleAgentStatus}
+                disabled={!isOnline}
+                title={isOnline ? 'Tap to switch status (Online / Calling / Idle)' : 'Device is offline'}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+              >
+                <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]} inline-block`} />
+                <span className="text-xs text-blue-100 capitalize font-semibold">{liveStatus}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onManualSync}
+                title={
+                  !isOnline
+                    ? `Offline · ${pendingSyncCount} pending`
+                    : pendingSyncCount > 0
+                    ? `Sync ${pendingSyncCount} pending item(s)`
+                    : 'All synced · Tap to refresh sync'
+                }
+                className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                  !isOnline
+                    ? 'bg-rose-500/30 text-rose-200'
+                    : pendingSyncCount > 0
+                    ? 'bg-amber-500/30 text-amber-200'
+                    : 'bg-blue-800/40 text-blue-300 hover:bg-blue-700/50'
+                }`}
+              >
+                {!isOnline ? (
+                  <WifiOff className="w-3.5 h-3.5" />
+                ) : pendingSyncCount > 0 ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Ring + Stats Row */}
+          <div className="flex items-center justify-between gap-4 relative z-10">
+            {/* Circular Progress Ring */}
+            <div className="relative shrink-0">
+              <svg width="110" height="110" viewBox="0 0 110 110">
+                {/* Background track */}
+                <circle
+                  cx="55" cy="55" r={radius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.1)"
+                  strokeWidth="8"
+                />
+                {/* Progress arc */}
+                <circle
+                  cx="55" cy="55" r={radius}
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={circ}
+                  strokeDashoffset={offset}
+                  transform="rotate(-90 55 55)"
+                  style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                />
+              </svg>
+              {/* Center text */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
+                <span className="text-[10px] text-blue-300 font-semibold">
+                  {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
+                </span>
+              </div>
+            </div>
+
+            {/* Quick stats */}
+            <div className="flex-1 grid grid-cols-2 gap-2">
+              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
+                <div className="text-lg font-extrabold tabular-nums">{me.connectedCalls}</div>
+                <div className="text-[10px] text-blue-300 font-semibold">Connected</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
+                <div className="text-lg font-extrabold tabular-nums">{me.siteVisitsScheduled}</div>
+                <div className="text-[10px] text-blue-300 font-semibold">Assessments</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
+                <div className="text-lg font-extrabold tabular-nums">{me.dealsClosed}</div>
+                <div className="text-[10px] text-blue-300 font-semibold">₹9,999 Paid</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
+                <div className="text-lg font-extrabold tabular-nums">{progressPct}%</div>
+                <div className="text-[10px] text-blue-300 font-semibold">
+                  {isSingleDay ? 'Target' : 'Connect'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          <div className="mt-4 relative z-10">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="text-blue-300 font-medium">
+                {isSingleDay ? 'Daily Progress' : 'Connect Rate'}
+              </span>
+              <span className="text-white font-bold">
+                {isSingleDay
+                  ? `${me.todayCalls}/${me.targetCalls} calls`
+                  : `${me.connectedCalls}/${me.todayCalls} connected`}
+              </span>
+            </div>
+            <div className="w-full bg-white/10 rounded-full h-2">
+              <div
+                className="bg-gradient-to-r from-blue-400 to-blue-500 h-2 rounded-full transition-all"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Start Calling CTA */}
+          <button
+            onClick={() => onNavigate('leads')}
+            className="mt-4 w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all relative z-10 shadow-lg cursor-pointer"
+          >
+            <Zap className="w-4 h-4" />
+            Start Calling
+          </button>
+        </div>
+
+        {/* ── 6 Stat Cards (2-col mobile, 3-col desktop) ── */}
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {statCards.map((card) => (
+            <button
+              key={card.label}
+              type="button"
+              onClick={card.onClick}
+              className="bg-white rounded-2xl border border-slate-200/90 hover:border-blue-300 hover:shadow-md active:scale-[0.98] shadow-sm p-3 sm:p-3.5 flex flex-col justify-between gap-2 text-left transition-all cursor-pointer group"
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl ${card.iconBg} ${card.iconColor} flex items-center justify-center`}>
+                  {card.icon}
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-500 transition-colors" />
+              </div>
+              <div>
+                <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums tracking-tight leading-tight">{card.value}</div>
+                <div className="text-[11px] sm:text-xs font-semibold text-slate-700 mt-0.5">{card.label}</div>
+                <div className="text-[10px] text-slate-400 font-medium mt-0.5">{card.sub}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Bottom Row: 2-col for Employee, 3-col for Admin ── */}
+      <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-start`}>
+        {/* ── Lead Buckets Quick Access ── */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-blue-600" />
+              Lead Buckets
+            </h3>
+            <button
+              onClick={() => onNavigate('leads')}
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
+            >
+              All <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-3 lg:grid-cols-2 gap-2">
+            {buckets.map((b) => (
+              <button
+                key={b.key}
+                onClick={() => onNavigate('leads', b.key === 'site' ? 'site_visit' : b.key)}
+                className={`rounded-2xl border p-2.5 text-center transition-all hover:shadow-sm cursor-pointer ${b.bg}`}
+              >
+                <div className={`text-lg font-extrabold tabular-nums ${b.text}`}>{b.count}</div>
+                <div className={`text-[10px] font-bold leading-tight mt-0.5 ${b.text}`}>{b.label}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Today's Follow-ups ── */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-purple-600" />
+              Today&apos;s Follow-ups
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-none tabular-nums">
+                {todayFollowUps.length}
+              </span>
+            </h3>
+            <button
+              onClick={() => onNavigate('followups')}
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
+            >
+              All <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="space-y-2">
+            {todayFollowUps.slice(0, 3).map((f) => (
+              <div key={f.name} className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 text-xs truncate">{f.name}</span>
+                    {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">{f.note}</div>
+                </div>
+                <div className="shrink-0 flex flex-col items-end gap-1.5">
+                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg">
+                    {f.time}
+                  </span>
+                  <button className="p-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-colors">
+                    <Phone className="w-3 h-3 text-white" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Team Live Status (Admin Only) ── */}
+        {isAdmin && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-teal-600" />
+              Team Live Status
+            </h3>
+            <button
+              onClick={() => onNavigate('team')}
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
+            >
+              Leaderboard <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="space-y-2">
+            {telecallers.map((agent) => (
+              <div key={agent.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                {/* Avatar */}
+                <div className="relative shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
+                    {agent.avatar}
+                  </div>
+                  <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${statusDot[agent.status]}`} />
+                </div>
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-slate-900 text-xs">{agent.name}</div>
+                  <div className="w-full bg-slate-200 rounded-full h-1 mt-1">
+                    <div
+                      className="bg-blue-500 h-1 rounded-full"
+                      style={{ width: `${Math.min(100, Math.round((agent.todayCalls / agent.targetCalls) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+                {/* Call count */}
+                <div className="shrink-0 text-right">
+                  <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.todayCalls}</div>
+                  <div className="text-[10px] text-slate-500 font-medium">calls</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        )}
+      </div>
+    </div>
+  );
+}

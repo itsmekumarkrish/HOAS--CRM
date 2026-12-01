@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.HoasCrm" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#0B1B3D</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>

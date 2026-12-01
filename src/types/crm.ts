@@ -1,0 +1,133 @@
+export type CallType = 'incoming' | 'outgoing' | 'missed';
+
+export type RunoDisposition =
+  | 'interested_hot'
+  | 'site_visit_scheduled'
+  | 'follow_up'
+  | 'rnr'
+  | 'busy'
+  | 'budget_mismatch'
+  | 'not_interested'
+  | 'closed_won';
+
+export type LeadSource =
+  | '99acres'
+  | 'MagicBricks'
+  | 'Housing.com'
+  | 'Meta / FB Ads'
+  | 'Google Ads'
+  | 'Justdial'
+  | 'Site Walk-in'
+  | 'Direct Call'
+  | 'Direct / Walk-in'
+  | 'Direct Missed Call'
+  | 'Referral'
+  | 'Website'
+  | 'Other'
+  | (string & {});
+
+/** Alias kept for backwards compatibility */
+export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'lost' | 'won';
+
+export type RunoBucket =
+  | 'all'
+  | 'fresh'
+  | 'follow_ups_today'
+  | 'site_visits'
+  | 'interested_hot'
+  | 'closed_won'
+  | 'junk';
+
+export interface CallLog {
+  id: string;
+  leadId?: string;
+  callerNumber: string;
+  callerName?: string;
+  calleeNumber: string;
+  calleeName?: string;
+  callType: CallType;
+  durationSeconds: number; // 0 for missed
+  timestamp: string; // ISO string
+  disposition?: RunoDisposition;
+  nextFollowUpDate?: string;
+  nextFollowUpTime?: string;
+  note?: string;
+  tags: string[];
+  isAttended: boolean;
+  agentId: string;
+  agentName: string;
+  simSlot: 1 | 2;
+  recordingUrl?: string;
+  hasRecording?: boolean;
+}
+
+export interface Lead {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  propertyInterest: string; // e.g. "3 BHK Habitat Greens"
+  budget: string; // e.g. "₹85L - ₹1.2 Cr"
+  disposition?: RunoDisposition;
+  status?: LeadStatus; // legacy compat
+  source: LeadSource;
+  assignedAgent: string;
+  tags: string[];
+  createdAt: string;
+  lastCallTimestamp?: string;
+  nextFollowUp?: {
+    date: string;
+    time: string;
+    note: string;
+  };
+  hasRecording?: boolean;
+  totalCallsCount?: number;
+}
+
+export interface TelecallerStats {
+  id: string;
+  name: string;
+  avatar: string;
+  status: 'calling' | 'online' | 'idle';
+  todayCalls: number;
+  targetCalls: number;
+  totalDurationSeconds: number;
+  connectedCalls: number;
+  siteVisitsScheduled: number;
+  dealsClosed: number;
+}
+
+export type UserRole = 'admin' | 'employee';
+
+export interface CRMUser {
+  id: string;
+  name: string;
+  username: string;
+  password: string;
+  role: UserRole;
+  avatar: string;
+  targetCalls: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type BreakType = 'morning_break' | 'lunch' | 'evening_break';
+
+export interface BreakEntry {
+  id: string;
+  type: BreakType;
+  label: string;
+  startTime: string; // ISO
+  endTime?: string; // ISO
+}
+
+export interface AttendanceRecord {
+  id: string;
+  userId: string;
+  userName: string;
+  date: string; // YYYY-MM-DD
+  checkInTime: string; // ISO
+  checkOutTime?: string; // ISO
+  isLate: boolean;
+  breaks: BreakEntry[];
+}

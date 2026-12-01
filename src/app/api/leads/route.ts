@@ -1,0 +1,171 @@
+import { NextResponse } from 'next/server';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow } from '@/lib/db';
+import { INITIAL_LEADS } from '@/lib/mockData';
+import { Lead } from '@/types/crm';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({ success: true, data: INITIAL_LEADS });
+    }
+    await ensureDbReady();
+    const sql = getSql();
+    const rows = (await sql`SELECT * FROM crm_leads ORDER BY created_at DESC`) as Record<
+      string,
+      unknown
+    >[];
+    return NextResponse.json({ success: true, data: rows.map(mapLeadRow) });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load leads';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const id = String(body.id || `lead-${Date.now()}`);
+    const name = String(body.name || 'New Inquirer').trim();
+    const phone = String(body.phone || '').trim();
+    const email = body.email ? String(body.email).trim() : null;
+    const propertyInterest = String(body.propertyInterest ?? '');
+    const budget = String(body.budget ?? '');
+    const disposition = body.disposition ? String(body.disposition) : null;
+    const status = String(body.status || 'new');
+    const source = String(body.source || 'Direct Call');
+    const assignedAgent = String(body.assignedAgent || 'Rahul Sharma');
+    const tags = Array.isArray(body.tags) ? body.tags : ['New Leads'];
+    const createdAt = body.createdAt || new Date().toISOString();
+    const lastCallTimestamp = body.lastCallTimestamp || null;
+    const nextFollowUp = body.nextFollowUp || null;
+    const hasRecording = Boolean(body.hasRecording);
+    const totalCallsCount = Number(body.totalCallsCount ?? 0);
+
+    if (!phone) {
+      return NextResponse.json(
+        { success: false, error: 'Phone number is required.' },
+        { status: 400 }
+      );
+    }
+
+    if (!hasDatabaseConfigured()) {
+      const newLead: Lead = {
+        id,
+        name,
+        phone,
+        email: email ?? undefined,
+        propertyInterest,
+        budget,
+        disposition: (disposition as Lead['disposition']) ?? undefined,
+        status: status as Lead['status'],
+        source: source as Lead['source'],
+        assignedAgent,
+        tags,
+        createdAt,
+        lastCallTimestamp: lastCallTimestamp ?? undefined,
+        nextFollowUp: nextFollowUp ?? undefined,
+        hasRecording,
+        totalCallsCount,
+      };
+      return NextResponse.json({
+        success: true,
+        message: 'Lead created successfully',
+        data: newLead,
+      });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    const rows = (await sql`
+      INSERT INTO crm_leads (
+        id, name, phone, email, property_interest, budget, disposition, status,
+        source, assigned_agent, tags, created_at, last_call_timestamp,
+        next_follow_up, has_recording, total_calls_count
+      )
+      VALUES (
+        ${id}, ${name}, ${phone}, ${email}, ${propertyInterest}, ${budget}, ${disposition}, ${status},
+        ${source}, ${assignedAgent}, ${JSON.stringify(tags)}::jsonb, ${createdAt}, ${lastCallTimestamp},
+        ${nextFollowUp ? JSON.stringify(nextFollowUp) : null}::jsonb, ${hasRecording}, ${totalCallsCount}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        phone = EXCLUDED.phone,
+        email = EXCLUDED.email,
+        disposition = EXCLUDED.disposition,
+        last_call_timestamp = EXCLUDED.last_call_timestamp,
+        next_follow_up = EXCLUDED.next_follow_up,
+        has_recording = EXCLUDED.has_recording,
+        total_calls_count = EXCLUDED.total_calls_count
+      RETURNING *
+    `) as Record<string, unknown>[];
+
+    return NextResponse.json({
+      success: true,
+      message: 'Lead created successfully',
+      data: mapLeadRow(rows[0]),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to create lead';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json();
+    const id = String(body.id || '');
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Lead id is required.' }, { status: 400 });
+    }
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({ success: true });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+
+    if (body.disposition !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET disposition = ${body.disposition ? String(body.disposition) : null}
+        WHERE id = ${id}
+      `;
+    }
+    if (body.lastCallTimestamp !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET last_call_timestamp = ${String(body.lastCallTimestamp)}
+        WHERE id = ${id}
+      `;
+    }
+    if (body.nextFollowUp !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET next_follow_up = ${body.nextFollowUp ? JSON.stringify(body.nextFollowUp) : null}::jsonb
+        WHERE id = ${id}
+      `;
+    }
+    if (body.totalCallsCount !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET total_calls_count = ${Number(body.totalCallsCount)}
+        WHERE id = ${id}
+      `;
+    }
+
+    const rows = (await sql`SELECT * FROM crm_leads WHERE id = ${id}`) as Record<
+      string,
+      unknown
+    >[];
+    return NextResponse.json({
+      success: true,
+      data: rows[0] ? mapLeadRow(rows[0]) : null,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update lead';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}

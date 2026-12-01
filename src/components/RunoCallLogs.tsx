@@ -1,0 +1,233 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  PhoneIncoming,
+  PhoneOutgoing,
+  PhoneMissed,
+  Mic,
+  Filter,
+  Clock,
+  User,
+} from 'lucide-react';
+import { CallLog } from '@/types/crm';
+import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { formatDuration } from '@/lib/utils';
+import CallAudioPlayer from '@/components/CallAudioPlayer';
+
+export type CallLogFilterKey = 'all' | 'connected' | 'not_connected' | 'incoming' | 'outgoing' | 'missed' | 'rnr';
+
+interface RunoCallLogsProps {
+  calls: CallLog[];
+  initialFilter?: CallLogFilterKey;
+  isAdmin?: boolean;
+  dateRangeLabel?: string;
+}
+
+function CallTypeIcon({ type }: { type: string }) {
+  if (type === 'incoming')
+    return <PhoneIncoming className="w-4 h-4 text-emerald-600 shrink-0" />;
+  if (type === 'outgoing')
+    return <PhoneOutgoing className="w-4 h-4 text-blue-600 shrink-0" />;
+  return <PhoneMissed className="w-4 h-4 text-rose-600 shrink-0" />;
+}
+
+export default function RunoCallLogs({
+  calls,
+  initialFilter = 'all',
+  isAdmin = false,
+  dateRangeLabel,
+}: RunoCallLogsProps) {
+  const [filter, setFilter] = useState<CallLogFilterKey>(initialFilter);
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  const filtered = calls.filter((c) => {
+    if (filter === 'all') return true;
+    if (filter === 'connected') {
+      return c.callType !== 'missed' && c.durationSeconds > 0 && c.disposition !== 'rnr' && c.disposition !== 'busy';
+    }
+    if (filter === 'not_connected') {
+      return c.callType === 'missed' || c.durationSeconds === 0 || c.disposition === 'rnr' || c.disposition === 'busy';
+    }
+    if (filter === 'rnr') return c.disposition === 'rnr';
+    return c.callType === filter;
+  });
+
+  const filters: { key: CallLogFilterKey; label: string; color: string }[] = [
+    { key: 'all', label: 'All', color: 'bg-slate-900 text-white' },
+    { key: 'connected', label: 'Connected', color: 'bg-emerald-600 text-white' },
+    { key: 'not_connected', label: 'Not Connected', color: 'bg-amber-500 text-white' },
+    { key: 'incoming', label: 'Incoming', color: 'bg-teal-600 text-white' },
+    { key: 'outgoing', label: 'Outgoing', color: 'bg-blue-600 text-white' },
+    { key: 'missed', label: 'Missed', color: 'bg-rose-500 text-white' },
+    { key: 'rnr', label: 'RNR', color: 'bg-orange-500 text-white' },
+  ];
+
+  return (
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-3 pb-6">
+      {/* ── Header ── */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4">
+        <div className="flex items-center gap-2 mb-3 flex-wrap">
+          <Filter className="w-4 h-4 text-slate-500" />
+          <h2 className="font-bold text-slate-900 text-sm">Call Logs</h2>
+          {dateRangeLabel && (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
+              {dateRangeLabel}
+            </span>
+          )}
+          {isAdmin && (
+            <span
+              className="ml-auto flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border bg-emerald-50 text-emerald-700 border-emerald-200"
+              title="Call recording is mandatory and always active"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Auto-Record: ON
+            </span>
+          )}
+          <span className={`${isAdmin ? '' : 'ml-auto '}text-xs text-slate-500 font-medium`}>
+            {filtered.length} records
+          </span>
+        </div>
+
+        {/* Filter tabs */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+          {filters.map((f) => (
+            <button
+              key={f.key}
+              onClick={() => setFilter(f.key)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                filter === f.key ? f.color : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Call Rows ── */}
+      {filtered.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-10 text-center text-slate-400 text-sm">
+          No calls in this category.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((call) => {
+            const isExpanded = expandedCallId === call.id;
+            const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
+            return (
+              <div
+                key={call.id}
+                className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden"
+              >
+                {/* Main row */}
+                <div
+                  className="p-3.5 cursor-pointer hover:bg-slate-50 transition-colors"
+                  onClick={() => setExpandedCallId(isExpanded ? null : call.id)}
+                >
+                  <div className="flex items-start gap-3">
+                    {/* Call type icon */}
+                    <div
+                      className={`p-2 rounded-xl shrink-0 ${
+                        call.callType === 'incoming'
+                          ? 'bg-emerald-50'
+                          : call.callType === 'outgoing'
+                          ? 'bg-blue-50'
+                          : 'bg-rose-50'
+                      }`}
+                    >
+                      <CallTypeIcon type={call.callType} />
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 text-sm truncate">
+                          {call.callerName ?? call.callerNumber}
+                        </span>
+                        {call.hasRecording && (
+                          <Mic className="w-3 h-3 text-blue-500 shrink-0" />
+                        )}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500 mt-0.5">{call.callerNumber}</div>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        {disp && (
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${disp.badge}`}>
+                            {disp.label}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                          <User className="w-2.5 h-2.5" />
+                          {call.agentName}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Duration + time */}
+                    <div className="shrink-0 text-right">
+                      <div className="flex items-center gap-1 text-xs font-semibold text-slate-700 justify-end">
+                        <Clock className="w-3 h-3 text-slate-400" />
+                        {formatDuration(call.durationSeconds)}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {new Date(call.timestamp).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expanded: Audio Player + Notes */}
+                {isExpanded && (
+                  <div className="border-t border-slate-100 px-3.5 pb-3.5 pt-3 space-y-3 bg-slate-50/60">
+                    {call.hasRecording && (
+                      <CallAudioPlayer
+                        recordingUrl={call.recordingUrl}
+                        fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
+                        durationSeconds={call.durationSeconds}
+                        compact
+                      />
+                    )}
+                    {call.note && (
+                      <div className="bg-white rounded-xl border border-slate-200 p-2.5">
+                        <p className="text-[10px] font-bold text-slate-500 uppercase mb-1">Notes</p>
+                        <p className="text-xs text-slate-700 leading-relaxed">{call.note}</p>
+                      </div>
+                    )}
+                    {call.nextFollowUpDate && (
+                      <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-2 text-xs text-blue-700 font-semibold">
+                        Follow-up: {call.nextFollowUpDate}
+                        {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
+                      </div>
+                    )}
+                    {call.tags && call.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {call.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-lg"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
