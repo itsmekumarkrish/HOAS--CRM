@@ -218,31 +218,54 @@ export default function RunoDashboard({
   const remainingTargetBucket =
     freshCount > 0 ? 'fresh' : rnrBusyCount > 0 ? 'rnr_busy' : followUpCount > 0 ? 'followup' : 'fresh';
 
+  const avgTalkSecs =
+    me.connectedCalls > 0 ? Math.round(me.totalDurationSeconds / me.connectedCalls) : 0;
+  const avgTalkFmt =
+    avgTalkSecs >= 60 ? `${Math.floor(avgTalkSecs / 60)}m ${avgTalkSecs % 60}s` : `${avgTalkSecs}s`;
+  const notConnectedPct =
+    me.todayCalls > 0 ? Math.round((notConnectedCalls / me.todayCalls) * 100) : 0;
+  const assessmentPct =
+    me.connectedCalls > 0
+      ? Math.min(100, Math.round((me.siteVisitsScheduled / me.connectedCalls) * 100))
+      : 0;
+
   const statCards = [
     {
       label: 'Total Calls',
       value: me.todayCalls,
       icon: <Phone className="w-4 h-4" />,
-      iconBg: 'bg-slate-100',
-      iconColor: 'text-slate-600',
-      sub: `Target: ${me.targetCalls}`,
+      iconBg: 'bg-slate-900 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-slate-100/80 border-slate-200/90 hover:border-slate-400',
+      pill: `${Math.min(100, Math.round((me.todayCalls / Math.max(1, me.targetCalls)) * 100))}% goal`,
+      pillStyle: 'bg-slate-100 text-slate-700 border-slate-200',
+      barColor: 'bg-slate-800',
+      barPct: Math.min(100, Math.round((me.todayCalls / Math.max(1, me.targetCalls)) * 100)),
+      sub: `Target: ${me.targetCalls} calls`,
       onClick: () => onNavigate('calls', 'all'),
     },
     {
       label: 'Connected',
       value: me.connectedCalls,
       icon: <PhoneIncoming className="w-4 h-4" />,
-      iconBg: 'bg-emerald-50',
-      iconColor: 'text-emerald-600',
-      sub: me.todayCalls > 0 ? `${Math.round((me.connectedCalls / me.todayCalls) * 100)}% connect rate` : '0% connect rate',
+      iconBg: 'bg-emerald-600 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-emerald-50/70 border-emerald-200/70 hover:border-emerald-400',
+      pill: `${connectRatePct}% rate`,
+      pillStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      barColor: 'bg-emerald-500',
+      barPct: connectRatePct,
+      sub: `${me.connectedCalls} answered calls`,
       onClick: () => onNavigate('calls', 'connected'),
     },
     {
       label: 'Not Connected',
       value: notConnectedCalls,
       icon: <PhoneMissed className="w-4 h-4" />,
-      iconBg: 'bg-amber-50',
-      iconColor: 'text-amber-600',
+      iconBg: 'bg-amber-500 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-amber-50/70 border-amber-200/70 hover:border-amber-400',
+      pill: `${notConnectedPct}% missed`,
+      pillStyle: 'bg-amber-50 text-amber-700 border-amber-200',
+      barColor: 'bg-amber-500',
+      barPct: notConnectedPct,
       sub: 'RNR / Busy / Missed',
       onClick: () => onNavigate('calls', 'not_connected'),
     },
@@ -250,8 +273,12 @@ export default function RunoDashboard({
       label: 'Remaining Target',
       value: remainingTarget,
       icon: <PhoneOutgoing className="w-4 h-4" />,
-      iconBg: 'bg-sky-50',
-      iconColor: 'text-sky-600',
+      iconBg: 'bg-sky-600 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-sky-50/70 border-sky-200/70 hover:border-sky-400',
+      pill: remainingTarget === 0 ? 'Done' : 'To dial',
+      pillStyle: 'bg-sky-50 text-sky-700 border-sky-200',
+      barColor: 'bg-sky-500',
+      barPct: Math.min(100, Math.round((remainingTarget / Math.max(1, me.targetCalls)) * 100)),
       sub: `Left for ${me.targetCalls} goal`,
       onClick: () => onNavigate('leads', remainingTargetBucket),
     },
@@ -262,8 +289,12 @@ export default function RunoDashboard({
           ? `${Math.floor(me.totalDurationSeconds / 3600)}h ${Math.floor((me.totalDurationSeconds % 3600) / 60)}m`
           : `${Math.floor(me.totalDurationSeconds / 60)}m ${me.totalDurationSeconds % 60}s`,
       icon: <Clock className="w-4 h-4" />,
-      iconBg: 'bg-blue-50',
-      iconColor: 'text-blue-600',
+      iconBg: 'bg-blue-600 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-blue-50/70 border-blue-200/70 hover:border-blue-400',
+      pill: `Avg ${avgTalkFmt}`,
+      pillStyle: 'bg-blue-50 text-blue-700 border-blue-200',
+      barColor: 'bg-blue-600',
+      barPct: me.totalDurationSeconds > 0 ? Math.min(100, Math.max(12, Math.round((me.totalDurationSeconds / 3600) * 100))) : 0,
       sub: activeDateOptionLabel,
       onClick: () => onNavigate('calls', 'connected'),
     },
@@ -271,8 +302,12 @@ export default function RunoDashboard({
       label: 'Assessments',
       value: me.siteVisitsScheduled,
       icon: <MapPin className="w-4 h-4" />,
-      iconBg: 'bg-purple-50',
-      iconColor: 'text-purple-600',
+      iconBg: 'bg-purple-600 text-white shadow-xs',
+      cardStyle: 'from-white via-white to-purple-50/70 border-purple-200/70 hover:border-purple-400',
+      pill: `${me.dealsClosed} paid`,
+      pillStyle: 'bg-purple-50 text-purple-700 border-purple-200',
+      barColor: 'bg-purple-600',
+      barPct: assessmentPct,
       sub: 'Docs / Scheduled',
       onClick: () => onNavigate('leads', 'site_visit'),
     },
@@ -583,25 +618,47 @@ export default function RunoDashboard({
           </button>
         </div>
 
-        {/* ── 6 Stat Cards (2-col mobile, 3-col desktop) ── */}
-        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        {/* ── 6 Stat Cards (2-col mobile, 3-col desktop Bento Grid) ── */}
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
           {statCards.map((card) => (
             <button
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="bg-white rounded-2xl border border-slate-200/90 hover:border-blue-300 hover:shadow-md active:scale-[0.98] shadow-sm p-3 sm:p-3.5 flex flex-col justify-between gap-2 text-left transition-all cursor-pointer group"
+              className={`bg-gradient-to-br ${card.cardStyle} rounded-2xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] p-3.5 sm:p-4 flex flex-col justify-between gap-3 text-left transition-all cursor-pointer group relative overflow-hidden`}
             >
-              <div className="flex items-center justify-between w-full">
-                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl ${card.iconBg} ${card.iconColor} flex items-center justify-center`}>
+              {/* Top: Icon Badge + Trend Pill */}
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className={`w-8 h-8 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105`}>
                   {card.icon}
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-500 transition-colors" />
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${card.pillStyle}`}>
+                  {card.pill}
+                </span>
               </div>
+
+              {/* Middle: Label + Hero Value */}
               <div>
-                <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums tracking-tight leading-tight">{card.value}</div>
-                <div className="text-[11px] sm:text-xs font-semibold text-slate-700 mt-0.5">{card.label}</div>
-                <div className="text-[10px] text-slate-400 font-medium mt-0.5">{card.sub}</div>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight">
+                  {card.label}
+                </div>
+                <div className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-1.5">
+                  {card.value}
+                </div>
+              </div>
+
+              {/* Bottom: Subtext + Progress Bar */}
+              <div className="space-y-1.5 w-full">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] text-slate-500 font-semibold truncate">{card.sub}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                </div>
+                <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${card.barColor}`}
+                    style={{ width: `${card.barPct}%` }}
+                  />
+                </div>
               </div>
             </button>
           ))}
