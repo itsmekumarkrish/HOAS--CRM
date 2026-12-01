@@ -82,6 +82,7 @@ export async function ensureDbReady(): Promise<void> {
         callee_name TEXT,
         call_type TEXT NOT NULL,
         duration_seconds INTEGER NOT NULL DEFAULT 0,
+        ring_duration_seconds INTEGER NOT NULL DEFAULT 0,
         timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         disposition TEXT,
         next_follow_up_date TEXT,
@@ -96,6 +97,11 @@ export async function ensureDbReady(): Promise<void> {
         has_recording BOOLEAN NOT NULL DEFAULT false,
         device_id TEXT
       )
+    `;
+
+    await sql`
+      ALTER TABLE crm_calls
+      ADD COLUMN IF NOT EXISTS ring_duration_seconds INTEGER NOT NULL DEFAULT 0
     `;
 
     await sql`
@@ -257,6 +263,7 @@ export function mapCallRow(row: Record<string, unknown>): CallLog {
     calleeName: row.callee_name ? String(row.callee_name) : undefined,
     callType: String(row.call_type) as CallLog['callType'],
     durationSeconds: Number(row.duration_seconds ?? 0),
+    ringDurationSeconds: Number(row.ring_duration_seconds ?? 0),
     timestamp: new Date(String(row.timestamp)).toISOString(),
     disposition: (row.disposition as RunoDisposition | undefined) ?? undefined,
     nextFollowUpDate: row.next_follow_up_date ? String(row.next_follow_up_date) : undefined,

@@ -170,6 +170,7 @@ export default function HomePage() {
         callerNumber?: string;
         callerName?: string;
         durationSeconds?: number;
+        ringDurationSeconds?: number;
         callType?: 'incoming' | 'outgoing';
         recordingUrl?: string;
       }) => void;
@@ -190,6 +191,7 @@ export default function HomePage() {
         calleeName: activeUser?.name || 'Telecaller',
         callType: payload.callType ?? 'outgoing',
         durationSeconds: payload.durationSeconds ?? 0,
+        ringDurationSeconds: payload.ringDurationSeconds ?? 0,
         timestamp: new Date().toISOString(),
         tags: ['Synced Call'],
         isAttended: true,
@@ -215,6 +217,7 @@ export default function HomePage() {
         callerNumber: payload.callerNumber,
         callType: payload.callType ?? 'outgoing',
         durationSeconds: payload.durationSeconds ?? 0,
+        ringDurationSeconds: payload.ringDurationSeconds ?? 0,
         hasRecording: hasRec,
         recordingUrl: payload.recordingUrl || undefined,
       });
@@ -268,6 +271,7 @@ export default function HomePage() {
             calleeName: c.calleeName,
             type: c.callType === 'incoming' ? 1 : c.callType === 'outgoing' ? 2 : 3,
             duration: c.durationSeconds,
+            ringDuration: c.ringDurationSeconds ?? 0,
             timestamp: c.timestamp,
             disposition: c.disposition,
             nextFollowUpDate: c.nextFollowUpDate,
@@ -456,6 +460,7 @@ export default function HomePage() {
       callerNumber: call.callerNumber,
       callType: call.callType === 'incoming' ? 'incoming' : 'outgoing',
       durationSeconds: call.durationSeconds,
+      ringDurationSeconds: call.ringDurationSeconds,
       timestamp: call.timestamp,
       hasRecording: call.hasRecording,
       recordingUrl: call.recordingUrl,
@@ -485,6 +490,7 @@ export default function HomePage() {
       calleeName: existingCall?.calleeName || callData.calleeName,
       callType: callData.callType,
       durationSeconds: callData.durationSeconds,
+      ringDurationSeconds: callData.ringDurationSeconds ?? existingCall?.ringDurationSeconds ?? postCallPrefill?.ringDurationSeconds,
       note: callData.note,
       tags: callData.tags.length ? callData.tags : existingCall?.tags ?? [],
       disposition: callData.disposition ?? existingCall?.disposition,

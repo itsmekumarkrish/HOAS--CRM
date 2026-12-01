@@ -62,6 +62,7 @@ export async function POST(request: Request) {
     const calleeName = body.calleeName ? String(body.calleeName) : 'Sales Agent';
     const callType = String(body.callType || 'outgoing');
     const durationSeconds = parseInt(String(body.durationSeconds ?? '0'), 10) || 0;
+    const ringDurationSeconds = parseInt(String(body.ringDurationSeconds ?? '0'), 10) || 0;
     const timestamp = String(body.timestamp || new Date().toISOString());
     const disposition = body.disposition ? String(body.disposition) : null;
     const nextFollowUpDate = body.nextFollowUpDate ? String(body.nextFollowUpDate) : null;
@@ -86,6 +87,7 @@ export async function POST(request: Request) {
         calleeName: calleeName ?? undefined,
         callType: callType as CallLog['callType'],
         durationSeconds,
+        ringDurationSeconds,
         timestamp,
         disposition: (disposition as CallLog['disposition']) ?? undefined,
         nextFollowUpDate: nextFollowUpDate ?? undefined,
@@ -107,13 +109,13 @@ export async function POST(request: Request) {
     const rows = (await sql`
       INSERT INTO crm_calls (
         id, lead_id, caller_number, caller_name, callee_number, callee_name,
-        call_type, duration_seconds, timestamp, disposition,
+        call_type, duration_seconds, ring_duration_seconds, timestamp, disposition,
         next_follow_up_date, next_follow_up_time, note, tags, is_attended,
         agent_id, agent_name, sim_slot, recording_url, has_recording
       )
       VALUES (
         ${id}, ${leadId}, ${callerNumber}, ${callerName}, ${calleeNumber}, ${calleeName},
-        ${callType}, ${durationSeconds}, ${timestamp}, ${disposition},
+        ${callType}, ${durationSeconds}, ${ringDurationSeconds}, ${timestamp}, ${disposition},
         ${nextFollowUpDate}, ${nextFollowUpTime}, ${note}, ${JSON.stringify(tags)}::jsonb, ${isAttended},
         ${agentId}, ${agentName}, ${simSlot}, ${recordingUrl}, ${hasRecording}
       )
@@ -130,6 +132,7 @@ export async function POST(request: Request) {
         END,
         recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
         has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
+        ring_duration_seconds = GREATEST(crm_calls.ring_duration_seconds, EXCLUDED.ring_duration_seconds),
         is_attended = EXCLUDED.is_attended
       RETURNING *
     `) as Record<string, unknown>[];

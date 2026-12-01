@@ -16,6 +16,8 @@ interface SyncCallItem {
   callType?: 'incoming' | 'outgoing' | 'missed';
   duration?: string | number;
   durationSeconds?: number;
+  ringDuration?: string | number;
+  ringDurationSeconds?: number;
   date?: string | number;
   timestamp?: string;
   disposition?: RunoDisposition;
@@ -59,6 +61,7 @@ export async function POST(request: Request) {
             cachedName: formData.get('cachedName')?.toString() || formData.get('callerName')?.toString(),
             type: Number(formData.get('type') || 2),
             duration: formData.get('duration')?.toString() || '0',
+            ringDuration: formData.get('ringDuration')?.toString() || '0',
             date: formData.get('date')?.toString(),
             note: formData.get('note')?.toString(),
             disposition: formData.get('disposition')?.toString() as RunoDisposition | undefined,
@@ -105,6 +108,10 @@ export async function POST(request: Request) {
         item.durationSeconds !== undefined
           ? Number(item.durationSeconds)
           : parseInt(String(item.duration ?? '0'), 10) || 0;
+      const ringDurationSeconds =
+        item.ringDurationSeconds !== undefined
+          ? Number(item.ringDurationSeconds)
+          : parseInt(String(item.ringDuration ?? '0'), 10) || 0;
       const timestamp = item.timestamp
         ? new Date(item.timestamp).toISOString()
         : item.date
@@ -124,6 +131,7 @@ export async function POST(request: Request) {
         calleeName: item.calleeName || agentName || 'HOAS Relationship Manager',
         callType,
         durationSeconds,
+        ringDurationSeconds,
         timestamp,
         disposition: item.disposition,
         nextFollowUpDate: item.nextFollowUpDate,
@@ -156,17 +164,17 @@ export async function POST(request: Request) {
       const rows = (await sql`
         INSERT INTO crm_calls (
           id, lead_id, caller_number, caller_name, callee_number, callee_name,
-          call_type, duration_seconds, timestamp, disposition,
+          call_type, duration_seconds, ring_duration_seconds, timestamp, disposition,
           next_follow_up_date, next_follow_up_time, note, tags, is_attended,
           agent_id, agent_name, sim_slot, recording_url, has_recording, device_id
         )
         VALUES (
           ${c.id}, ${c.leadId ?? null}, ${c.callerNumber}, ${c.callerName ?? null},
           ${c.calleeNumber}, ${c.calleeName ?? null}, ${c.callType}, ${c.durationSeconds},
-          ${c.timestamp}, ${c.disposition ?? null}, ${c.nextFollowUpDate ?? null},
-          ${c.nextFollowUpTime ?? null}, ${c.note ?? ''}, ${JSON.stringify(c.tags)}::jsonb,
-          ${c.isAttended}, ${c.agentId}, ${c.agentName}, ${c.simSlot},
-          ${c.recordingUrl ?? null}, ${Boolean(c.hasRecording)}, ${deviceId}
+          ${c.ringDurationSeconds ?? 0}, ${c.timestamp}, ${c.disposition ?? null},
+          ${c.nextFollowUpDate ?? null}, ${c.nextFollowUpTime ?? null}, ${c.note ?? ''},
+          ${JSON.stringify(c.tags)}::jsonb, ${c.isAttended}, ${c.agentId}, ${c.agentName},
+          ${c.simSlot}, ${c.recordingUrl ?? null}, ${Boolean(c.hasRecording)}, ${deviceId}
         )
         ON CONFLICT (id) DO UPDATE SET
           caller_name = COALESCE(NULLIF(EXCLUDED.caller_name, ''), crm_calls.caller_name),
@@ -181,7 +189,8 @@ export async function POST(request: Request) {
           END,
           recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
           has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
-          duration_seconds = GREATEST(crm_calls.duration_seconds, EXCLUDED.duration_seconds)
+          duration_seconds = GREATEST(crm_calls.duration_seconds, EXCLUDED.duration_seconds),
+          ring_duration_seconds = GREATEST(crm_calls.ring_duration_seconds, EXCLUDED.ring_duration_seconds)
         RETURNING *
       `) as Record<string, unknown>[];
 

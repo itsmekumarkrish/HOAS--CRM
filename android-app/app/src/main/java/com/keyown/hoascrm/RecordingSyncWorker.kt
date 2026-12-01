@@ -95,19 +95,26 @@ class RecordingSyncWorker(
             return@withContext Result.success()
         }
 
-        // Retry up to 4 times (2.5s apart) to allow OEM dialer + MediaStore to finish saving audio
+        val totalAttemptSec = ((callEndMs - callStartMs) / 1000L).toInt().coerceAtLeast(0)
+        val ringDurationSec = if (durationSec == 0) {
+            totalAttemptSec
+        } else {
+            (totalAttemptSec - durationSec).coerceAtLeast(0)
+        }
+
+        // Check RecordingFinder on 0s calls too (single check in case carrier/OEM saved a clip),
+        // and retry up to 4 times (2.5s apart) on connected calls for MediaStore to flush.
         var matchedRecording: MatchedRecording? = null
-        if (durationSec > 0) {
-            for (attempt in 0 until 4) {
-                matchedRecording = RecordingFinder.findLatestRecording(
-                    applicationContext,
-                    callDateMs,
-                    callEndMs,
-                    number
-                )
-                if (matchedRecording != null) break
-                if (attempt < 3) kotlinx.coroutines.delay(2500L)
-            }
+        val maxAttempts = if (durationSec > 0) 4 else 1
+        for (attempt in 0 until maxAttempts) {
+            matchedRecording = RecordingFinder.findLatestRecording(
+                applicationContext,
+                callDateMs,
+                callEndMs,
+                number
+            )
+            if (matchedRecording != null) break
+            if (attempt < maxAttempts - 1) kotlinx.coroutines.delay(2500L)
         }
 
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
@@ -119,6 +126,7 @@ class RecordingSyncWorker(
             .addFormDataPart("cachedName", cachedName)
             .addFormDataPart("type", callType.toString())
             .addFormDataPart("duration", durationSec.toString())
+            .addFormDataPart("ringDuration", ringDurationSec.toString())
             .addFormDataPart("date", callDateMs.toString())
 
         var tempCopyFile: File? = null
@@ -172,6 +180,7 @@ class RecordingSyncWorker(
                 put("callerNumber", number)
                 put("callerName", cachedName)
                 put("durationSeconds", durationSec)
+                put("ringDurationSeconds", ringDurationSec)
                 put("callType", if (callType == 1) "incoming" else "outgoing")
                 put("recordingUrl", uploadedRecordingUrl)
             }
@@ -187,10 +196,13 @@ class RecordingSyncWorker(
             // Post notification so telecaller can tap to open Post-Call Disposition directly
             showDispositionNotification(
                 title = if (cachedName.isNotBlank()) "Log Call: $cachedName" else "Log Call: $number",
-                body = if (uploadedRecordingUrl.isNotBlank()) {
-                    "Call recording synced (${durationSec}s). Tap to set disposition."
-                } else {
-                    "Call logged (${durationSec}s). Tap to set disposition."
+                body = when {
+                    uploadedRecordingUrl.isNotBlank() ->
+                        "Call recording synced (${durationSec}s). Tap to set details."
+                    durationSec == 0 && ringDurationSec > 0 ->
+                        "Rang ${ringDurationSec}s (Not Answered). Tap to set outcome."
+                    else ->
+                        "Call logged (${durationSec}s). Tap to set details."
                 }
             )
 

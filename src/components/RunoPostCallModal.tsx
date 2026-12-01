@@ -30,6 +30,7 @@ export interface PostCallSaveData {
   calleeName?: string;
   callType: 'incoming' | 'outgoing';
   durationSeconds: number;
+  ringDurationSeconds?: number;
   timestamp?: string;
   note: string;
   tags: string[];
@@ -51,6 +52,7 @@ export interface PostCallPrefill {
   callerNumber?: string;
   callType?: 'incoming' | 'outgoing';
   durationSeconds?: number;
+  ringDurationSeconds?: number;
   timestamp?: string;
   hasRecording?: boolean;
   recordingFileName?: string;
@@ -300,6 +302,7 @@ export default function RunoPostCallModal({
       calleeName: agentName,
       callType: prefill?.callType ?? 'outgoing',
       durationSeconds: finalDuration,
+      ringDurationSeconds: prefill?.ringDurationSeconds,
       timestamp: prefill?.timestamp,
       note,
       tags: finalSource ? [finalSource] : [],
@@ -339,7 +342,9 @@ export default function RunoPostCallModal({
               {prefill?.durationSeconds !== undefined && (
                 <span className="text-blue-300 font-semibold shrink-0">
                   {prefill.durationSeconds === 0
-                    ? '· 0s · Not Answered'
+                    ? prefill.ringDurationSeconds
+                      ? `· Rang ${prefill.ringDurationSeconds}s · 0s Talk (Not Answered)`
+                      : '· 0s · Not Answered'
                     : `· ${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
                 </span>
               )}
@@ -576,8 +581,10 @@ export default function RunoPostCallModal({
                 )}
               </div>
             ) : isUnansweredPrefill || isNotConnected ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-500 font-medium">
-                No call recording — call was not answered (0s).
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-600 font-medium">
+                {prefill?.ringDurationSeconds
+                  ? `Rang for ${prefill.ringDurationSeconds}s without answer (Android only records audio after pickup).`
+                  : 'No call recording — call was not answered (0s).'}
               </div>
             ) : (
               <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-[11px] text-amber-800 leading-relaxed">

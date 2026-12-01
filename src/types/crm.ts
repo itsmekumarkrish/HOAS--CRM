@@ -47,6 +47,7 @@ export interface CallLog {
   calleeName?: string;
   callType: CallType;
   durationSeconds: number; // 0 for missed
+  ringDurationSeconds?: number;
   timestamp: string; // ISO string
   disposition?: RunoDisposition;
   nextFollowUpDate?: string;
