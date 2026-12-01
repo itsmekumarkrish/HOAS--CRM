@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   PhoneIncoming,
   PhoneOutgoing,
@@ -14,6 +14,8 @@ import {
   Users,
   History,
   Phone,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { CallLog, CRMUser } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -68,7 +70,19 @@ export default function RunoCallLogs({
   const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
+  const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const attemptMap = computeCallAttemptMap(allCustomerCalls ?? calls);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (agentMenuRef.current && !agentMenuRef.current.contains(e.target as Node)) {
+        setIsAgentMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     setFilter(initialFilter);
@@ -156,21 +170,89 @@ export default function RunoCallLogs({
             />
           </div>
           {isAdmin && (
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
-              <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <select
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
-              >
-                <option value="all">All Employees</option>
-                {agentOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <>
+              {/* Desktop Native Select */}
+              <div className="hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
+                <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <select
+                  value={agentFilter}
+                  onChange={(e) => setAgentFilter(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                >
+                  <option value="all">All Employees</option>
+                  {agentOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Mobile Custom Styled Employee Dropdown */}
+              <div className="relative sm:hidden" ref={agentMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsAgentMenuOpen((o) => !o)}
+                  className="w-full flex items-center justify-between gap-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">
+                      {agentFilter === 'all' ? 'All Employees' : agentFilter}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
+                      isAgentMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isAgentMenuOpen && (
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-64 overflow-y-auto">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Filter by Employee
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAgentFilter('all');
+                        setIsAgentMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        agentFilter === 'all'
+                          ? 'bg-blue-50 text-blue-700 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>All Employees</span>
+                      {agentFilter === 'all' && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                    </button>
+                    {agentOptions.map((name) => {
+                      const active = agentFilter === name;
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            setAgentFilter(name);
+                            setIsAgentMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-blue-50 text-blue-700 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="truncate">{name}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 

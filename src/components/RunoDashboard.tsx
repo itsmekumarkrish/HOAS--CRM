@@ -69,8 +69,10 @@ export default function RunoDashboard({
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
+  const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = currentUser.role === 'admin';
 
   useEffect(() => {
@@ -82,6 +84,9 @@ export default function RunoDashboard({
     const handleClickOutside = (e: MouseEvent) => {
       if (dateMenuRef.current && !dateMenuRef.current.contains(e.target as Node)) {
         setIsDateMenuOpen(false);
+      }
+      if (agentMenuRef.current && !agentMenuRef.current.contains(e.target as Node)) {
+        setIsAgentMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -380,18 +385,104 @@ export default function RunoDashboard({
 
           <div className="flex items-center gap-2 shrink-0">
             {isAdmin && (
-              <select
-                value={selectedAgent}
-                onChange={(e) => setSelectedAgent(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-blue-400 cursor-pointer"
-              >
-                <option value="all">All Agents</option>
-                {employeeReports.map((t) => (
-                  <option key={t.id} value={t.name}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <>
+                {/* Desktop Native Select (Unchanged) */}
+                <select
+                  value={selectedAgent}
+                  onChange={(e) => setSelectedAgent(e.target.value)}
+                  className="hidden md:block bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-blue-400 cursor-pointer"
+                >
+                  <option value="all">All Agents</option>
+                  {employeeReports.map((t) => (
+                    <option key={t.id} value={t.name}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Mobile Custom Styled Agent Dropdown */}
+                <div className="relative md:hidden" ref={agentMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDateMenuOpen(false);
+                      setIsAgentMenuOpen((o) => !o);
+                    }}
+                    className="flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer max-w-[130px]"
+                  >
+                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">
+                      {selectedAgent === 'all' ? 'All Agents' : selectedAgent.split(' ')[0]}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
+                        isAgentMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isAgentMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-72 overflow-y-auto">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Select Agent
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAgent('all');
+                          setIsAgentMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          selectedAgent === 'all'
+                            ? 'bg-blue-50 text-blue-700 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center shrink-0">
+                            <Users className="w-3 h-3" />
+                          </span>
+                          <span className="truncate">All Agents (Team)</span>
+                        </span>
+                        {selectedAgent === 'all' && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                      </button>
+
+                      {employeeReports.map((emp) => {
+                        const active = selectedAgent === emp.name;
+                        return (
+                          <button
+                            key={emp.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedAgent(emp.name);
+                              setIsAgentMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-blue-50 text-blue-700 font-bold'
+                                : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                                  active
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {emp.avatar}
+                              </span>
+                              <span className="truncate">{emp.name}</span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
 
             {/* Desktop: Inline Pill Buttons (no dropdown) */}
@@ -416,7 +507,10 @@ export default function RunoDashboard({
             <div className="relative md:hidden" ref={dateMenuRef}>
               <button
                 type="button"
-                onClick={() => setIsDateMenuOpen((o) => !o)}
+                onClick={() => {
+                  setIsAgentMenuOpen(false);
+                  setIsDateMenuOpen((o) => !o);
+                }}
                 className="flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#142b5c] text-white rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
               >
                 <span>{activeDateOptionLabel}</span>
