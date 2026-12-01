@@ -217,31 +217,29 @@ export default function RunoCallLogs({
                         {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
                       </div>
                     )}
-                    {call.tags && call.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {call.tags.map((t) => (
+                    {((call.tags && call.tags.length > 0) || onEditCall) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {call.tags?.map((t) => (
                           <span
                             key={t}
-                            className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-lg"
+                            className="inline-flex items-center text-[11px] font-bold bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg"
                           >
                             {t}
                           </span>
                         ))}
-                      </div>
-                    )}
-                    {onEditCall && (
-                      <div className="pt-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEditCall(call);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          {call.callerName ? 'Edit Call & Lead Info' : 'Add Name & Lead Details'}
-                        </button>
+                        {onEditCall && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditCall(call);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            {call.callerName ? 'Edit Call & Lead Info' : 'Add Name & Lead Details'}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
