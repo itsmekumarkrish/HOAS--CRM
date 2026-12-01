@@ -9,6 +9,7 @@ import {
   Filter,
   Clock,
   User,
+  Pencil,
 } from 'lucide-react';
 import { CallLog } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -22,6 +23,7 @@ interface RunoCallLogsProps {
   initialFilter?: CallLogFilterKey;
   isAdmin?: boolean;
   dateRangeLabel?: string;
+  onEditCall?: (call: CallLog) => void;
 }
 
 function CallTypeIcon({ type }: { type: string }) {
@@ -37,6 +39,7 @@ export default function RunoCallLogs({
   initialFilter = 'all',
   isAdmin = false,
   dateRangeLabel,
+  onEditCall,
 }: RunoCallLogsProps) {
   const [filter, setFilter] = useState<CallLogFilterKey>(initialFilter);
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
@@ -219,6 +222,21 @@ export default function RunoCallLogs({
                             {t}
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {onEditCall && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditCall(call);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {call.callerName ? 'Edit Call & Lead Info' : 'Add Name & Lead Details'}
+                        </button>
                       </div>
                     )}
                   </div>

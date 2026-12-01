@@ -118,8 +118,16 @@ export async function POST(request: Request) {
         ${agentId}, ${agentName}, ${simSlot}, ${recordingUrl}, ${hasRecording}
       )
       ON CONFLICT (id) DO UPDATE SET
+        caller_name = COALESCE(NULLIF(EXCLUDED.caller_name, ''), crm_calls.caller_name),
+        lead_id = COALESCE(EXCLUDED.lead_id, crm_calls.lead_id),
         disposition = COALESCE(EXCLUDED.disposition, crm_calls.disposition),
-        note = COALESCE(EXCLUDED.note, crm_calls.note),
+        next_follow_up_date = COALESCE(EXCLUDED.next_follow_up_date, crm_calls.next_follow_up_date),
+        next_follow_up_time = COALESCE(EXCLUDED.next_follow_up_time, crm_calls.next_follow_up_time),
+        note = COALESCE(NULLIF(EXCLUDED.note, ''), crm_calls.note),
+        tags = CASE
+          WHEN jsonb_array_length(EXCLUDED.tags) > 0 THEN EXCLUDED.tags
+          ELSE crm_calls.tags
+        END,
         recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
         has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
         is_attended = EXCLUDED.is_attended

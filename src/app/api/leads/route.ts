@@ -92,7 +92,14 @@ export async function POST(request: Request) {
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         phone = EXCLUDED.phone,
-        email = EXCLUDED.email,
+        email = COALESCE(EXCLUDED.email, crm_leads.email),
+        property_interest = COALESCE(NULLIF(EXCLUDED.property_interest, ''), crm_leads.property_interest),
+        budget = COALESCE(NULLIF(EXCLUDED.budget, ''), crm_leads.budget),
+        source = COALESCE(NULLIF(EXCLUDED.source, ''), crm_leads.source),
+        tags = CASE
+          WHEN jsonb_array_length(EXCLUDED.tags) > 0 THEN EXCLUDED.tags
+          ELSE crm_leads.tags
+        END,
         disposition = EXCLUDED.disposition,
         last_call_timestamp = EXCLUDED.last_call_timestamp,
         next_follow_up = EXCLUDED.next_follow_up,

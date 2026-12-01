@@ -15,10 +15,55 @@ import {
   BookOpen,
   ChevronDown,
   Upload,
+  User,
+  Tag,
 } from 'lucide-react';
-import { RunoDisposition } from '@/types/crm';
+import { LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+
+export interface PostCallSaveData {
+  id?: string;
+  callerNumber: string;
+  callerName?: string;
+  calleeNumber: string;
+  calleeName?: string;
+  callType: 'incoming' | 'outgoing';
+  durationSeconds: number;
+  timestamp?: string;
+  note: string;
+  tags: string[];
+  disposition?: RunoDisposition;
+  nextFollowUpDate?: string;
+  nextFollowUpTime?: string;
+  recordingUrl?: string;
+  hasRecording?: boolean;
+  email?: string;
+  leadSource?: LeadSource;
+  propertyInterest?: string;
+  budget?: string;
+}
+
+export interface PostCallPrefill {
+  id?: string;
+  isEdit?: boolean;
+  callerName?: string;
+  callerNumber?: string;
+  callType?: 'incoming' | 'outgoing';
+  durationSeconds?: number;
+  timestamp?: string;
+  hasRecording?: boolean;
+  recordingFileName?: string;
+  recordingUrl?: string;
+  disposition?: RunoDisposition;
+  note?: string;
+  nextFollowUpDate?: string;
+  nextFollowUpTime?: string;
+  email?: string;
+  leadSource?: LeadSource;
+  propertyInterest?: string;
+  budget?: string;
+}
 
 interface RunoPostCallModalProps {
   isOpen: boolean;
@@ -26,31 +71,8 @@ interface RunoPostCallModalProps {
   autoRecordEnabled?: boolean;
   agentId?: string;
   agentName?: string;
-  onSave: (data: {
-    callerNumber: string;
-    callerName?: string;
-    calleeNumber: string;
-    calleeName?: string;
-    callType: 'incoming' | 'outgoing';
-    durationSeconds: number;
-    note: string;
-    tags: string[];
-    disposition?: RunoDisposition;
-    nextFollowUpDate?: string;
-    nextFollowUpTime?: string;
-    recordingUrl?: string;
-    hasRecording?: boolean;
-  }) => void;
-  prefill?: {
-    id?: string;
-    callerName?: string;
-    callerNumber?: string;
-    callType?: 'incoming' | 'outgoing';
-    durationSeconds?: number;
-    hasRecording?: boolean;
-    recordingFileName?: string;
-    recordingUrl?: string;
-  };
+  onSave: (data: PostCallSaveData) => void;
+  prefill?: PostCallPrefill;
 }
 
 const DISPOSITION_ORDER: RunoDisposition[] = [
@@ -62,6 +84,18 @@ const DISPOSITION_ORDER: RunoDisposition[] = [
   'budget_mismatch',
   'not_interested',
   'closed_won',
+];
+
+const LEAD_TYPE_CHIPS = [
+  'Direct Call',
+  '99acres',
+  'MagicBricks',
+  'Housing.com',
+  'Meta / FB Ads',
+  'Google Ads',
+  'Justdial',
+  'Referral',
+  'Other',
 ];
 
 const WHATSAPP_TEMPLATES = [
@@ -85,6 +119,14 @@ export default function RunoPostCallModal({
   const [note, setNote] = useState('');
   const [callerNumber, setCallerNumber] = useState(prefill?.callerNumber ?? '');
   const [callerName, setCallerName] = useState(prefill?.callerName ?? '');
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [leadSource, setLeadSource] = useState<string>('Direct Call');
+  const [customLeadSource, setCustomLeadSource] = useState('');
+  const [propertyInterest, setPropertyInterest] = useState('');
+  const [budget, setBudget] = useState('');
+  const [showProfileFields, setShowProfileFields] = useState(false);
+
   const [isRecordingMic, setIsRecordingMic] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showScriptGuide, setShowScriptGuide] = useState(false);
@@ -97,16 +139,37 @@ export default function RunoPostCallModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    const isZeroSecNative = Boolean(prefill?.id?.startsWith('android-') && prefill?.durationSeconds === 0);
+    const isZeroSecNative = Boolean(
+      !prefill?.isEdit && prefill?.id?.startsWith('android-') && prefill?.durationSeconds === 0
+    );
     setCallerNumber(prefill?.callerNumber ?? '');
     setCallerName(prefill?.callerName ?? '');
+    setEmail(prefill?.email ?? '');
+    setEmailError('');
+
+    const initSource = prefill?.leadSource || 'Direct Call';
+    if (LEAD_TYPE_CHIPS.includes(initSource) && initSource !== 'Other') {
+      setLeadSource(initSource);
+      setCustomLeadSource('');
+    } else if (prefill?.leadSource) {
+      setLeadSource('Other');
+      setCustomLeadSource(prefill.leadSource);
+    } else {
+      setLeadSource('Direct Call');
+      setCustomLeadSource('');
+    }
+
+    setPropertyInterest(prefill?.propertyInterest ?? '');
+    setBudget(prefill?.budget ?? '');
+    setShowProfileFields(Boolean(prefill?.email || prefill?.propertyInterest || prefill?.budget));
+
     setRecordedUrl(prefill?.recordingUrl);
     setRecordedFile(null);
     setRecordedDuration(prefill?.durationSeconds ?? 0);
-    setSelectedDisp(isZeroSecNative ? 'rnr' : null);
-    setFollowUpDate('');
-    setFollowUpTime('');
-    setNote('');
+    setSelectedDisp(prefill?.disposition ?? (isZeroSecNative ? 'rnr' : null));
+    setFollowUpDate(prefill?.nextFollowUpDate ?? '');
+    setFollowUpTime(prefill?.nextFollowUpTime ?? '');
+    setNote(prefill?.note ?? '');
     setIsSaving(false);
   }, [isOpen, prefill]);
 
@@ -118,7 +181,26 @@ export default function RunoPostCallModal({
   );
   const hasRealAudio = Boolean(recordedUrl);
   const willAttachRecording =
-    hasRealAudio || (autoRecordEnabled && !isNotConnected && !isUnansweredPrefill && !prefill?.id?.startsWith('android-'));
+    hasRealAudio ||
+    (autoRecordEnabled &&
+      !isNotConnected &&
+      !isUnansweredPrefill &&
+      !prefill?.id?.startsWith('android-'));
+
+  const validateEmail = (val: string): boolean => {
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setEmailError('');
+      return true;
+    }
+    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!regex.test(trimmed)) {
+      setEmailError('Enter a valid email (e.g. name@domain.com)');
+      return false;
+    }
+    setEmailError('');
+    return true;
+  };
 
   const toggleMicRecording = async () => {
     if (isRecordingMic && mediaRecorderRef.current) {
@@ -149,7 +231,7 @@ export default function RunoPostCallModal({
       recorder.start();
       setIsRecordingMic(true);
     } catch {
-      // Mic permission denied or unavailable; keep default auto-sync recording
+      // Mic permission denied or unavailable
     }
   };
 
@@ -160,7 +242,6 @@ export default function RunoPostCallModal({
     setRecordedFile(file);
     setRecordedUrl(url);
 
-    // Read real duration from selected audio file
     const tempAudio = new Audio(url);
     tempAudio.addEventListener('loadedmetadata', () => {
       if (Number.isFinite(tempAudio.duration) && tempAudio.duration > 0) {
@@ -174,13 +255,15 @@ export default function RunoPostCallModal({
 
   const handleSave = async () => {
     if (isSaving) return;
+    if (email.trim() && !validateEmail(email)) return;
     setIsSaving(true);
 
-    const finalDuration = isNotConnected
-      ? 0
-      : prefill?.durationSeconds !== undefined
-      ? prefill.durationSeconds
-      : recordedDuration;
+    const finalDuration =
+      prefill?.durationSeconds !== undefined
+        ? prefill.durationSeconds
+        : isNotConnected
+        ? 0
+        : recordedDuration;
 
     let uploadedUrl = recordedUrl;
     if (recordedFile && navigator.onLine) {
@@ -204,42 +287,46 @@ export default function RunoPostCallModal({
       }
     }
 
-    const finalUrl = !isNotConnected && finalDuration > 0 ? uploadedUrl : undefined;
+    const finalUrl = prefill?.recordingUrl && !recordedFile ? prefill.recordingUrl : uploadedUrl;
+    const finalSource = (
+      leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource
+    ) as LeadSource;
 
     onSave({
-      callerNumber: callerNumber || '+91 00000 00000',
-      callerName: callerName || 'Unknown Caller',
+      id: prefill?.id,
+      callerNumber: callerNumber.trim() || '+91 00000 00000',
+      callerName: callerName.trim() || undefined,
       calleeNumber: '+91 99999 00001',
       calleeName: agentName,
       callType: prefill?.callType ?? 'outgoing',
       durationSeconds: finalDuration,
+      timestamp: prefill?.timestamp,
       note,
-      tags: [],
+      tags: finalSource ? [finalSource] : [],
       disposition: selectedDisp ?? undefined,
       nextFollowUpDate: followUpDate || undefined,
       nextFollowUpTime: followUpTime || undefined,
       recordingUrl: finalUrl,
       hasRecording: Boolean(finalUrl),
+      email: email.trim() || undefined,
+      leadSource: finalSource,
+      propertyInterest: propertyInterest.trim() || undefined,
+      budget: budget.trim() || undefined,
     });
-    // Reset
-    setSelectedDisp(null);
-    setFollowUpDate('');
-    setFollowUpTime('');
-    setNote('');
-    setRecordedUrl(undefined);
-    setRecordedFile(null);
-    setRecordedDuration(0);
+
     setIsSaving(false);
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Navy Header */}
         <div className="bg-[#0B1B3D] px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-extrabold text-base leading-tight">Post-Call Disposition</h2>
+            <h2 className="font-extrabold text-base leading-tight">
+              {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
+            </h2>
             <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-200">
               {prefill?.callType === 'incoming' ? (
                 <PhoneIncoming className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -269,35 +356,142 @@ export default function RunoPostCallModal({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-4">
-          {/* Caller inputs (if no prefill) */}
-          {!prefill?.callerNumber && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  Caller Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Nikunj"
-                  value={callerName}
-                  onChange={(e) => setCallerName(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  Phone Number
-                </label>
-                <input
-                  type="tel"
-                  placeholder="+91 98765…"
-                  value={callerNumber}
-                  onChange={(e) => setCallerNumber(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
-                />
-              </div>
+          {/* Caller Name & Number (Always editable so new/unknown callers can be named!) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                <User className="w-3 h-3 text-blue-600" />
+                Client / Caller Name
+              </label>
+              <input
+                type="text"
+                placeholder="Enter client name…"
+                value={callerName}
+                onChange={(e) => setCallerName(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+              />
             </div>
-          )}
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                Phone Number
+              </label>
+              <input
+                type="tel"
+                placeholder="+91 98765…"
+                value={callerNumber}
+                onChange={(e) => setCallerNumber(e.target.value)}
+                readOnly={Boolean(prefill?.callerNumber)}
+                className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none ${
+                  prefill?.callerNumber
+                    ? 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                    : 'bg-slate-50/50 text-slate-900 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Lead Type / Source Chips */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1.5">
+              <Tag className="w-3 h-3 text-blue-600" />
+              Lead Type / Source
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {LEAD_TYPE_CHIPS.map((src) => (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => setLeadSource(src)}
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                    leadSource === src
+                      ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {src}
+                </button>
+              ))}
+            </div>
+            {leadSource === 'Other' && (
+              <input
+                type="text"
+                placeholder="Enter custom source (e.g. Pamphlet, Walk-in, Broker…)"
+                value={customLeadSource}
+                onChange={(e) => setCustomLeadSource(e.target.value)}
+                className="mt-2 w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/30 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
+            )}
+          </div>
+
+          {/* Optional Lead Profile Drawer (Email, Stay/Rent, Family Income) */}
+          <div className="border border-slate-200 rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowProfileFields(!showProfileFields)}
+              className="w-full flex items-center justify-between px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+            >
+              <span>More Lead Details (Email, Stay/Rent, Monthly Income)</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                  showProfileFields ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            {showProfileFields && (
+              <div className="p-3 bg-white space-y-2.5 border-t border-slate-100">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                    Email ID <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. client@example.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (emailError) validateEmail(e.target.value);
+                    }}
+                    onBlur={() => validateEmail(email)}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/50 outline-none ${
+                      emailError
+                        ? 'border-rose-400 bg-rose-50/30'
+                        : 'border-slate-200 focus:border-blue-400'
+                    }`}
+                  />
+                  {emailError && (
+                    <p className="text-[11px] text-rose-500 font-semibold mt-1">{emailError}</p>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                      Current Stay &amp; Rent
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Rented · ₹20k/mo"
+                      value={propertyInterest}
+                      onChange={(e) => setPropertyInterest(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/50 outline-none focus:border-blue-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                      Family Income / Mo
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. ₹85,000/mo"
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/50 outline-none focus:border-blue-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Call Recording Section */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
@@ -377,7 +571,7 @@ export default function RunoPostCallModal({
                 {prefill?.recordingUrl && !recordedFile && (
                   <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 px-1">
                     <CheckCircle className="w-3 h-3 shrink-0" />
-                    Recording already saved automatically to cloud — tap below only to add outcome &amp; notes.
+                    Recording already saved automatically to cloud — tap below to save details.
                   </p>
                 )}
               </div>
@@ -510,10 +704,6 @@ export default function RunoPostCallModal({
               placeholder="What did you discuss? Key objections, next steps…"
               className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"
             />
-            <button className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 hover:text-blue-600 transition-colors">
-              <Mic className="w-3.5 h-3.5" />
-              Record Voice Note
-            </button>
           </div>
 
           {/* WhatsApp Quick Actions */}
@@ -525,12 +715,13 @@ export default function RunoPostCallModal({
               {WHATSAPP_TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.label}
+                  type="button"
                   onClick={() => {
                     const number = (callerNumber || prefill?.callerNumber || '').replace(/\D/g, '');
                     const url = `https://wa.me/${number}?text=${encodeURIComponent(tpl.text)}`;
                     window.open(url, '_blank');
                   }}
-                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#25D366]/10 border border-[#25D366]/20 text-[#128C3B] text-xs font-semibold hover:bg-[#25D366]/20 transition-all text-left"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#25D366]/10 border border-[#25D366]/20 text-[#128C3B] text-xs font-semibold hover:bg-[#25D366]/20 transition-all text-left cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5 shrink-0" />
                   {tpl.label}
@@ -538,7 +729,6 @@ export default function RunoPostCallModal({
               ))}
             </div>
           </div>
-
         </div>
 
         {/* Sticky Footer */}
@@ -546,12 +736,14 @@ export default function RunoPostCallModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSaving}
+            disabled={isSaving || Boolean(emailError)}
             className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
           >
             <CheckCircle className="w-4 h-4 text-blue-400" />
             {isSaving
               ? 'SAVING & SYNCING…'
+              : prefill?.isEdit
+              ? 'UPDATE CALL & LEAD DETAILS'
               : prefill?.recordingUrl && !recordedFile
               ? 'SAVE OUTCOME & NOTES'
               : 'SAVE AND EXIT'}

@@ -14,7 +14,7 @@ import MissedCallsView from '@/components/MissedCallsView';
 import CloudSyncSettingsView from '@/components/CloudSyncSettingsView';
 import AndroidAppGuideView from '@/components/AndroidAppGuideView';
 import RunoAttendanceView from '@/components/RunoAttendanceView';
-import RunoPostCallModal from '@/components/RunoPostCallModal';
+import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, RunoDisposition, UserRole } from '@/types/crm';
@@ -49,15 +49,7 @@ export default function HomePage() {
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
-  const [postCallPrefill, setPostCallPrefill] = useState<{
-    id?: string;
-    callerName?: string;
-    callerNumber?: string;
-    callType?: 'incoming' | 'outgoing';
-    durationSeconds?: number;
-    hasRecording?: boolean;
-    recordingUrl?: string;
-  } | undefined>(undefined);
+  const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
@@ -450,51 +442,67 @@ export default function HomePage() {
 
   const neverAttendedCalls = visibleCalls.filter((c) => c.callType === 'missed' && !c.isAttended);
 
-  const handleSavePostCall = (callData: {
-    callerNumber: string;
-    callerName?: string;
-    calleeNumber: string;
-    calleeName?: string;
-    callType: 'incoming' | 'outgoing';
-    durationSeconds: number;
-    note: string;
-    tags: string[];
-    disposition?: RunoDisposition;
-    nextFollowUpDate?: string;
-    nextFollowUpTime?: string;
-    recordingUrl?: string;
-    hasRecording?: boolean;
-  }) => {
+  const handleOpenEditCall = (call: CallLog) => {
+    const cleanTarget = call.callerNumber.replace(/\D/g, '').slice(-10);
+    const matchedLead = leads.find((l) => {
+      const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
+      return cleanTarget && cleanLeadPhone === cleanTarget;
+    });
+
+    setPostCallPrefill({
+      id: call.id,
+      isEdit: true,
+      callerName: call.callerName ?? matchedLead?.name,
+      callerNumber: call.callerNumber,
+      callType: call.callType === 'incoming' ? 'incoming' : 'outgoing',
+      durationSeconds: call.durationSeconds,
+      timestamp: call.timestamp,
+      hasRecording: call.hasRecording,
+      recordingUrl: call.recordingUrl,
+      disposition: call.disposition ?? matchedLead?.disposition,
+      note: call.note,
+      nextFollowUpDate: call.nextFollowUpDate ?? matchedLead?.nextFollowUp?.date,
+      nextFollowUpTime: call.nextFollowUpTime ?? matchedLead?.nextFollowUp?.time,
+      email: matchedLead?.email,
+      leadSource: matchedLead?.source ?? (call.tags?.[0] as Lead['source'] | undefined),
+      propertyInterest: matchedLead?.propertyInterest,
+      budget: matchedLead?.budget,
+    });
+    setIsPostCallModalOpen(true);
+  };
+
+  const handleSavePostCall = (callData: PostCallSaveData) => {
     const nowIso = new Date().toISOString();
-    const shouldRecord =
-      callData.hasRecording ??
-      (callData.disposition !== 'rnr' && callData.disposition !== 'busy');
+    const targetId = callData.id || postCallPrefill?.id || `call-${Date.now()}`;
+    const existingCall = calls.find((c) => c.id === targetId);
+    const shouldRecord = Boolean(callData.recordingUrl);
+
     const newCall: CallLog = {
-      id: postCallPrefill?.id || `call-${Date.now()}`,
+      id: targetId,
       callerNumber: callData.callerNumber,
-      callerName: callData.callerName,
-      calleeNumber: callData.calleeNumber,
-      calleeName: callData.calleeName,
+      callerName: callData.callerName || existingCall?.callerName,
+      calleeNumber: existingCall?.calleeNumber || callData.calleeNumber,
+      calleeName: existingCall?.calleeName || callData.calleeName,
       callType: callData.callType,
       durationSeconds: callData.durationSeconds,
       note: callData.note,
-      tags: callData.tags,
-      disposition: callData.disposition,
-      nextFollowUpDate: callData.nextFollowUpDate,
-      nextFollowUpTime: callData.nextFollowUpTime,
-      timestamp: nowIso,
+      tags: callData.tags.length ? callData.tags : existingCall?.tags ?? [],
+      disposition: callData.disposition ?? existingCall?.disposition,
+      nextFollowUpDate: callData.nextFollowUpDate ?? existingCall?.nextFollowUpDate,
+      nextFollowUpTime: callData.nextFollowUpTime ?? existingCall?.nextFollowUpTime,
+      timestamp: callData.timestamp || existingCall?.timestamp || nowIso,
       isAttended: true,
-      agentId: currentUser.id,
-      agentName: currentUser.name,
-      simSlot: 1,
-      recordingUrl: shouldRecord ? callData.recordingUrl : undefined,
-      hasRecording: shouldRecord,
+      agentId: existingCall?.agentId || currentUser.id,
+      agentName: existingCall?.agentName || currentUser.name,
+      simSlot: existingCall?.simSlot ?? 1,
+      recordingUrl: callData.recordingUrl ?? existingCall?.recordingUrl,
+      hasRecording: shouldRecord || Boolean(existingCall?.recordingUrl),
     };
 
     persistCalls([newCall, ...calls.filter((c) => c.id !== newCall.id)]);
 
     if (!isOnline) {
-      const nextQueue = [newCall, ...pendingSyncQueue];
+      const nextQueue = [newCall, ...pendingSyncQueue.filter((q) => q.id !== newCall.id)];
       setPendingSyncQueue(nextQueue);
       try {
         localStorage.setItem(SYNC_QUEUE_STORAGE_KEY, JSON.stringify(nextQueue));
@@ -505,12 +513,14 @@ export default function HomePage() {
       flushSyncQueue([newCall], currentUser);
     }
 
-    // Sync matching lead (by phone digits or name) with latest disposition & follow-up
+    // Sync matching lead (by phone digits or name) — or create a new Lead when Name/Source/Disposition is entered
     const cleanTargetPhone = callData.callerNumber.replace(/\D/g, '').slice(-10);
     const matchedIdx = leads.findIndex((l) => {
       const cleanLeadPhone = l.phone.replace(/\D/g, '').slice(-10);
-      return (cleanTargetPhone && cleanLeadPhone === cleanTargetPhone) ||
-        (callData.callerName && l.name.toLowerCase() === callData.callerName.toLowerCase());
+      return (
+        (cleanTargetPhone && cleanLeadPhone === cleanTargetPhone) ||
+        (callData.callerName && l.name.toLowerCase() === callData.callerName.toLowerCase())
+      );
     });
 
     if (matchedIdx !== -1) {
@@ -519,39 +529,44 @@ export default function HomePage() {
         if (idx !== matchedIdx) return l;
         updatedLeadRecord = {
           ...l,
+          name: callData.callerName || l.name,
+          email: callData.email ?? l.email,
+          source: callData.leadSource ?? l.source,
+          propertyInterest: callData.propertyInterest ?? l.propertyInterest,
+          budget: callData.budget ?? l.budget,
           disposition: callData.disposition ?? l.disposition,
-          lastCallTimestamp: nowIso,
-          hasRecording: l.hasRecording || shouldRecord,
-          totalCallsCount: (l.totalCallsCount ?? 0) + 1,
-          nextFollowUp:
-            callData.nextFollowUpDate
-              ? {
-                  date: callData.nextFollowUpDate,
-                  time: callData.nextFollowUpTime || '11:00 AM',
-                  note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
-                }
-              : l.nextFollowUp,
+          lastCallTimestamp: newCall.timestamp,
+          hasRecording: l.hasRecording || newCall.hasRecording,
+          totalCallsCount: existingCall ? l.totalCallsCount ?? 1 : (l.totalCallsCount ?? 0) + 1,
+          nextFollowUp: callData.nextFollowUpDate
+            ? {
+                date: callData.nextFollowUpDate,
+                time: callData.nextFollowUpTime || '11:00 AM',
+                note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
+              }
+            : l.nextFollowUp,
         };
         return updatedLeadRecord;
       });
       persistLeads(updatedLeads);
       if (updatedLeadRecord) {
-        apiSyncJson('/api/leads', 'PATCH', updatedLeadRecord);
+        apiSyncJson('/api/leads', 'POST', updatedLeadRecord);
       }
-    } else if (callData.disposition) {
+    } else if (callData.disposition || callData.callerName || callData.leadSource) {
       const createdLead: Lead = {
         id: `lead-${Date.now()}`,
         name: callData.callerName || `Caller (${callData.callerNumber.slice(-4)})`,
         phone: callData.callerNumber,
-        propertyInterest: 'HOAS CRM - Enquiry',
-        budget: '₹60L - ₹1 Cr',
+        email: callData.email,
+        propertyInterest: callData.propertyInterest ?? '',
+        budget: callData.budget ?? '',
         disposition: callData.disposition,
-        source: 'Direct Call',
+        source: callData.leadSource || 'Direct Call',
         assignedAgent: currentUser.name,
         tags: callData.tags.length ? callData.tags : ['New Leads'],
         createdAt: nowIso,
-        lastCallTimestamp: nowIso,
-        hasRecording: shouldRecord,
+        lastCallTimestamp: newCall.timestamp,
+        hasRecording: newCall.hasRecording,
         totalCallsCount: 1,
         nextFollowUp: callData.nextFollowUpDate
           ? {
@@ -567,7 +582,7 @@ export default function HomePage() {
 
     showToast(
       isOnline
-        ? `Call with ${callData.callerName || callData.callerNumber} logged & synced.`
+        ? `Call & lead details for ${callData.callerName || callData.callerNumber} saved.`
         : `Saved offline — will sync when online.`
     );
   };
@@ -853,6 +868,7 @@ export default function HomePage() {
             initialFilter={callLogFilter}
             isAdmin={isAdmin}
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
+            onEditCall={handleOpenEditCall}
           />
         )}
         {activeTab === 'followups' && (
