@@ -708,7 +708,6 @@ export default function RunoPostCallModal({
                       }`}
                     />
                     <span className="leading-snug flex-1">{cfg.label}</span>
-                    {isActive && <CheckCircle className="w-3.5 h-3.5 text-white shrink-0" />}
                   </button>
                 );
               })}
