@@ -42,6 +42,7 @@ interface RunoPostCallModalProps {
     hasRecording?: boolean;
   }) => void;
   prefill?: {
+    id?: string;
     callerName?: string;
     callerNumber?: string;
     callType?: 'incoming' | 'outgoing';
@@ -89,19 +90,20 @@ export default function RunoPostCallModal({
   const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [recordedUrl, setRecordedUrl] = useState<string | undefined>(prefill?.recordingUrl);
   const [recordedFile, setRecordedFile] = useState<File | null>(null);
-  const [recordedDuration, setRecordedDuration] = useState<number>(prefill?.durationSeconds ?? 95);
+  const [recordedDuration, setRecordedDuration] = useState<number>(prefill?.durationSeconds ?? 0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recordStartRef = useRef<number>(0);
 
   useEffect(() => {
     if (!isOpen) return;
+    const isZeroSecNative = Boolean(prefill?.id?.startsWith('android-') && prefill?.durationSeconds === 0);
     setCallerNumber(prefill?.callerNumber ?? '');
     setCallerName(prefill?.callerName ?? '');
     setRecordedUrl(prefill?.recordingUrl);
     setRecordedFile(null);
-    setRecordedDuration(prefill?.durationSeconds ?? 95);
-    setSelectedDisp(null);
+    setRecordedDuration(prefill?.durationSeconds ?? 0);
+    setSelectedDisp(isZeroSecNative ? 'rnr' : null);
     setFollowUpDate('');
     setFollowUpTime('');
     setNote('');
@@ -111,8 +113,12 @@ export default function RunoPostCallModal({
   if (!isOpen) return null;
 
   const isNotConnected = selectedDisp === 'rnr' || selectedDisp === 'busy';
+  const isUnansweredPrefill = Boolean(
+    prefill?.callerNumber && prefill?.durationSeconds === 0 && !recordedUrl
+  );
+  const hasRealAudio = Boolean(recordedUrl);
   const willAttachRecording =
-    Boolean(recordedUrl) || (autoRecordEnabled && !isNotConnected);
+    hasRealAudio || (autoRecordEnabled && !isNotConnected && !isUnansweredPrefill && !prefill?.id?.startsWith('android-'));
 
   const toggleMicRecording = async () => {
     if (isRecordingMic && mediaRecorderRef.current) {
@@ -170,15 +176,14 @@ export default function RunoPostCallModal({
     if (isSaving) return;
     setIsSaving(true);
 
-    const cleanName = (callerName || 'Unknown').replace(/\s+/g, '_');
     const finalDuration = isNotConnected
       ? 0
-      : prefill?.durationSeconds && prefill.durationSeconds > 0
+      : prefill?.durationSeconds !== undefined
       ? prefill.durationSeconds
       : recordedDuration;
 
     let uploadedUrl = recordedUrl;
-    if (willAttachRecording && recordedFile && navigator.onLine) {
+    if (recordedFile && navigator.onLine) {
       try {
         const formData = new FormData();
         formData.append('file', recordedFile);
@@ -199,9 +204,7 @@ export default function RunoPostCallModal({
       }
     }
 
-    const finalUrl = willAttachRecording
-      ? uploadedUrl || `https://cdn.keyown.com/rec/REC_${cleanName}_${Date.now()}.m4a`
-      : undefined;
+    const finalUrl = !isNotConnected && finalDuration > 0 ? uploadedUrl : undefined;
 
     onSave({
       callerNumber: callerNumber || '+91 00000 00000',
@@ -216,7 +219,7 @@ export default function RunoPostCallModal({
       nextFollowUpDate: followUpDate || undefined,
       nextFollowUpTime: followUpTime || undefined,
       recordingUrl: finalUrl,
-      hasRecording: willAttachRecording,
+      hasRecording: Boolean(finalUrl),
     });
     // Reset
     setSelectedDisp(null);
@@ -225,7 +228,7 @@ export default function RunoPostCallModal({
     setNote('');
     setRecordedUrl(undefined);
     setRecordedFile(null);
-    setRecordedDuration(95);
+    setRecordedDuration(0);
     setIsSaving(false);
     onClose();
   };
@@ -246,11 +249,13 @@ export default function RunoPostCallModal({
               <span className="font-mono truncate">
                 {prefill?.callerNumber || callerNumber || 'New Call Log'}
               </span>
-              {prefill?.durationSeconds ? (
+              {prefill?.durationSeconds !== undefined && (
                 <span className="text-blue-300 font-semibold shrink-0">
-                  · {Math.floor(prefill.durationSeconds / 60)}m {prefill.durationSeconds % 60}s
+                  {prefill.durationSeconds === 0
+                    ? '· 0s · Not Answered'
+                    : `· ${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
                 </span>
-              ) : null}
+              )}
             </div>
           </div>
           <button
@@ -293,54 +298,67 @@ export default function RunoPostCallModal({
               </div>
             </div>
           )}
-          {/* Call Recording Player (Auto-enabled by default) */}
-          {willAttachRecording && (
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  {recordedFile ? 'Call Audio Attached' : 'Auto-Synced Call Recording'}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="audio/*,.m4a,.mp3,.amr,.wav,.ogg"
-                    onChange={handleAttachAudioFile}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                    title="Attach SIM call recording file from phone"
-                  >
-                    <Upload className="w-3 h-3" />
-                    Attach Audio
-                  </button>
-                  <button
-                    type="button"
-                    onClick={toggleMicRecording}
-                    className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      isRecordingMic
-                        ? 'bg-rose-600 text-white animate-pulse'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {isRecordingMic ? (
-                      <>
-                        <Square className="w-3 h-3 fill-current" />
-                        Stop Mic
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="w-3 h-3 text-rose-500" />
-                        {recordedUrl ? 'Re-record' : 'Record Mic'}
-                      </>
-                    )}
-                  </button>
-                </div>
+          {/* Call Recording Section */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    hasRealAudio
+                      ? 'bg-emerald-500 animate-pulse'
+                      : isUnansweredPrefill || isNotConnected
+                      ? 'bg-slate-300'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                {hasRealAudio
+                  ? 'Call Audio Synced'
+                  : isUnansweredPrefill || isNotConnected
+                  ? 'Unanswered Call (0s)'
+                  : 'Call Recording'}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="audio/*,.m4a,.mp3,.amr,.wav,.ogg"
+                  onChange={handleAttachAudioFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                  title="Attach SIM call recording file from phone"
+                >
+                  <Upload className="w-3 h-3" />
+                  Attach Audio
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMicRecording}
+                  className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    isRecordingMic
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {isRecordingMic ? (
+                    <>
+                      <Square className="w-3 h-3 fill-current" />
+                      Stop Mic
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-3 h-3 text-rose-500" />
+                      {recordedUrl ? 'Re-record' : 'Record Mic'}
+                    </>
+                  )}
+                </button>
               </div>
+            </div>
+
+            {hasRealAudio ? (
               <CallAudioPlayer
                 recordingUrl={recordedUrl}
                 fileName={
@@ -355,8 +373,18 @@ export default function RunoPostCallModal({
                 }
                 compact={false}
               />
-            </div>
-          )}
+            ) : isUnansweredPrefill || isNotConnected ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-500 font-medium">
+                No call recording — call was not answered (0s).
+              </div>
+            ) : (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-[11px] text-amber-800 leading-relaxed">
+                {willAttachRecording
+                  ? 'No live audio attached yet. Tap Attach Audio to pick a phone recording, or Record Mic.'
+                  : 'Call ended without a synced audio file. Ensure Auto Call Recording is enabled in your Phone Dialer settings, or attach manually.'}
+              </div>
+            )}
+          </div>
 
           {/* Collapsible HOAS Calling Script & FAQ Guide */}
           <div className="border border-slate-200 rounded-2xl overflow-hidden">

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Play, Pause, Download } from 'lucide-react';
+import { Play, Pause, Download, VolumeX } from 'lucide-react';
 
 interface CallAudioPlayerProps {
   recordingUrl?: string;
@@ -12,7 +12,7 @@ interface CallAudioPlayerProps {
 
 export default function CallAudioPlayer({
   recordingUrl,
-  durationSeconds = 175,
+  durationSeconds = 0,
   fileName = 'Call_Recording.m4a',
   compact = false,
 }: CallAudioPlayerProps) {
@@ -20,9 +20,10 @@ export default function CallAudioPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.25 | 1.5 | 2>(1);
   const [totalDuration, setTotalDuration] = useState<number>(
-    durationSeconds > 0 ? durationSeconds : 120
+    durationSeconds > 0 ? durationSeconds : 0
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
   const isPlayableAudio = Boolean(
     recordingUrl &&
       (recordingUrl.startsWith('blob:') ||
@@ -31,10 +32,13 @@ export default function CallAudioPlayer({
   );
 
   useEffect(() => {
-    setTotalDuration(durationSeconds > 0 ? durationSeconds : 120);
-  }, [durationSeconds]);
+    setTotalDuration(durationSeconds > 0 ? durationSeconds : 0);
+    setCurrentTime(0);
+    setIsPlaying(false);
+  }, [durationSeconds, recordingUrl]);
 
-  const progressPercent = Math.min((currentTime / totalDuration) * 100, 100);
+  const progressPercent =
+    totalDuration > 0 ? Math.min((currentTime / totalDuration) * 100, 100) : 0;
 
   useEffect(() => {
     if (audioRef.current) {
@@ -42,44 +46,23 @@ export default function CallAudioPlayer({
     }
   }, [playbackRate]);
 
-  useEffect(() => {
-    if (isPlayableAudio) return;
-    let interval: ReturnType<typeof setInterval> | undefined;
-    if (isPlaying) {
-      interval = setInterval(() => {
-        setCurrentTime((prev) => {
-          if (prev >= totalDuration) {
-            setIsPlaying(false);
-            return 0;
-          }
-          return prev + 1 * playbackRate;
-        });
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isPlaying, totalDuration, playbackRate, isPlayableAudio]);
-
   const togglePlay = () => {
-    if (isPlayableAudio && audioRef.current) {
-      if (isPlaying) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        audioRef.current.play().catch(() => {});
-        setIsPlaying(true);
-      }
-      return;
+    if (!isPlayableAudio || !audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+    } else {
+      audioRef.current.play().catch(() => {});
+      setIsPlaying(true);
     }
-    setIsPlaying(!isPlaying);
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isPlayableAudio || totalDuration <= 0) return;
     const newPercent = parseFloat(e.target.value);
     const nextSec = (newPercent / 100) * totalDuration;
     setCurrentTime(nextSec);
-    if (isPlayableAudio && audioRef.current) {
+    if (audioRef.current) {
       audioRef.current.currentTime = nextSec;
     }
   };
@@ -91,12 +74,9 @@ export default function CallAudioPlayer({
   };
 
   const handleDownload = () => {
+    if (!isPlayableAudio || !recordingUrl) return;
     const element = document.createElement('a');
-    element.setAttribute(
-      'href',
-      recordingUrl ||
-        'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
-    );
+    element.setAttribute('href', recordingUrl);
     element.setAttribute('download', fileName);
     document.body.appendChild(element);
     element.click();
@@ -109,6 +89,30 @@ export default function CallAudioPlayer({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  if (!isPlayableAudio) {
+    return (
+      <div
+        className={`bg-slate-100 border border-slate-200/90 rounded-2xl px-3 ${
+          compact ? 'py-2' : 'py-2.5'
+        } flex items-center gap-2.5 text-slate-500`}
+      >
+        <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center shrink-0">
+          <VolumeX className="w-3.5 h-3.5" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] font-semibold text-slate-600 truncate">
+            {totalDuration === 0
+              ? 'No audio — call was not answered (0s)'
+              : 'Sample call — no live audio file uploaded'}
+          </p>
+        </div>
+        <div className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
+          {formatSeconds(totalDuration)}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       title={fileName}
@@ -116,7 +120,7 @@ export default function CallAudioPlayer({
         compact ? 'py-2' : 'py-2.5'
       } flex items-center gap-2.5`}
     >
-      {isPlayableAudio && recordingUrl && (
+      {recordingUrl && (
         <audio
           ref={audioRef}
           src={recordingUrl}
