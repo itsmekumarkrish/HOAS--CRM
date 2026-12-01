@@ -17,6 +17,10 @@ import {
   Upload,
   User,
   Tag,
+  Phone,
+  FileText,
+  MapPin,
+  IndianRupee,
 } from 'lucide-react';
 import { LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -88,6 +92,17 @@ const DISPOSITION_ORDER: RunoDisposition[] = [
   'closed_won',
 ];
 
+const DISPOSITION_DOT: Record<RunoDisposition, string> = {
+  interested_hot: 'bg-emerald-500',
+  site_visit_scheduled: 'bg-purple-600',
+  follow_up: 'bg-blue-600',
+  rnr: 'bg-amber-500',
+  busy: 'bg-slate-400',
+  budget_mismatch: 'bg-orange-500',
+  not_interested: 'bg-rose-500',
+  closed_won: 'bg-teal-600',
+};
+
 const LEAD_TYPE_CHIPS = [
   'Direct Call',
   '99acres',
@@ -101,10 +116,10 @@ const LEAD_TYPE_CHIPS = [
 ];
 
 const WHATSAPP_TEMPLATES = [
-  { label: '📋 Send Brochure', text: 'Hi, please find the HOAS project brochure here: [link]' },
-  { label: '📍 Send Location', text: 'Hi, here is our project location: https://maps.google.com/?q=HOAS+Habitat' },
-  { label: '💰 Payment Plan', text: 'Hi, please find our flexible payment plan details here: [link]' },
-];
+  { id: 'brochure', label: 'Brochure', text: 'Hi, please find the HOAS project brochure here: [link]' },
+  { id: 'location', label: 'Location', text: 'Hi, here is our project location: https://maps.google.com/?q=HOAS+Habitat' },
+  { id: 'plan', label: 'Payment Plan', text: 'Hi, please find our flexible payment plan details here: [link]' },
+] as const;
 
 export default function RunoPostCallModal({
   isOpen,
@@ -322,30 +337,33 @@ export default function RunoPostCallModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-        {/* Navy Header */}
-        <div className="bg-[#0B1B3D] px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4">
+      <div className="bg-slate-50 w-full max-w-md rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200/60">
+        {/* Navy Gradient Header */}
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-extrabold text-base leading-tight">
+            <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
               {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
             </h2>
-            <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-200">
-              {prefill?.callType === 'incoming' ? (
-                <PhoneIncoming className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              ) : (
-                <PhoneOutgoing className="w-3.5 h-3.5 text-blue-300 shrink-0" />
-              )}
-              <span className="font-mono truncate">
-                {prefill?.callerNumber || callerNumber || 'New Call Log'}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
+              <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 text-blue-100 px-2 py-0.5 rounded-full font-mono text-[11px]">
+                {prefill?.callType === 'incoming' ? (
+                  <PhoneIncoming className="w-3 h-3 text-emerald-400 shrink-0" />
+                ) : (
+                  <PhoneOutgoing className="w-3 h-3 text-blue-300 shrink-0" />
+                )}
+                <span className="truncate max-w-[140px]">
+                  {prefill?.callerNumber || callerNumber || 'New Call Log'}
+                </span>
               </span>
               {prefill?.durationSeconds !== undefined && (
-                <span className="text-blue-300 font-semibold shrink-0">
+                <span className="inline-flex items-center gap-1 bg-blue-500/20 border border-blue-400/20 text-blue-100 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
+                  <Clock className="w-3 h-3 text-blue-300" />
                   {prefill.durationSeconds === 0
                     ? prefill.ringDurationSeconds
-                      ? `· Rang ${prefill.ringDurationSeconds}s · 0s Talk (Not Answered)`
-                      : '· 0s · Not Answered'
-                    : `· ${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
+                      ? `Rang ${prefill.ringDurationSeconds}s · 0s`
+                      : '0s · Missed'
+                    : `${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
                 </span>
               )}
             </div>
@@ -353,169 +371,200 @@ export default function RunoPostCallModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close modal"
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-4">
-          {/* Caller Name & Number (Always editable so new/unknown callers can be named!) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
-                <User className="w-3 h-3 text-blue-600" />
-                Client / Caller Name
-              </label>
-              <input
-                type="text"
-                placeholder="Enter client name…"
-                value={callerName}
-                onChange={(e) => setCallerName(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/50 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
-              />
+        {/* Scrollable Card Body */}
+        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-3">
+          {/* Card 1: Client & Lead Details */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-blue-600" />
+                Client &amp; Lead Info
+              </p>
+              {leadSource && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+                  {leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource}
+                </span>
+              )}
             </div>
-            <div>
-              <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                placeholder="+91 98765…"
-                value={callerNumber}
-                onChange={(e) => setCallerNumber(e.target.value)}
-                readOnly={Boolean(prefill?.callerNumber)}
-                className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none ${
-                  prefill?.callerNumber
-                    ? 'bg-slate-100 text-slate-600 cursor-not-allowed'
-                    : 'bg-slate-50/50 text-slate-900 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
-                }`}
-              />
-            </div>
-          </div>
 
-          {/* Lead Type / Source Chips */}
-          <div>
-            <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1.5">
-              <Tag className="w-3 h-3 text-blue-600" />
-              Lead Type / Source
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {LEAD_TYPE_CHIPS.map((src) => (
-                <button
-                  key={src}
-                  type="button"
-                  onClick={() => setLeadSource(src)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                    leadSource === src
-                      ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {src}
-                </button>
-              ))}
-            </div>
-            {leadSource === 'Other' && (
-              <input
-                type="text"
-                placeholder="Enter custom source (e.g. Pamphlet, Walk-in, Broker…)"
-                value={customLeadSource}
-                onChange={(e) => setCustomLeadSource(e.target.value)}
-                className="mt-2 w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/30 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-              />
-            )}
-          </div>
-
-          {/* Optional Lead Profile Drawer (Email, Stay/Rent, Family Income) */}
-          <div className="border border-slate-200 rounded-2xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowProfileFields(!showProfileFields)}
-              className="w-full flex items-center justify-between px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
-            >
-              <span>More Lead Details (Email, Stay/Rent, Monthly Income)</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                  showProfileFields ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-            {showProfileFields && (
-              <div className="p-3 bg-white space-y-2.5 border-t border-slate-100">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    Email ID <span className="font-normal text-slate-400">(Optional)</span>
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="e.g. client@example.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (emailError) validateEmail(e.target.value);
-                    }}
-                    onBlur={() => validateEmail(email)}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/50 outline-none ${
-                      emailError
-                        ? 'border-rose-400 bg-rose-50/30'
-                        : 'border-slate-200 focus:border-blue-400'
-                    }`}
-                  />
-                  {emailError && (
-                    <p className="text-[11px] text-rose-500 font-semibold mt-1">{emailError}</p>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      Current Stay &amp; Rent
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Rented · ₹20k/mo"
-                      value={propertyInterest}
-                      onChange={(e) => setPropertyInterest(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/50 outline-none focus:border-blue-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      Family Income / Mo
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. ₹85,000/mo"
-                      value={budget}
-                      onChange={(e) => setBudget(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/50 outline-none focus:border-blue-400"
-                    />
-                  </div>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                  Client / Caller Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="Enter client name…"
+                  value={callerName}
+                  onChange={(e) => setCallerName(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
+                />
               </div>
-            )}
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1">
+                  <Phone className="w-3 h-3 text-slate-400" />
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  placeholder="+91 98765…"
+                  value={callerNumber}
+                  onChange={(e) => setCallerNumber(e.target.value)}
+                  readOnly={Boolean(prefill?.callerNumber)}
+                  className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none transition-all ${
+                    prefill?.callerNumber
+                      ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                      : 'bg-slate-50/70 focus:bg-white text-slate-900 focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Lead Type / Source Chips */}
+            <div className="pt-0.5">
+              <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1.5">
+                <Tag className="w-3 h-3 text-blue-600" />
+                Lead Source
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {LEAD_TYPE_CHIPS.map((src) => {
+                  const selected = leadSource === src;
+                  return (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setLeadSource(src)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                      }`}
+                    >
+                      {src}
+                    </button>
+                  );
+                })}
+              </div>
+              {leadSource === 'Other' && (
+                <input
+                  type="text"
+                  placeholder="Enter custom source (e.g. Pamphlet, Walk-in, Broker…)"
+                  value={customLeadSource}
+                  onChange={(e) => setCustomLeadSource(e.target.value)}
+                  className="mt-2 w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/40 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
+                />
+              )}
+            </div>
+
+            {/* Expandable Extra Profile Fields */}
+            <div className="border-t border-slate-100 pt-2.5">
+              <button
+                type="button"
+                onClick={() => setShowProfileFields(!showProfileFields)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <span>More Lead Details (Email, Stay/Rent, Income)</span>
+                  {(email || propertyInterest || budget) && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                    showProfileFields ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {showProfileFields && (
+                <div className="mt-2.5 space-y-2.5">
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                      Email ID <span className="font-normal text-slate-400">(Optional)</span>
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="e.g. client@example.com"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (emailError) validateEmail(e.target.value);
+                      }}
+                      onBlur={() => validateEmail(email)}
+                      className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${
+                        emailError
+                          ? 'border-rose-400 bg-rose-50/30'
+                          : 'border-slate-200 focus:border-blue-500'
+                      }`}
+                    />
+                    {emailError && (
+                      <p className="text-[11px] text-rose-500 font-semibold mt-1">{emailError}</p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                        Current Stay &amp; Rent
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Rented · ₹20k/mo"
+                        value={propertyInterest}
+                        onChange={(e) => setPropertyInterest(e.target.value)}
+                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                        Family Income / Mo
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. ₹85,000/mo"
+                        value={budget}
+                        onChange={(e) => setBudget(e.target.value)}
+                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Call Recording Section */}
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+          {/* Card 2: Call Recording & Script */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                  hasRealAudio
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : isUnansweredPrefill || isNotConnected
+                    ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+              >
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-1.5 h-1.5 rounded-full ${
                     hasRealAudio
                       ? 'bg-emerald-500 animate-pulse'
                       : isUnansweredPrefill || isNotConnected
-                      ? 'bg-slate-300'
-                      : 'bg-amber-400'
+                      ? 'bg-slate-400'
+                      : 'bg-amber-500'
                   }`}
                 />
                 {hasRealAudio
                   ? 'Call Audio Synced'
                   : isUnansweredPrefill || isNotConnected
-                  ? 'Unanswered Call (0s)'
+                  ? 'Unanswered (0s)'
                   : 'Call Recording'}
-              </p>
+              </span>
               <div className="flex items-center gap-1.5">
                 <input
                   ref={fileInputRef}
@@ -527,25 +576,25 @@ export default function RunoPostCallModal({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                  className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition-colors cursor-pointer"
                   title="Attach SIM call recording file from phone"
                 >
                   <Upload className="w-3 h-3" />
-                  Attach Audio
+                  Attach
                 </button>
                 <button
                   type="button"
                   onClick={toggleMicRecording}
-                  className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
                     isRecordingMic
-                      ? 'bg-rose-600 text-white animate-pulse'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
                   {isRecordingMic ? (
                     <>
                       <Square className="w-3 h-3 fill-current" />
-                      Stop Mic
+                      Stop
                     </>
                   ) : (
                     <>
@@ -574,88 +623,88 @@ export default function RunoPostCallModal({
                   compact={false}
                 />
                 {prefill?.recordingUrl && !recordedFile && (
-                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 px-1">
-                    <CheckCircle className="w-3 h-3 shrink-0" />
-                    Recording already saved automatically to cloud — tap below to save details.
+                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5 bg-emerald-50/70 border border-emerald-100 rounded-xl px-2.5 py-1.5">
+                    <CheckCircle className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    Saved automatically to cloud — update details below anytime.
                   </p>
                 )}
               </div>
             ) : isUnansweredPrefill || isNotConnected ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-600 font-medium">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2.5 text-xs text-slate-600 font-medium">
                 {prefill?.ringDurationSeconds
                   ? `Rang for ${prefill.ringDurationSeconds}s without answer (Android only records audio after pickup).`
                   : 'No call recording — call was not answered (0s).'}
               </div>
             ) : (
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-[11px] text-amber-800 leading-relaxed">
+              <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 text-[11px] text-amber-800 leading-relaxed">
                 {willAttachRecording
-                  ? 'No live audio attached yet. Tap Attach Audio to pick a phone recording, or Record Mic.'
-                  : 'Call ended without a synced audio file. Ensure Auto Call Recording is enabled in your Phone Dialer settings, or attach manually.'}
+                  ? 'No live audio attached yet. Tap Attach to pick a phone recording, or Record Mic.'
+                  : 'Call ended without a synced audio file. Ensure Auto Call Recording is enabled in your Dialer settings, or attach manually.'}
               </div>
             )}
+
+            {/* Collapsible HOAS Calling Script inside Audio/Call Card */}
+            <div className="border-t border-slate-100 pt-2.5">
+              <button
+                type="button"
+                onClick={() => setShowScriptGuide(!showScriptGuide)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                  HOAS Calling Script &amp; FAQs
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform ${
+                    showScriptGuide ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {showScriptGuide && (
+                <div className="mt-2 p-3 bg-slate-50/80 rounded-xl text-[11px] text-slate-600 space-y-2 border border-slate-200/70 leading-relaxed">
+                  <p>
+                    <strong className="text-slate-900">1. Hook:</strong> Help families move from{' '}
+                    <em>rented home → own home</em> without extra money.
+                  </p>
+                  <p>
+                    <strong className="text-slate-900">2. Rent vs Own (₹20k/mo @ 10% hike):</strong>{' '}
+                    5 yrs = <strong>₹14.65L</strong> · 10 yrs = <strong>₹38.25L</strong> spent with zero ownership.
+                  </p>
+                  <p>
+                    <strong className="text-slate-900">3. Process:</strong> Full Family Financial Assessment + 3-mo verification → Report in <strong>15 working days</strong> → <strong>20+ banks</strong> evaluated (up to 10 offers) + Dedicated RM.
+                  </p>
+                  <p>
+                    <strong className="text-slate-900">4. Plan:</strong> <strong>₹9,999 + GST</strong> (one-time, non-refundable). No bank guarantee, no forced property purchase.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Collapsible HOAS Calling Script & FAQ Guide */}
-          <div className="border border-slate-200 rounded-2xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowScriptGuide(!showScriptGuide)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                HOAS Calling Script &amp; FAQs
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-slate-400 transition-transform ${
-                  showScriptGuide ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-            {showScriptGuide && (
-              <div className="p-3 bg-white text-[11px] text-slate-600 space-y-2 border-t border-slate-100 leading-relaxed">
-                <p>
-                  <strong className="text-slate-900">1. Hook:</strong> Help families move from{' '}
-                  <em>rented home → own home</em> without extra money.
-                </p>
-                <p>
-                  <strong className="text-slate-900">2. Rent vs Own (₹20k/mo @ 10% hike):</strong>{' '}
-                  5 yrs = <strong>₹14.65L</strong> · 10 yrs = <strong>₹38.25L</strong> spent with zero ownership.
-                </p>
-                <p>
-                  <strong className="text-slate-900">3. Process:</strong> Full Family Financial Assessment + 3-mo verification → Report in <strong>15 working days</strong> → <strong>20+ banks</strong> evaluated (up to 10 offers) + Dedicated RM.
-                </p>
-                <p>
-                  <strong className="text-slate-900">4. Plan:</strong> <strong>₹9,999 + GST</strong> (one-time, non-refundable). No bank guarantee, no forced property purchase.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Disposition Grid */}
-          <div>
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">
+          {/* Card 3: Call Outcome + Follow-up */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               Select Outcome
             </p>
             <div className="grid grid-cols-2 gap-2">
               {DISPOSITION_ORDER.map((d) => {
                 const cfg = RUNO_DISPOSITIONS[d];
                 const isActive = selectedDisp === d;
-                const dotColor = cfg.color.split(' ')[0];
+                const dotClass = DISPOSITION_DOT[d];
                 return (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setSelectedDisp(isActive ? null : d)}
-                    className={`relative flex items-center gap-2 px-3 py-2.5 min-h-[48px] rounded-2xl text-xs font-bold text-left border transition-all cursor-pointer ${
+                    className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${
                       isActive
-                        ? cfg.color + ' border-transparent shadow-sm'
-                        : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
+                        ? `${cfg.color} border-transparent shadow-xs ring-2 ring-offset-1 ring-blue-500/30`
+                        : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : dotColor
+                        isActive ? 'bg-white' : dotClass
                       }`}
                     />
                     <span className="leading-snug flex-1">{cfg.label}</span>
@@ -664,44 +713,43 @@ export default function RunoPostCallModal({
                 );
               })}
             </div>
-          </div>
 
-          {/* Follow-up Date + Time (shown for follow_up / site_visit_scheduled) */}
-          {needsFollowUpDate && (
-            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 space-y-3">
-              <p className="text-xs font-bold text-blue-700 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" />
-                Schedule Follow-up
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] text-blue-600 font-semibold block mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={followUpDate}
-                    onChange={(e) => setFollowUpDate(e.target.value)}
-                    className="w-full border border-blue-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-blue-600 font-semibold block mb-1 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />Time
-                  </label>
-                  <input
-                    type="time"
-                    value={followUpTime}
-                    onChange={(e) => setFollowUpTime(e.target.value)}
-                    className="w-full border border-blue-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
-                  />
+            {needsFollowUpDate && (
+              <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-xl p-3 space-y-2.5">
+                <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  Schedule Follow-up
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-blue-700 font-semibold block mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={followUpDate}
+                      onChange={(e) => setFollowUpDate(e.target.value)}
+                      className="w-full border border-blue-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-blue-700 font-semibold block mb-1 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />Time
+                    </label>
+                    <input
+                      type="time"
+                      value={followUpTime}
+                      onChange={(e) => setFollowUpTime(e.target.value)}
+                      className="w-full border border-blue-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Notes */}
-          <div>
-            <label className="text-xs font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5 mb-2">
-              <MessageSquare className="w-3.5 h-3.5" />
+          {/* Card 4: Call Notes */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
               Call Notes
             </label>
             <textarea
@@ -709,42 +757,47 @@ export default function RunoPostCallModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="What did you discuss? Key objections, next steps…"
-              className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"
+              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 resize-none transition-all"
             />
           </div>
 
-          {/* WhatsApp Quick Actions */}
-          <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">
+          {/* Card 5: WhatsApp Quick Send (Compact 3-Col Action Bar) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <Send className="w-3.5 h-3.5 text-emerald-600" />
               WhatsApp Quick Send
             </p>
-            <div className="flex flex-col gap-2">
-              {WHATSAPP_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  onClick={() => {
-                    const number = (callerNumber || prefill?.callerNumber || '').replace(/\D/g, '');
-                    const url = `https://wa.me/${number}?text=${encodeURIComponent(tpl.text)}`;
-                    window.open(url, '_blank');
-                  }}
-                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#25D366]/10 border border-[#25D366]/20 text-[#128C3B] text-xs font-semibold hover:bg-[#25D366]/20 transition-all text-left cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                  {tpl.label}
-                </button>
-              ))}
+            <div className="grid grid-cols-3 gap-2">
+              {WHATSAPP_TEMPLATES.map((tpl) => {
+                const IconComp =
+                  tpl.id === 'brochure' ? FileText : tpl.id === 'location' ? MapPin : IndianRupee;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      const number = (callerNumber || prefill?.callerNumber || '').replace(/\D/g, '');
+                      const url = `https://wa.me/${number}?text=${encodeURIComponent(tpl.text)}`;
+                      window.open(url, '_blank');
+                    }}
+                    className="flex flex-col items-center justify-center gap-1 px-2 py-2.5 rounded-xl bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/90 text-emerald-800 text-[11px] font-bold transition-all text-center cursor-pointer"
+                  >
+                    <IconComp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="leading-tight">{tpl.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-5 py-3.5 bg-white border-t border-slate-100 shrink-0">
+        <div className="px-4 py-3 bg-white border-t border-slate-200/80 shrink-0">
           <button
             type="button"
             onClick={handleSave}
             disabled={isSaving || Boolean(emailError)}
-            className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+            className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <CheckCircle className="w-4 h-4 text-blue-400" />
             {isSaving
