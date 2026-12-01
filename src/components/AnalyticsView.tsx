@@ -29,6 +29,7 @@ interface AnalyticsViewProps {
   onChangeDateRange: (r: DateRangeKey) => void;
   customFrom: string;
   customTo: string;
+  onViewEmployeeCalls?: (employeeName: string) => void;
 }
 
 export default function AnalyticsView({
@@ -39,6 +40,7 @@ export default function AnalyticsView({
   onChangeDateRange,
   customFrom,
   customTo,
+  onViewEmployeeCalls,
 }: AnalyticsViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<'employees' | 'summary' | 'recordings'>('employees');
   const [isGraphViewOpen, setIsGraphViewOpen] = useState(false);
@@ -394,15 +396,26 @@ export default function AnalyticsView({
                   </div>
                 </div>
 
-                {/* Direction subline */}
+                {/* Direction subline + View Calls CTA */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 font-medium pt-0.5">
-                  <span>
-                    Outgoing: <strong className="text-slate-700">{agent.outgoingCalls}</strong> · Incoming:{' '}
-                    <strong className="text-slate-700">{agent.incomingCalls}</strong> · Missed:{' '}
-                    <strong className="text-rose-600">{agent.missedCalls}</strong>
-                  </span>
-                  {agent.ringDurationSeconds > 0 && (
-                    <span>Total Ring: {formatDuration(agent.ringDurationSeconds)}</span>
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span>
+                      Outgoing: <strong className="text-slate-700">{agent.outgoingCalls}</strong> · Incoming:{' '}
+                      <strong className="text-slate-700">{agent.incomingCalls}</strong> · Missed:{' '}
+                      <strong className="text-rose-600">{agent.missedCalls}</strong>
+                    </span>
+                    {agent.ringDurationSeconds > 0 && (
+                      <span>· Total Ring: {formatDuration(agent.ringDurationSeconds)}</span>
+                    )}
+                  </div>
+                  {onViewEmployeeCalls && (
+                    <button
+                      type="button"
+                      onClick={() => onViewEmployeeCalls(agent.name)}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                    >
+                      View Calls &amp; Recordings →
+                    </button>
                   )}
                 </div>
               </div>

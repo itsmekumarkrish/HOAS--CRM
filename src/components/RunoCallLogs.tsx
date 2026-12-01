@@ -10,17 +10,29 @@ import {
   Clock,
   User,
   Pencil,
+  Search,
+  Users,
 } from 'lucide-react';
-import { CallLog } from '@/types/crm';
+import { CallLog, CRMUser } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 
-export type CallLogFilterKey = 'all' | 'connected' | 'not_connected' | 'incoming' | 'outgoing' | 'missed' | 'rnr';
+export type CallLogFilterKey =
+  | 'all'
+  | 'connected'
+  | 'not_connected'
+  | 'incoming'
+  | 'outgoing'
+  | 'missed'
+  | 'rnr'
+  | 'recorded';
 
 interface RunoCallLogsProps {
   calls: CallLog[];
+  users?: CRMUser[];
   initialFilter?: CallLogFilterKey;
+  initialAgentFilter?: string;
   isAdmin?: boolean;
   dateRangeLabel?: string;
   onEditCall?: (call: CallLog) => void;
@@ -36,20 +48,44 @@ function CallTypeIcon({ type }: { type: string }) {
 
 export default function RunoCallLogs({
   calls,
+  users = [],
   initialFilter = 'all',
+  initialAgentFilter = 'all',
   isAdmin = false,
   dateRangeLabel,
   onEditCall,
 }: RunoCallLogsProps) {
   const [filter, setFilter] = useState<CallLogFilterKey>(initialFilter);
+  const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
+  const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
 
   useEffect(() => {
     setFilter(initialFilter);
   }, [initialFilter]);
 
+  useEffect(() => {
+    setAgentFilter(initialAgentFilter);
+  }, [initialAgentFilter]);
+
+  const agentOptions = Array.from(
+    new Set([
+      ...users.filter((u) => u.isActive && u.role === 'employee').map((u) => u.name),
+      ...calls.map((c) => c.agentName).filter(Boolean),
+    ])
+  );
+
+  const q = searchQuery.trim().toLowerCase();
   const filtered = calls.filter((c) => {
+    if (isAdmin && agentFilter !== 'all') {
+      if ((c.agentName || '').toLowerCase() !== agentFilter.toLowerCase()) return false;
+    }
+    if (q) {
+      const hay = `${c.callerName ?? ''} ${c.callerNumber} ${c.agentName} ${c.note ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     if (filter === 'all') return true;
+    if (filter === 'recorded') return Boolean(c.hasRecording && c.recordingUrl);
     if (filter === 'connected') {
       return c.callType !== 'missed' && c.durationSeconds > 0 && c.disposition !== 'rnr' && c.disposition !== 'busy';
     }
@@ -62,6 +98,7 @@ export default function RunoCallLogs({
 
   const filters: { key: CallLogFilterKey; label: string; color: string }[] = [
     { key: 'all', label: 'All', color: 'bg-slate-900 text-white' },
+    { key: 'recorded', label: 'Audio Recorded', color: 'bg-indigo-600 text-white' },
     { key: 'connected', label: 'Connected', color: 'bg-emerald-600 text-white' },
     { key: 'not_connected', label: 'Not Connected', color: 'bg-amber-500 text-white' },
     { key: 'incoming', label: 'Incoming', color: 'bg-teal-600 text-white' },
@@ -73,8 +110,8 @@ export default function RunoCallLogs({
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-3 pb-6">
       {/* ── Header ── */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4">
-        <div className="flex items-center gap-2 mb-3 flex-wrap">
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
+        <div className="flex items-center gap-2 flex-wrap">
           <Filter className="w-4 h-4 text-slate-500" />
           <h2 className="font-bold text-slate-900 text-sm">Call Logs</h2>
           {dateRangeLabel && (
@@ -96,13 +133,44 @@ export default function RunoCallLogs({
           </span>
         </div>
 
+        {/* Search + Employee Selector Row */}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search customer name, number, notes…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-blue-400"
+            />
+          </div>
+          {isAdmin && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
+              <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <select
+                value={agentFilter}
+                onChange={(e) => setAgentFilter(e.target.value)}
+                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="all">All Employees</option>
+                {agentOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
         {/* Filter tabs */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
           {filters.map((f) => (
             <button
               key={f.key}
               onClick={() => setFilter(f.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 filter === f.key ? f.color : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >

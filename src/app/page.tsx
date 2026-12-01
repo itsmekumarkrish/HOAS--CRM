@@ -45,6 +45,7 @@ export default function HomePage() {
   const [customTo, setCustomTo] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [leadBucket, setLeadBucket] = useState<BucketKey>('fresh');
   const [callLogFilter, setCallLogFilter] = useState<CallLogFilterKey>('all');
+  const [callLogAgentFilter, setCallLogAgentFilter] = useState<string>('all');
   const [calls, setCalls] = useState<CallLog[]>(INITIAL_CALL_LOGS);
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -872,7 +873,9 @@ export default function HomePage() {
         {activeTab === 'calls' && (
           <RunoCallLogs
             calls={filterCallsByDateRange(visibleCalls, dateRange, customFrom, customTo)}
+            users={users}
             initialFilter={callLogFilter}
+            initialAgentFilter={callLogAgentFilter}
             isAdmin={isAdmin}
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
             onEditCall={handleOpenEditCall}
@@ -918,6 +921,11 @@ export default function HomePage() {
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
             customTo={customTo}
+            onViewEmployeeCalls={(empName) => {
+              setCallLogAgentFilter(empName);
+              setCallLogFilter('all');
+              setActiveTab('calls');
+            }}
           />
         )}
         {isAdmin && activeTab === 'missed' && (
