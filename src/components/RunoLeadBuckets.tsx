@@ -14,9 +14,11 @@ import {
   Check,
   User,
   Mail,
+  History,
 } from 'lucide-react';
-import { Lead, RunoDisposition } from '@/types/crm';
+import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 
 export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
@@ -131,14 +133,28 @@ function sourceBadge(source?: string) {
 
 interface LeadCardProps {
   lead: Lead;
+  leadCalls: CallLog[];
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
+  onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
 
-function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
+function LeadCard({
+  lead,
+  leadCalls,
+  onDispositionChange,
+  onCallLead,
+  onViewHistory,
+}: LeadCardProps) {
   const [showAudio, setShowAudio] = useState(false);
   const [showDisp, setShowDisp] = useState(false);
   const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
+  const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
+  const latestRecordedCall = [...leadCalls]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .find((c) => c.hasRecording && c.recordingUrl);
+  const effectiveRecordingUrl = latestRecordedCall?.recordingUrl;
+  const hasAnyRecording = Boolean(effectiveRecordingUrl || lead.hasRecording);
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
@@ -151,9 +167,16 @@ function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 space-y-3">
       {/* Row 1: Name + source + disposition */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
+        <button
+          type="button"
+          onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
+          className="flex-1 min-w-0 text-left group cursor-pointer"
+          title="View 1st, 2nd, 3rd call history"
+        >
           <div className="flex items-center gap-1.5">
-            <span className="font-bold text-slate-900 text-sm truncate">{lead.name}</span>
+            <span className="font-bold text-slate-900 group-hover:text-blue-600 text-sm truncate transition-colors">
+              {lead.name}
+            </span>
             {lead.disposition === 'interested_hot' && (
               <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
             )}
@@ -166,12 +189,18 @@ function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
               </span>
             )}
           </div>
-        </div>
+        </button>
         <div className="shrink-0 text-right">
           <div className="text-xs font-semibold text-slate-700">
             {lead.assignedAgent?.split(' ')[0]}
           </div>
-          <div className="text-[10px] text-slate-400">{lead.totalCallsCount ?? 0} calls</div>
+          <button
+            type="button"
+            onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
+            className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+          >
+            {totalCallCount} {totalCallCount === 1 ? 'call' : 'calls'}
+          </button>
         </div>
       </div>
 
@@ -225,11 +254,12 @@ function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
       )}
 
       {/* Audio player (expandable) */}
-      {showAudio && lead.hasRecording && (
+      {showAudio && hasAnyRecording && (
         <div className="pt-1">
           <CallAudioPlayer
-            fileName={`REC_${lead.name.replace(/\s/g, '_')}.m4a`}
-            durationSeconds={176}
+            recordingUrl={effectiveRecordingUrl}
+            fileName={`REC_${lead.name.replace(/\s/g, '_')}.mp3`}
+            durationSeconds={latestRecordedCall?.durationSeconds ?? 0}
             compact
           />
         </div>
@@ -263,71 +293,87 @@ function LeadCard({ lead, onDispositionChange, onCallLead }: LeadCardProps) {
         </div>
       )}
 
-            {/* Action Row */}
-            <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
-              <button
-                onClick={() => {
-                  if (onCallLead) {
-                    onCallLead({ name: lead.name, phone: lead.phone });
-                  } else {
-                    window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
-                  }
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Call
-              </button>
-              <button
-                onClick={handleWhatsApp}
-                className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                WhatsApp
-              </button>
-              {lead.hasRecording && (
-                <button
-                  onClick={() => setShowAudio(!showAudio)}
-                  className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showAudio
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
-                    }`}
-                  title="Play Recording"
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                </button>
-              )}
-              <button
-                onClick={() => setShowDisp(!showDisp)}
-                className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showDisp
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                  }`}
-                title="Set Disposition"
-              >
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${showDisp ? 'rotate-180' : ''}`}
-                />
-              </button>
-            </div>
-          </div>
-        );
+      {/* Action Row */}
+      <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+        <button
+          onClick={() => {
+            if (onCallLead) {
+              onCallLead({ name: lead.name, phone: lead.phone });
+            } else {
+              window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
+            }
+          }}
+          className="flex-1 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+        >
+          <Phone className="w-3.5 h-3.5" />
+          Call
+        </button>
+        <button
+          onClick={handleWhatsApp}
+          className="flex-1 flex items-center justify-center gap-1 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          WhatsApp
+        </button>
+        {onViewHistory && (
+          <button
+            type="button"
+            onClick={() => onViewHistory({ name: lead.name, phone: lead.phone })}
+            className="p-2.5 rounded-xl border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition-all cursor-pointer"
+            title="View 1st, 2nd, 3rd Call History"
+          >
+            <History className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {hasAnyRecording && (
+          <button
+            onClick={() => setShowAudio(!showAudio)}
+            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
+              showAudio
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+            }`}
+            title="Play Latest Recording"
+          >
+            <Mic className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          onClick={() => setShowDisp(!showDisp)}
+          className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
+            showDisp
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+          }`}
+          title="Set Disposition"
+        >
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform ${showDisp ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </div>
+    </div>
+  );
 }
 
 interface RunoLeadBucketsProps {
   leads: Lead[];
+  calls?: CallLog[];
   initialBucket?: BucketKey;
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
-            onCallLead?: (target: {name ?: string; phone: string }) => void;
+  onCallLead?: (target: { name?: string; phone: string }) => void;
+  onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
 
 export default function RunoLeadBuckets({
   leads,
+  calls = [],
   initialBucket = 'fresh',
   onAddLead,
   onDispositionChange,
-              onCallLead,
+  onCallLead,
+  onViewHistory,
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
 
@@ -474,14 +520,22 @@ export default function RunoLeadBuckets({
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {filteredLeads.map((lead) => (
-                          <LeadCard
-                            key={lead.id}
-                            lead={lead}
-                            onDispositionChange={onDispositionChange}
-                            onCallLead={onCallLead}
-                          />
-                        ))}
+                        {filteredLeads.map((lead) => {
+                          const leadPhoneKey = normalizePhone10(lead.phone);
+                          const leadCalls = leadPhoneKey
+                            ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
+                            : [];
+                          return (
+                            <LeadCard
+                              key={lead.id}
+                              lead={lead}
+                              leadCalls={leadCalls}
+                              onDispositionChange={onDispositionChange}
+                              onCallLead={onCallLead}
+                              onViewHistory={onViewHistory}
+                            />
+                          );
+                        })}
                       </div>
                     )}
 

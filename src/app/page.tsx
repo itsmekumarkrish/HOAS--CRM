@@ -15,6 +15,7 @@ import CloudSyncSettingsView from '@/components/CloudSyncSettingsView';
 import AndroidAppGuideView from '@/components/AndroidAppGuideView';
 import RunoAttendanceView from '@/components/RunoAttendanceView';
 import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
+import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { computeFollowUpItems } from '@/lib/followUps';
@@ -52,6 +53,7 @@ export default function HomePage() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
+  const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
@@ -865,15 +867,18 @@ export default function HomePage() {
             onManualSync={handleManualSync}
             onNavigate={handleDashboardNavigate}
             onCallLead={handleStartSimCall}
+            onViewHistory={(t) => setHistoryTarget(t)}
           />
         )}
         {activeTab === 'leads' && (
           <RunoLeadBuckets
             leads={visibleLeads}
+            calls={calls}
             initialBucket={leadBucket}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
             onCallLead={handleStartSimCall}
+            onViewHistory={(t) => setHistoryTarget(t)}
           />
         )}
         {activeTab === 'calls' && (
@@ -885,6 +890,7 @@ export default function HomePage() {
             isAdmin={isAdmin}
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
             onEditCall={handleOpenEditCall}
+            onViewHistory={(t) => setHistoryTarget(t)}
           />
         )}
         {activeTab === 'followups' && (
@@ -893,6 +899,7 @@ export default function HomePage() {
             leads={visibleLeads}
             calls={visibleCalls}
             onCallLead={handleStartSimCall}
+            onViewHistory={(t) => setHistoryTarget(t)}
           />
         )}
         {activeTab === 'attendance' && (
@@ -969,6 +976,19 @@ export default function HomePage() {
           setAgentStatus('online');
         }}
         onSave={handleSavePostCall}
+      />
+
+      {/* Single-Card Customer History (1st Call, 2nd Call, 3rd Call...) */}
+      <CustomerHistoryModal
+        target={historyTarget}
+        leads={leads}
+        calls={calls}
+        onClose={() => setHistoryTarget(null)}
+        onCallLead={handleStartSimCall}
+        onEditCall={(call) => {
+          setHistoryTarget(null);
+          handleOpenEditCall(call);
+        }}
       />
     </div>
   );

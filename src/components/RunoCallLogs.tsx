@@ -12,6 +12,7 @@ import {
   Pencil,
   Search,
   Users,
+  History,
 } from 'lucide-react';
 import { CallLog, CRMUser } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -36,6 +37,7 @@ interface RunoCallLogsProps {
   isAdmin?: boolean;
   dateRangeLabel?: string;
   onEditCall?: (call: CallLog) => void;
+  onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
 
 function CallTypeIcon({ type }: { type: string }) {
@@ -54,6 +56,7 @@ export default function RunoCallLogs({
   isAdmin = false,
   dateRangeLabel,
   onEditCall,
+  onViewHistory,
 }: RunoCallLogsProps) {
   const [filter, setFilter] = useState<CallLogFilterKey>(initialFilter);
   const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
@@ -285,7 +288,7 @@ export default function RunoCallLogs({
                         {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
                       </div>
                     )}
-                    {((call.tags && call.tags.length > 0) || onEditCall) && (
+                    {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory) && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         {call.tags?.map((t) => (
                           <span
@@ -295,6 +298,22 @@ export default function RunoCallLogs({
                             {t}
                           </span>
                         ))}
+                        {onViewHistory && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewHistory({
+                                name: call.callerName,
+                                phone: call.callerNumber,
+                              });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
+                          >
+                            <History className="w-3 h-3" />
+                            Customer History
+                          </button>
+                        )}
                         {onEditCall && (
                           <button
                             type="button"

@@ -44,6 +44,7 @@ interface RunoDashboardProps {
   onManualSync: () => void;
   onNavigate: (tab: string, subFilter?: string) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
+  onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
 
 export default function RunoDashboard({
@@ -64,6 +65,7 @@ export default function RunoDashboard({
   onManualSync,
   onNavigate,
   onCallLead,
+  onViewHistory,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
@@ -746,9 +748,14 @@ export default function RunoDashboard({
                         : 'bg-slate-50 border-slate-200/80'
                     }`}
                   >
-                    <div className="flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                      className="flex-1 min-w-0 text-left group cursor-pointer"
+                      title={`View ${f.leadName}'s full call history`}
+                    >
                       <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-900 text-xs truncate">
+                        <span className="font-semibold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
                           {f.leadName}
                         </span>
                         {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
@@ -768,7 +775,7 @@ export default function RunoDashboard({
                           ? `Scheduled ${f.time} (${f.overdueLabel}) · Not called yet`
                           : f.note}
                       </div>
-                    </div>
+                    </button>
                     <div className="shrink-0 flex flex-col items-end gap-1.5">
                       <span
                         className={`text-[10px] font-bold border px-2 py-0.5 rounded-lg whitespace-nowrap ${

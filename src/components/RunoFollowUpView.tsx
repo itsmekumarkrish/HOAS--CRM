@@ -13,6 +13,7 @@ import {
   List,
   AlertTriangle,
   CheckCircle,
+  History,
 } from 'lucide-react';
 import { CallLog, CRMUser, Lead } from '@/types/crm';
 import {
@@ -28,6 +29,7 @@ interface RunoFollowUpViewProps {
   leads: Lead[];
   calls?: CallLog[];
   onCallLead?: (target: { name?: string; phone: string }) => void;
+  onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
 
 export default function RunoFollowUpView({
@@ -35,6 +37,7 @@ export default function RunoFollowUpView({
   leads,
   calls = [],
   onCallLead,
+  onViewHistory,
 }: RunoFollowUpViewProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const todayStr = useMemo(() => toIsoDate(new Date(nowMs)), [nowMs]);
@@ -449,6 +452,16 @@ export default function RunoFollowUpView({
                   <MessageCircle className="w-3.5 h-3.5" />
                   WhatsApp
                 </button>
+                {onViewHistory && (
+                  <button
+                    type="button"
+                    onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                    className="p-2.5 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition-colors cursor-pointer"
+                    title="View 1st, 2nd, 3rd Call History"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
             );
