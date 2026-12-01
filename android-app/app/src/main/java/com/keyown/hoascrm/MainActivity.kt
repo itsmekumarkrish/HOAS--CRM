@@ -63,10 +63,12 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "$userAgentString HoasAndroidApp/1.0"
         }
+        webView.clearCache(true)
 
         webView.addJavascriptInterface(HoasAndroidBridge(this), "HoasAndroidBridge")
 
