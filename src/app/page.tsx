@@ -28,6 +28,7 @@ const CALLS_STORAGE_KEY = 'hoas_crm_calls_v4';
 const LEADS_STORAGE_KEY = 'hoas_crm_leads_v2';
 const SYNC_QUEUE_STORAGE_KEY = 'hoas_crm_sync_queue_v1';
 const ATTENDANCE_STORAGE_KEY = 'hoas_crm_attendance_v1';
+const CURRENT_APP_BUILD = process.env.NEXT_PUBLIC_APP_BUILD || '';
 
 export default function HomePage() {
   const [users, setUsers] = useState<CRMUser[]>(INITIAL_USERS);
@@ -55,6 +56,7 @@ export default function HomePage() {
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
+  const [isRefreshingApp, setIsRefreshingApp] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
@@ -65,12 +67,36 @@ export default function HomePage() {
   leadsRef.current = leads;
   const callsRef = useRef<CallLog[]>(calls);
   callsRef.current = calls;
+  const isPostCallOpenRef = useRef(false);
+  isPostCallOpenRef.current = isPostCallModalOpen;
+
+  const reloadIfNewerBuild = (serverBuildId?: string) => {
+    if (!serverBuildId || !CURRENT_APP_BUILD || serverBuildId === CURRENT_APP_BUILD) return false;
+    if (isPostCallOpenRef.current) return false;
+    try {
+      if (sessionStorage.getItem('hoas_reloaded_build') === serverBuildId) return false;
+      sessionStorage.setItem('hoas_reloaded_build', serverBuildId);
+    } catch {
+      // ignore sessionStorage failure
+    }
+    const finishReload = () => window.location.reload();
+    if ('caches' in window) {
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .finally(finishReload);
+    } else {
+      finishReload();
+    }
+    return true;
+  };
 
   const refreshFromCloud = async (activeSessionId?: string | null) => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const res = await fetch('/api/crm/bootstrap', { cache: 'no-store' });
       const data = res.ok ? await res.json() : null;
+      if (reloadIfNewerBuild(data?.buildId)) return;
       if (!data?.success || data.source !== 'postgres') return;
 
       if (Array.isArray(data.users) && data.users.length > 0) {
@@ -211,9 +237,13 @@ export default function HomePage() {
     };
     document.addEventListener('visibilitychange', onVisible);
 
+    const win = window as unknown as { hoasCheckAppUpdate?: () => void };
+    win.hoasCheckAppUpdate = () => refreshFromCloud(currentUserRef.current?.id);
+
     return () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
+      delete win.hoasCheckAppUpdate;
     };
   }, []);
 
@@ -812,12 +842,14 @@ export default function HomePage() {
       const dial = activeDialRef.current;
       if (dial && !dial.wentHidden && document.visibilityState === 'visible') {
         activeDialRef.current = null;
-        setPostCallPrefill({
-          callerName: target.name,
-          callerNumber: target.phone,
-          callType: 'outgoing',
-          durationSeconds: 0,
-        });
+        setPostCallPrefill(
+          buildPostCallPrefill(target.phone, {
+            callerName: target.name,
+            callerNumber: target.phone,
+            callType: 'outgoing',
+            durationSeconds: 0,
+          })
+        );
         setIsPostCallModalOpen(true);
       }
     }, 1200);
@@ -933,7 +965,26 @@ export default function HomePage() {
     if (pendingSyncQueue.length > 0) {
       flushSyncQueue(pendingSyncQueue, currentUser);
     } else {
-      showToast('All data is synced.');
+      refreshFromCloud(currentUser.id);
+      showToast('Synced latest live CRM data.');
+    }
+  };
+
+  const handleRefreshApp = async () => {
+    if (!isOnline) {
+      showToast('You are offline. Connect to internet to refresh.');
+      return;
+    }
+    setIsRefreshingApp(true);
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      await refreshFromCloud(currentUser.id);
+      showToast('Synced with latest live CRM!');
+    } finally {
+      setIsRefreshingApp(false);
     }
   };
 
@@ -952,6 +1003,8 @@ export default function HomePage() {
         overdueFollowUpsCount={overdueFollowUpsCount}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onRefreshApp={handleRefreshApp}
+        isRefreshingApp={isRefreshingApp}
       />
 
       {/* Offline / Pending Sync Banner */}

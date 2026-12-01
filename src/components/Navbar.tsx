@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Clock,
   ChevronDown,
+  RefreshCw,
 } from 'lucide-react';
 import { CRMUser } from '@/types/crm';
 
@@ -39,6 +40,8 @@ interface NavbarProps {
   overdueFollowUpsCount?: number;
   currentUser: CRMUser;
   onLogout: () => void;
+  onRefreshApp?: () => void;
+  isRefreshingApp?: boolean;
 }
 
 const EMPLOYEE_BOTTOM_NAV: { id: TabId; label: string; icon: React.ReactNode }[] = [
@@ -114,6 +117,8 @@ export default function Navbar({
   overdueFollowUpsCount = 0,
   currentUser,
   onLogout,
+  onRefreshApp,
+  isRefreshingApp = false,
 }: NavbarProps) {
   const isAdmin = currentUser.role === 'admin';
   const bottomNav = isAdmin ? ADMIN_BOTTOM_NAV : EMPLOYEE_BOTTOM_NAV;
@@ -305,8 +310,20 @@ export default function Navbar({
               )}
             </nav>
 
-            {/* Right Actions: Log Call + Logout */}
-            <div className="shrink-0 flex items-center gap-2">
+            {/* Right Actions: Refresh + Log Call + Logout */}
+            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+              {onRefreshApp && (
+                <button
+                  type="button"
+                  onClick={onRefreshApp}
+                  disabled={isRefreshingApp}
+                  title="Sync latest data & app update"
+                  className="flex items-center justify-center bg-white/10 hover:bg-white/20 text-blue-100 hover:text-white p-2 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingApp ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+
               <button
                 onClick={onOpenPostCallModal}
                 title="Log Post-Call Disposition"

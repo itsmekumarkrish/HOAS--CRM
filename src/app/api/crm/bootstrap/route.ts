@@ -12,12 +12,15 @@ import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData'
 
 export const dynamic = 'force-dynamic';
 
+const BUILD_ID = process.env.NEXT_PUBLIC_APP_BUILD || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || 'live';
+
 export async function GET() {
   try {
     if (!hasDatabaseConfigured()) {
       return NextResponse.json({
         success: true,
         source: 'fallback',
+        buildId: BUILD_ID,
         users: INITIAL_USERS,
         leads: INITIAL_LEADS,
         calls: INITIAL_CALL_LOGS,
@@ -38,6 +41,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       source: 'postgres',
+      buildId: BUILD_ID,
       users: (userRows as Record<string, unknown>[]).map(mapUserRow),
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),

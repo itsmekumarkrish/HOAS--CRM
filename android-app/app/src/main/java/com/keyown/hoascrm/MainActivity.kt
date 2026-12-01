@@ -127,7 +127,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        webView.clearCache(true)
         deliverPendingPostCallIfReady()
+        if (isPageLoaded) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.hoasCheckAppUpdate && window.hoasCheckAppUpdate();",
+                    null
+                )
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
