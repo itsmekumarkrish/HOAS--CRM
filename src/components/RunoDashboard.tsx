@@ -609,22 +609,22 @@ export default function RunoDashboard({
       </div>
 
       {/* ── Bottom Row: 2-col for Employee, 3-col for Admin ── */}
-      <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-start`}>
+      <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-stretch`}>
         {/* ── Lead Buckets Quick Access ── */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <Users className="w-4 h-4 text-blue-600" />
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
+          <div className="flex items-center justify-between mb-3 gap-2">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
+              <Users className="w-4 h-4 text-blue-600 shrink-0" />
               Lead Buckets
             </h3>
             <button
               onClick={() => onNavigate('leads')}
-              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               All <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-3 lg:grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 lg:grid-cols-2 gap-2 flex-1 content-start">
             {buckets.map((b) => (
               <button
                 key={b.key}
@@ -639,10 +639,10 @@ export default function RunoDashboard({
         </div>
 
         {/* ── Today's Follow-ups ── */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-purple-600" />
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
+          <div className="flex items-center justify-between mb-3 gap-2">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
+              <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
               Today&apos;s Follow-ups
               <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-none tabular-nums">
                 {todayFollowUps.length}
@@ -650,13 +650,13 @@ export default function RunoDashboard({
             </h3>
             <button
               onClick={() => onNavigate('followups')}
-              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer"
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               All <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="space-y-2">
-            {todayFollowUps.slice(0, 3).map((f) => (
+          <div className="space-y-2 flex-1">
+            {todayFollowUps.slice(0, 4).map((f) => (
               <div key={f.name} className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -680,30 +680,21 @@ export default function RunoDashboard({
 
         {/* ── Employee-Wise Report (Admin Only) ── */}
         {isAdmin && (
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
           <div className="flex items-center justify-between mb-3 gap-2">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <Users className="w-4 h-4 text-teal-600" />
-              Employee-Wise Report
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
+              <Users className="w-4 h-4 text-teal-600 shrink-0" />
+              Employee Report
             </h3>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('analytics')}
-                className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline"
-              >
-                Full Report <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('team')}
-                className="text-xs text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-0.5 cursor-pointer"
-              >
-                Leaderboard <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('analytics')}
+              className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline whitespace-nowrap shrink-0"
+            >
+              Full Report <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 flex-1">
             {employeeReports.map((agent) => {
               const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
               const talkFmt =
