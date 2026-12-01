@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  X,
+  ArrowLeft,
   Phone,
   PhoneIncoming,
   PhoneOutgoing,
@@ -13,7 +13,6 @@ import {
   User,
   Mail,
   Tag,
-  History,
   Pencil,
   ArrowUpDown,
   Mic,
@@ -155,103 +154,95 @@ export default function CustomerHistoryModal({
     : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs p-0 sm:p-4">
-      <div className="bg-slate-50 w-full max-w-full sm:max-w-xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl h-[92vh] sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden border border-slate-200/70">
-        {/* Navy Header: Single Customer 360 Identity */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-4 sm:px-6 py-4 text-white shrink-0">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-white/10 border border-white/15 text-blue-200 px-2 py-0.5 rounded-full">
-                  <History className="w-3 h-3" />
-                  Customer History
-                </span>
-                {leadSource && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 border border-blue-400/30 text-blue-100 px-2 py-0.5 rounded-full">
-                    <Tag className="w-2.5 h-2.5" />
-                    {leadSource}
-                  </span>
-                )}
-                {dispBadge ? (
-                  <span className={`hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border ${dispBadge.badge}`}>
-                    {dispBadge.label}
-                  </span>
-                ) : (
-                  <span className="hidden sm:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-blue-200">
-                    No Outcome Set
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mt-2">
-                <div className="min-w-0">
-                  <h2 className="font-extrabold text-base sm:text-xl leading-tight truncate">
-                    {displayName}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs text-blue-200">
-                    <span className="font-mono">{displayPhone}</span>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <User className="w-3 h-3 text-blue-300" />
-                      {assignedAgent}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Desktop & Mobile Action Buttons */}
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
-                  {dispBadge && (
-                    <span className={`sm:hidden text-[10px] font-bold px-2.5 py-1 rounded-xl border ${dispBadge.badge}`}>
-                      {dispBadge.label}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onCallLead) {
-                        onCallLead({ name: displayName, phone: displayPhone });
-                      } else {
-                        window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    Call Now
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const msg = encodeURIComponent(
-                        `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
-                      );
-                      window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </button>
-                </div>
-              </div>
-            </div>
-
+    <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col overflow-hidden">
+      {/* Full-Screen Native App Top Header */}
+      <header className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-md">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 space-y-2.5">
+          {/* Top Bar: Back Button + Source/Outcome Pills */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Customer History"
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
             </button>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {leadSource && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 border border-blue-400/30 text-blue-100 px-2.5 py-0.5 rounded-full">
+                  <Tag className="w-2.5 h-2.5" />
+                  {leadSource}
+                </span>
+              )}
+              {dispBadge ? (
+                <span className={`inline-flex text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${dispBadge.badge}`}>
+                  {dispBadge.label}
+                </span>
+              ) : (
+                <span className="inline-flex text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-white/10 text-blue-200">
+                  No Outcome Set
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Identity + Primary Action Buttons */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-extrabold text-lg sm:text-xl leading-tight truncate">
+                {displayName}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs text-blue-200">
+                <span className="font-mono">{displayPhone}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1">
+                  <User className="w-3 h-3 text-blue-300" />
+                  {assignedAgent}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onCallLead) {
+                    onCallLead({ name: displayName, phone: displayPhone });
+                  } else {
+                    window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
+                  }
+                }}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                Call Now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = encodeURIComponent(
+                    `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
+                  );
+                  window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                }}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </button>
+            </div>
           </div>
         </div>
+      </header>
 
-        {/* Responsive Body: Single-column Mobile, 2-column Bento Split Desktop */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 sm:p-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* Full-Height Workspace Body */}
+      <div className="flex-1 overflow-y-auto no-scrollbar">
+        <div className="w-full max-w-6xl mx-auto p-3.5 sm:p-6 pb-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
             {/* Left Column (Desktop): Sticky Customer 360 Profile & Metrics */}
-            <div className="lg:col-span-5 lg:sticky lg:top-0 bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-2xs space-y-3">
+            <div className="lg:col-span-4 lg:sticky lg:top-6 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Customer Overview
@@ -332,7 +323,7 @@ export default function CustomerHistoryModal({
             </div>
 
             {/* Right Column (Desktop): Chronological Call-by-Call History (1st Call, 2nd Call, 3rd Call...) */}
-            <div className="lg:col-span-7 space-y-2.5">
+            <div className="lg:col-span-8 space-y-3">
               <div className="flex items-center justify-between px-1">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Call Timeline ({chronologicalCalls.length}{' '}
