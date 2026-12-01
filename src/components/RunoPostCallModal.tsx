@@ -359,20 +359,28 @@ export default function RunoPostCallModal({
             </div>
 
             {hasRealAudio ? (
-              <CallAudioPlayer
-                recordingUrl={recordedUrl}
-                fileName={
-                  recordedFile?.name ??
-                  prefill?.recordingFileName ??
-                  `REC_${(callerName || 'Call').replace(/\s+/g, '_')}.m4a`
-                }
-                durationSeconds={
-                  prefill?.durationSeconds && prefill.durationSeconds > 0
-                    ? prefill.durationSeconds
-                    : recordedDuration
-                }
-                compact={false}
-              />
+              <div className="space-y-1.5">
+                <CallAudioPlayer
+                  recordingUrl={recordedUrl}
+                  fileName={
+                    recordedFile?.name ??
+                    prefill?.recordingFileName ??
+                    `REC_${(callerName || 'Call').replace(/\s+/g, '_')}.m4a`
+                  }
+                  durationSeconds={
+                    prefill?.durationSeconds && prefill.durationSeconds > 0
+                      ? prefill.durationSeconds
+                      : recordedDuration
+                  }
+                  compact={false}
+                />
+                {prefill?.recordingUrl && !recordedFile && (
+                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 px-1">
+                    <CheckCircle className="w-3 h-3 shrink-0" />
+                    Recording already saved automatically to cloud — tap below only to add outcome &amp; notes.
+                  </p>
+                )}
+              </div>
             ) : isUnansweredPrefill || isNotConnected ? (
               <div className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-500 font-medium">
                 No call recording — call was not answered (0s).
@@ -542,7 +550,11 @@ export default function RunoPostCallModal({
             className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
           >
             <CheckCircle className="w-4 h-4 text-blue-400" />
-            {isSaving ? 'SAVING & SYNCING…' : 'SAVE AND EXIT'}
+            {isSaving
+              ? 'SAVING & SYNCING…'
+              : prefill?.recordingUrl && !recordedFile
+              ? 'SAVE OUTCOME & NOTES'
+              : 'SAVE AND EXIT'}
           </button>
         </div>
       </div>

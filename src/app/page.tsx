@@ -62,6 +62,8 @@ export default function HomePage() {
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
   );
+  const currentUserRef = useRef<CRMUser | null>(null);
+  currentUserRef.current = currentUser;
 
   const apiSyncJson = async (url: string, method: 'POST' | 'PATCH', payload: unknown) => {
     try {
@@ -183,13 +185,45 @@ export default function HomePage() {
 
     win.onHoasNativeCallEnded = (payload) => {
       activeDialRef.current = null;
+      const syncedId = payload.id || `android-${Date.now()}`;
+      const hasRec = Boolean(payload.recordingUrl);
+      const activeUser = currentUserRef.current;
+
+      // Recording is already auto-uploaded & saved on server; immediately reflect in local Call Logs even if modal is closed
+      const autoSavedCall: CallLog = {
+        id: syncedId,
+        callerNumber: payload.callerNumber || 'Unknown',
+        callerName: payload.callerName || undefined,
+        calleeNumber: '+91 99999 00001',
+        calleeName: activeUser?.name || 'Telecaller',
+        callType: payload.callType ?? 'outgoing',
+        durationSeconds: payload.durationSeconds ?? 0,
+        timestamp: new Date().toISOString(),
+        tags: ['Synced Call'],
+        isAttended: true,
+        agentId: activeUser?.id || 'agent-1',
+        agentName: activeUser?.name || 'Telecaller',
+        simSlot: 1,
+        recordingUrl: payload.recordingUrl || undefined,
+        hasRecording: hasRec,
+      };
+      setCalls((prev) => {
+        const next = [autoSavedCall, ...prev.filter((c) => c.id !== syncedId)];
+        try {
+          localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+
       setPostCallPrefill({
-        id: payload.id,
+        id: syncedId,
         callerName: payload.callerName,
         callerNumber: payload.callerNumber,
         callType: payload.callType ?? 'outgoing',
         durationSeconds: payload.durationSeconds ?? 0,
-        hasRecording: Boolean(payload.recordingUrl),
+        hasRecording: hasRec,
         recordingUrl: payload.recordingUrl || undefined,
       });
       setIsPostCallModalOpen(true);
