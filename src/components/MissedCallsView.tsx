@@ -45,7 +45,7 @@ export default function MissedCallsView({
   );
 
   return (
-    <div className="w-full max-w-xl mx-auto space-y-4 sm:space-y-5">
+    <div className="w-full max-w-xl lg:max-w-7xl mx-auto space-y-4 sm:space-y-5">
       {/* Main Centered Container Card */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
         {/* Header Bar */}
@@ -111,7 +111,7 @@ export default function MissedCallsView({
             <p className="text-[11px] text-slate-500">No unaddressed calls in queue.</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
             {filteredCalls.map((call) => (
               <div
                 key={call.id}

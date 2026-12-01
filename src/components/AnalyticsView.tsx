@@ -160,7 +160,7 @@ export default function AnalyticsView({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 box-border pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 box-border pb-6">
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 w-full box-border">
         {/* Card Header: Title + Export Icons */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 gap-2">

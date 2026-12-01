@@ -175,9 +175,10 @@ export default function RunoFollowUpView({
   );
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
+      <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0 lg:items-start">
       {/* ── Calendar Card ── */}
-      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
+      <div className="lg:col-span-5 bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
         {/* Top Row: Title + Month/Year + Controls */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5">
@@ -339,6 +340,8 @@ export default function RunoFollowUpView({
         )}
       </div>
 
+      {/* ── Right Column (Desktop): Follow-up Schedule List ── */}
+      <div className="lg:col-span-7 space-y-4">
       {/* ── Section Heading ── */}
       <div className="flex items-center justify-between px-1 gap-2">
         <div className="flex items-center gap-2">
@@ -364,7 +367,7 @@ export default function RunoFollowUpView({
           No follow-ups scheduled for {selectedDate === todayStr ? 'today' : selectedDateDisplay}.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3">
           {followUpsForDate.map((f) => {
             const isOverdue = f.status === 'overdue';
             const isDone = f.status === 'completed';
@@ -468,6 +471,8 @@ export default function RunoFollowUpView({
           })}
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

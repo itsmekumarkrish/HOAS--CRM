@@ -118,7 +118,7 @@ export default function RunoCallLogs({
   ];
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-3 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-3 pb-6">
       {/* ── Header ── */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -196,7 +196,9 @@ export default function RunoCallLogs({
           No calls in this category.
         </div>
       ) : (
-        <div className="space-y-2">
+        <>
+        {/* Mobile & Tablet Call Cards (Unchanged) */}
+        <div className="space-y-2 lg:hidden">
           {filtered.map((call) => {
             const isExpanded = expandedCallId === call.id;
             const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
@@ -376,6 +378,216 @@ export default function RunoCallLogs({
             );
           })}
         </div>
+
+        {/* Desktop Call Logs Table (lg+ only) */}
+        <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Customer &amp; Number</th>
+                  <th className="py-3 px-3">Call Attempt</th>
+                  <th className="py-3 px-3">Agent &amp; Time</th>
+                  <th className="py-3 px-3">Duration</th>
+                  <th className="py-3 px-3">Outcome &amp; Notes</th>
+                  <th className="py-3 px-3">Recording</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filtered.map((call) => {
+                  const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
+                  const attemptInfo = attemptMap.get(call.id);
+                  const isRecExpanded = expandedCallId === call.id;
+                  return (
+                    <React.Fragment key={`desk-call-${call.id}`}>
+                      <tr className="hover:bg-slate-50/80 transition-colors">
+                        {/* Customer & Direction */}
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`p-2 rounded-xl shrink-0 ${
+                                call.callType === 'incoming'
+                                  ? 'bg-emerald-50'
+                                  : call.callType === 'outgoing'
+                                  ? 'bg-blue-50'
+                                  : 'bg-rose-50'
+                              }`}
+                            >
+                              <CallTypeIcon type={call.callType} />
+                            </div>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onViewHistory?.({
+                                    name: call.callerName,
+                                    phone: call.callerNumber,
+                                  })
+                                }
+                                className="font-bold text-slate-900 hover:text-blue-600 text-sm truncate block text-left cursor-pointer"
+                              >
+                                {call.callerName ?? call.callerNumber}
+                              </button>
+                              <div className="font-mono text-slate-500 text-[11px]">{call.callerNumber}</div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Attempt Pill */}
+                        <td className="py-3 px-3 align-middle">
+                          {attemptInfo ? (
+                            <span
+                              className={`inline-flex text-[10px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
+                                attemptInfo.attemptNumber >= 2
+                                  ? 'bg-[#0B1B3D] text-white'
+                                  : 'bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {attemptInfo.label}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+
+                        {/* Agent & Time */}
+                        <td className="py-3 px-3 align-middle">
+                          <div className="font-semibold text-slate-800">{call.agentName}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {new Date(call.timestamp).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                            })}
+                          </div>
+                        </td>
+
+                        {/* Duration & Ring */}
+                        <td className="py-3 px-3 align-middle whitespace-nowrap">
+                          <div className="flex items-center gap-1 font-bold text-slate-800">
+                            <Clock className="w-3 h-3 text-slate-400" />
+                            <span>{formatDuration(call.durationSeconds)}</span>
+                          </div>
+                          {(call.ringDurationSeconds ?? 0) > 0 && (
+                            <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                              Rang {call.ringDurationSeconds}s
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Outcome & Notes */}
+                        <td className="py-3 px-3 align-middle max-w-[260px]">
+                          <div className="flex flex-col items-start gap-1">
+                            {disp ? (
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${disp.badge}`}>
+                                {disp.label}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">No outcome</span>
+                            )}
+                            {call.note && (
+                              <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={call.note}>
+                                {call.note}
+                              </p>
+                            )}
+                            {call.nextFollowUpDate && (
+                              <span className="text-[10px] text-blue-700 font-semibold">
+                                Next: {call.nextFollowUpDate}
+                                {call.nextFollowUpTime ? ` ${call.nextFollowUpTime}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Recording */}
+                        <td className="py-3 px-3 align-middle">
+                          {call.hasRecording ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedCallId(isRecExpanded ? null : call.id)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                isRecExpanded
+                                  ? 'bg-blue-600 text-white border-blue-600'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                              }`}
+                            >
+                              <Mic className="w-3 h-3" />
+                              {isRecExpanded ? 'Hide Audio' : 'Play Rec'}
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">No audio</span>
+                          )}
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {onCallLead ? (
+                              <button
+                                type="button"
+                                onClick={() => onCallLead({ name: call.callerName, phone: call.callerNumber })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                <Phone className="w-3 h-3" />
+                                Call
+                              </button>
+                            ) : (
+                              <a
+                                href={`tel:${call.callerNumber}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                              >
+                                <Phone className="w-3 h-3" />
+                                Call
+                              </a>
+                            )}
+                            {onViewHistory && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onViewHistory({ name: call.callerName, phone: call.callerNumber })
+                                }
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+                                title="Customer History"
+                              >
+                                <History className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {onEditCall && (
+                              <button
+                                type="button"
+                                onClick={() => onEditCall(call)}
+                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 cursor-pointer"
+                                title={call.callerName ? 'Edit Call & Lead Info' : 'Add Name & Lead Details'}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isRecExpanded && call.hasRecording && (
+                        <tr className="bg-blue-50/40">
+                          <td colSpan={7} className="px-4 py-2.5">
+                            <CallAudioPlayer
+                              recordingUrl={call.recordingUrl}
+                              fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
+                              durationSeconds={call.durationSeconds}
+                              compact
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        </>
       )}
     </div>
   );

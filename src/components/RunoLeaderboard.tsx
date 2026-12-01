@@ -85,7 +85,7 @@ export default function RunoLeaderboard({
   const topAgent = sorted[0];
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       {/* ── Header ── */}
       <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white relative overflow-hidden">
         <div className="absolute -top-8 -right-8 w-32 h-32 bg-blue-600/10 rounded-full" />

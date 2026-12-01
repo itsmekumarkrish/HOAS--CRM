@@ -82,7 +82,7 @@ export default function AdminUsersView({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       {/* Header Card */}
       <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white flex items-center justify-between gap-3">
         <div>
@@ -121,7 +121,7 @@ export default function AdminUsersView({
       </div>
 
       {/* Users Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {users.map((u) => {
           const isSelf = u.id === currentUserId;
           return (

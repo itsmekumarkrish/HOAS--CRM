@@ -387,6 +387,7 @@ export default function RunoLeadBuckets({
   const [newSource, setNewSource] = useState('99acres');
   const [customSource, setCustomSource] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedAudioLeadId, setExpandedAudioLeadId] = useState<string | null>(null);
 
   // Validate optional email format
   const validateEmail = (val: string): boolean => {
@@ -448,9 +449,11 @@ export default function RunoLeadBuckets({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-6xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
+      {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
+      <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
       {/* ── Search Bar ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm flex items-center gap-2 px-3 py-2.5">
+      <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none flex items-center gap-2 px-3 py-2.5 lg:py-2">
         <User className="w-4 h-4 text-slate-400 shrink-0" />
         <input
           type="text"
@@ -474,14 +477,14 @@ export default function RunoLeadBuckets({
       </div>
 
       {/* ── Bucket Tabs (horizontal scroll) ── */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
         {BUCKETS.map((b) => {
           const isActive = activeBucket === b.key;
           return (
             <button
               key={b.key}
               onClick={() => setActiveBucket(b.key)}
-              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
+              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
                 }`}
             >
               <span>{b.label}</span>
@@ -494,6 +497,7 @@ export default function RunoLeadBuckets({
             </button>
           );
         })}
+      </div>
       </div>
 
       {/* ── Lead Cards ── */}
@@ -515,24 +519,243 @@ export default function RunoLeadBuckets({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredLeads.map((lead) => {
-            const leadPhoneKey = normalizePhone10(lead.phone);
-            const leadCalls = leadPhoneKey
-              ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
-              : [];
-            return (
-              <LeadCard
-                key={lead.id}
-                lead={lead}
-                leadCalls={leadCalls}
-                onDispositionChange={onDispositionChange}
-                onCallLead={onCallLead}
-                onViewHistory={onViewHistory}
-              />
-            );
-          })}
-        </div>
+        <>
+          {/* Mobile & Tablet Lead Cards (Unchanged) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
+            {filteredLeads.map((lead) => {
+              const leadPhoneKey = normalizePhone10(lead.phone);
+              const leadCalls = leadPhoneKey
+                ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
+                : [];
+              return (
+                <LeadCard
+                  key={lead.id}
+                  lead={lead}
+                  leadCalls={leadCalls}
+                  onDispositionChange={onDispositionChange}
+                  onCallLead={onCallLead}
+                  onViewHistory={onViewHistory}
+                />
+              );
+            })}
+          </div>
+
+          {/* Desktop CRM Leads Table (lg+ only) */}
+          <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-3 px-4">Lead &amp; Contact</th>
+                    <th className="py-3 px-3">Source &amp; Owner</th>
+                    <th className="py-3 px-3">Stay &amp; Income</th>
+                    <th className="py-3 px-3">Stage / Disposition</th>
+                    <th className="py-3 px-3">Calls &amp; Follow-up</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {filteredLeads.map((lead) => {
+                    const leadPhoneKey = normalizePhone10(lead.phone);
+                    const leadCalls = leadPhoneKey
+                      ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
+                      : [];
+                    const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
+                    const latestRecordedCall = [...leadCalls]
+                      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+                      .find((c) => c.hasRecording && c.recordingUrl);
+                    const hasAnyRecording = Boolean(latestRecordedCall?.recordingUrl || lead.hasRecording);
+                    const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
+                    const isAudioOpen = expandedAudioLeadId === lead.id;
+
+                    return (
+                      <React.Fragment key={`desk-lead-${lead.id}`}>
+                        <tr className="hover:bg-slate-50/80 transition-colors">
+                          {/* Lead & Contact */}
+                          <td className="py-3 px-4 align-middle">
+                            <button
+                              type="button"
+                              onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
+                              className="text-left group cursor-pointer block"
+                              title="View full Customer History"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-slate-900 group-hover:text-blue-600 text-sm transition-colors">
+                                  {lead.name}
+                                </span>
+                                {lead.disposition === 'interested_hot' && (
+                                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                                )}
+                              </div>
+                              <div className="font-mono text-slate-600 font-semibold mt-0.5">{lead.phone}</div>
+                              {lead.email && (
+                                <div className="text-[11px] text-slate-400 truncate max-w-[220px] mt-0.5">
+                                  {lead.email}
+                                </div>
+                              )}
+                            </button>
+                          </td>
+
+                          {/* Source & Owner */}
+                          <td className="py-3 px-3 align-middle">
+                            <div className="flex flex-col items-start gap-1">
+                              {sourceBadge(lead.source)}
+                              <span className="text-[11px] text-slate-500 font-medium">
+                                Owner: <strong className="text-slate-700">{lead.assignedAgent || 'Unassigned'}</strong>
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Stay & Income */}
+                          <td className="py-3 px-3 align-middle">
+                            <div className="text-slate-700 font-medium max-w-[210px] truncate">
+                              {lead.propertyInterest || <span className="text-slate-400">—</span>}
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-900 mt-0.5">
+                              {lead.budget || <span className="text-slate-400 font-normal">Income not set</span>}
+                            </div>
+                          </td>
+
+                          {/* Inline Disposition Select */}
+                          <td className="py-3 px-3 align-middle">
+                            <div className="relative inline-block">
+                              <select
+                                value={lead.disposition ?? ''}
+                                onChange={(e) => {
+                                  const val = e.target.value as RunoDisposition;
+                                  if (val) onDispositionChange(lead.id, val);
+                                }}
+                                className={`appearance-none text-[11px] font-bold pl-2.5 pr-7 py-1.5 rounded-xl border outline-none cursor-pointer max-w-[215px] ${
+                                  disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
+                                }`}
+                              >
+                                {!lead.disposition && <option value="">Select Stage…</option>}
+                                {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
+                                  <option key={d} value={d}>
+                                    {RUNO_DISPOSITIONS[d].label}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 text-current opacity-70 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                          </td>
+
+                          {/* Calls & Follow-up */}
+                          <td className="py-3 px-3 align-middle">
+                            <div className="flex flex-col items-start gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg hover:bg-blue-100 cursor-pointer"
+                              >
+                                {totalCallCount} {totalCallCount === 1 ? 'call' : 'calls'}
+                                {lead.lastCallTimestamp && (
+                                  <span className="text-blue-500 font-normal">
+                                    ·{' '}
+                                    {new Date(lead.lastCallTimestamp).toLocaleDateString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                    })}
+                                  </span>
+                                )}
+                              </button>
+                              {lead.nextFollowUp && (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-medium">
+                                  <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
+                                  {(() => {
+                                    const dt = new Date(`${lead.nextFollowUp.date}T00:00:00`);
+                                    const dateText = Number.isNaN(dt.getTime())
+                                      ? lead.nextFollowUp.date
+                                      : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+                                    return `${dateText} · ${lead.nextFollowUp.time}`;
+                                  })()}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-3 px-4 align-middle">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onCallLead) {
+                                    onCallLead({ name: lead.name, phone: lead.phone });
+                                  } else {
+                                    window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Phone className="w-3 h-3" />
+                                Call
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const msg = encodeURIComponent(
+                                    `Hi ${lead.name}, this is HOAS CRM team. Following up on your property enquiry.`
+                                  );
+                                  window.open(
+                                    `https://wa.me/${lead.phone.replace(/\D/g, '')}?text=${msg}`,
+                                    '_blank'
+                                  );
+                                }}
+                                className="inline-flex items-center justify-center bg-[#25D366] hover:bg-[#20BD5A] text-white p-1.5 rounded-lg transition-colors cursor-pointer"
+                                title="WhatsApp"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </button>
+                              {onViewHistory && (
+                                <button
+                                  type="button"
+                                  onClick={() => onViewHistory({ name: lead.name, phone: lead.phone })}
+                                  className="inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 p-1.5 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                                  title="View Full Call History"
+                                >
+                                  <History className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {hasAnyRecording && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedAudioLeadId(isAudioOpen ? null : lead.id)
+                                  }
+                                  className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                    isAudioOpen
+                                      ? 'bg-blue-600 text-white border-blue-600'
+                                      : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+                                  }`}
+                                  title="Play Latest Recording"
+                                >
+                                  <Mic className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {isAudioOpen && hasAnyRecording && (
+                          <tr className="bg-blue-50/40">
+                            <td colSpan={6} className="px-4 py-2.5">
+                              <CallAudioPlayer
+                                recordingUrl={latestRecordedCall?.recordingUrl}
+                                fileName={`REC_${lead.name.replace(/\s/g, '_')}.mp3`}
+                                durationSeconds={latestRecordedCall?.durationSeconds ?? 0}
+                                compact
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
       {/* ── Add Lead Modal ── */}

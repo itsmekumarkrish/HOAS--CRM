@@ -337,7 +337,7 @@ export default function RunoDashboard({
     hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-6xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       {/* ── Compact Single-Row Filter Box ── */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs px-3.5 py-2.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -487,21 +487,23 @@ export default function RunoDashboard({
         )}
       </div>
 
-      {/* ── Top Row: Hero Card + 4 Stat Cards (2-col on desktop) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      {/* ── Mobile & Tablet Dashboard View (Unchanged) ── */}
+      <div className="space-y-4 lg:hidden">
+      {/* ── Top Row: Hero Card + 6 Compact Stat Cards ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* ── Hero Card: Progress Ring ── */}
-        <div className="lg:col-span-5 bg-[#0B1B3D] rounded-3xl p-5 text-white relative overflow-hidden flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-[#0B1B3D] rounded-2xl p-4 text-white relative overflow-hidden flex flex-col justify-between">
           {/* Background decoration */}
-          <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-600/10 rounded-full" />
-          <div className="absolute -bottom-6 -left-6 w-24 h-24 bg-blue-600/10 rounded-full" />
+          <div className="absolute -top-10 -right-10 w-36 h-36 bg-blue-600/10 rounded-full" />
+          <div className="absolute -bottom-6 -left-6 w-20 h-20 bg-blue-600/10 rounded-full" />
 
           {/* Header row */}
-          <div className="flex items-center justify-between mb-5 relative z-10">
+          <div className="flex items-center justify-between mb-2.5 relative z-10">
             <div>
-              <p className="text-blue-300 text-xs font-semibold tracking-wide">{greeting}</p>
+              <p className="text-blue-300 text-[11px] font-semibold tracking-wide">{greeting}</p>
               <p className="text-white font-bold text-sm mt-0.5">{me.name}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onCycleAgentStatus}
@@ -510,7 +512,7 @@ export default function RunoDashboard({
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
               >
                 <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]} inline-block`} />
-                <span className="text-xs text-blue-100 capitalize font-semibold">{liveStatus}</span>
+                <span className="text-[11px] text-blue-100 capitalize font-semibold">{liveStatus}</span>
               </button>
               <button
                 type="button"
@@ -542,10 +544,10 @@ export default function RunoDashboard({
           </div>
 
           {/* Ring + Stats Row */}
-          <div className="flex items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center justify-between gap-3 relative z-10">
             {/* Circular Progress Ring */}
             <div className="relative shrink-0">
-              <svg width="110" height="110" viewBox="0 0 110 110">
+              <svg className="w-[92px] h-[92px]" viewBox="0 0 110 110">
                 {/* Background track */}
                 <circle
                   cx="55" cy="55" r={radius}
@@ -568,7 +570,7 @@ export default function RunoDashboard({
               </svg>
               {/* Center text */}
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
+                <span className="text-xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
                 <span className="text-[10px] text-blue-300 font-semibold">
                   {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
                 </span>
@@ -576,21 +578,21 @@ export default function RunoDashboard({
             </div>
 
             {/* Quick stats */}
-            <div className="flex-1 grid grid-cols-2 gap-2">
-              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
-                <div className="text-lg font-extrabold tabular-nums">{me.connectedCalls}</div>
+            <div className="flex-1 grid grid-cols-2 gap-1.5">
+              <div className="bg-white/10 rounded-xl p-2 text-center">
+                <div className="text-base font-extrabold tabular-nums leading-tight">{me.connectedCalls}</div>
                 <div className="text-[10px] text-blue-300 font-semibold">Connected</div>
               </div>
-              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
-                <div className="text-lg font-extrabold tabular-nums">{me.siteVisitsScheduled}</div>
+              <div className="bg-white/10 rounded-xl p-2 text-center">
+                <div className="text-base font-extrabold tabular-nums leading-tight">{me.siteVisitsScheduled}</div>
                 <div className="text-[10px] text-blue-300 font-semibold">Assessments</div>
               </div>
-              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
-                <div className="text-lg font-extrabold tabular-nums">{me.dealsClosed}</div>
+              <div className="bg-white/10 rounded-xl p-2 text-center">
+                <div className="text-base font-extrabold tabular-nums leading-tight">{me.dealsClosed}</div>
                 <div className="text-[10px] text-blue-300 font-semibold">₹9,999 Paid</div>
               </div>
-              <div className="bg-white/10 rounded-2xl p-2.5 text-center">
-                <div className="text-lg font-extrabold tabular-nums">{progressPct}%</div>
+              <div className="bg-white/10 rounded-xl p-2 text-center">
+                <div className="text-base font-extrabold tabular-nums leading-tight">{progressPct}%</div>
                 <div className="text-[10px] text-blue-300 font-semibold">
                   {isSingleDay ? 'Target' : 'Connect'}
                 </div>
@@ -599,8 +601,8 @@ export default function RunoDashboard({
           </div>
 
           {/* Progress bar */}
-          <div className="mt-4 relative z-10">
-            <div className="flex items-center justify-between text-xs mb-1.5">
+          <div className="mt-2.5 relative z-10">
+            <div className="flex items-center justify-between text-[11px] mb-1">
               <span className="text-blue-300 font-medium">
                 {isSingleDay ? 'Daily Progress' : 'Connect Rate'}
               </span>
@@ -610,9 +612,9 @@ export default function RunoDashboard({
                   : `${me.connectedCalls}/${me.todayCalls} connected`}
               </span>
             </div>
-            <div className="w-full bg-white/10 rounded-full h-2">
+            <div className="w-full bg-white/10 rounded-full h-1.5">
               <div
-                className="bg-gradient-to-r from-blue-400 to-blue-500 h-2 rounded-full transition-all"
+                className="bg-gradient-to-r from-blue-400 to-blue-500 h-1.5 rounded-full transition-all"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -621,47 +623,47 @@ export default function RunoDashboard({
           {/* Start Calling CTA */}
           <button
             onClick={() => onNavigate('leads')}
-            className="mt-4 w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all relative z-10 shadow-lg cursor-pointer"
+            className="mt-2.5 w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all relative z-10 shadow-lg cursor-pointer"
           >
-            <Zap className="w-4 h-4" />
+            <Zap className="w-3.5 h-3.5" />
             Start Calling
           </button>
         </div>
 
-        {/* ── 6 Stat Cards (2-col mobile, 3-col desktop Bento Grid) ── */}
-        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        {/* ── 6 Stat Cards (Compact Bento Grid) ── */}
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 content-start self-start">
           {statCards.map((card) => (
             <button
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className={`bg-gradient-to-br ${card.cardStyle} rounded-2xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] p-3.5 sm:p-4 flex flex-col justify-between gap-3 text-left transition-all cursor-pointer group relative overflow-hidden`}
+              className={`bg-gradient-to-br ${card.cardStyle} rounded-xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] p-2.5 sm:p-3 flex flex-col justify-between gap-2 text-left transition-all cursor-pointer group relative overflow-hidden`}
             >
               {/* Top: Icon Badge + Trend Pill */}
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className={`w-8 h-8 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105`}>
+              <div className="flex items-center justify-between gap-1.5 w-full">
+                <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg ${card.iconBg} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 [&>svg]:w-3.5 [&>svg]:h-3.5`}>
                   {card.icon}
                 </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${card.pillStyle}`}>
+                <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full border whitespace-nowrap ${card.pillStyle}`}>
                   {card.pill}
                 </span>
               </div>
 
-              {/* Middle: Label + Hero Value */}
+              {/* Middle: Label + Value */}
               <div>
-                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight">
+                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-tight truncate">
                   {card.label}
                 </div>
-                <div className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-1.5">
+                <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-1">
                   {card.value}
                 </div>
               </div>
 
               {/* Bottom: Subtext + Progress Bar */}
-              <div className="space-y-1.5 w-full">
+              <div className="space-y-1 w-full">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] text-slate-500 font-semibold truncate">{card.sub}</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <span className="text-[10px] text-slate-500 font-medium truncate">{card.sub}</span>
+                  <ChevronRight className="w-3 h-3 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
                 <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
                   <div
@@ -897,6 +899,377 @@ export default function RunoDashboard({
           </div>
         </div>
         )}
+      </div>
+      </div>
+
+      {/* ── Redesigned Desktop Dashboard (lg+ only: Single-Screen 3-Column Workspace) ── */}
+      <div className="hidden lg:flex lg:flex-col gap-3.5">
+        {/* 1. Slim Top 6-KPI Strip */}
+        <div className="grid grid-cols-6 gap-2.5">
+          {statCards.map((card) => (
+            <button
+              key={`desk-${card.label}`}
+              type="button"
+              onClick={card.onClick}
+              className="bg-white rounded-xl border border-slate-200/90 hover:border-blue-300 shadow-2xs hover:shadow-sm px-3 py-2.5 flex flex-col justify-between gap-1.5 text-left transition-all cursor-pointer group"
+            >
+              <div className="flex items-center justify-between gap-1.5 w-full">
+                <div className={`w-6 h-6 rounded-lg ${card.iconBg} flex items-center justify-center shrink-0 [&>svg]:w-3.5 [&>svg]:h-3.5`}>
+                  {card.icon}
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/70 whitespace-nowrap">
+                  {card.pill}
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-1.5">
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider leading-tight">
+                    {card.label}
+                  </div>
+                  <div className="text-lg font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-0.5">
+                    {card.value}
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </div>
+
+              <div className="space-y-1 w-full">
+                <div className="text-[10px] text-slate-500 font-medium truncate">{card.sub}</div>
+                <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${card.barColor}`}
+                    style={{ width: `${card.barPct}%` }}
+                  />
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* 2. Main 3-Column Desktop Cockpit (Target + Pipeline | Follow-ups | Team) */}
+        <div className="grid grid-cols-12 gap-3.5 items-stretch">
+          {/* Left Rail (3 cols): Daily Target Card + 2x3 Lead Pipeline */}
+          <div className="col-span-3 flex flex-col gap-3.5">
+            {/* Compact Navy Target Card */}
+            <div className="bg-gradient-to-br from-[#0B1B3D] to-[#132C63] rounded-2xl p-4 text-white relative overflow-hidden flex flex-col justify-between shadow-sm">
+              <div className="flex items-start justify-between gap-2 relative z-10">
+                <div className="min-w-0">
+                  <p className="text-blue-300 text-[11px] font-medium">{greeting}</p>
+                  <p className="text-white font-bold text-sm truncate">{me.name}</p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onCycleAgentStatus}
+                    disabled={!isOnline}
+                    title={isOnline ? 'Tap to switch status' : 'Offline'}
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-semibold capitalize cursor-pointer"
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusDot[liveStatus]}`} />
+                    {liveStatus}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onManualSync}
+                    title="Sync status"
+                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-200 cursor-pointer"
+                  >
+                    {!isOnline ? (
+                      <WifiOff className="w-3 h-3" />
+                    ) : pendingSyncCount > 0 ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Bell className="w-3 h-3" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 my-3 relative z-10">
+                <div className="relative shrink-0">
+                  <svg className="w-16 h-16" viewBox="0 0 110 110">
+                    <circle
+                      cx="55"
+                      cy="55"
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth="10"
+                    />
+                    <circle
+                      cx="55"
+                      cy="55"
+                      r={radius}
+                      fill="none"
+                      stroke="#60A5FA"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      strokeDashoffset={offset}
+                      transform="rotate(-90 55 55)"
+                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-sm font-extrabold tabular-nums">{me.todayCalls}</span>
+                    <span className="text-[9px] text-blue-300 font-semibold">
+                      {isSingleDay ? `/${me.targetCalls}` : `${connectRatePct}%`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex-1 grid grid-cols-1 gap-1.5">
+                  <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-[10px] text-blue-200">₹9,999 Paid</span>
+                    <span className="text-xs font-extrabold tabular-nums">{me.dealsClosed}</span>
+                  </div>
+                  <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-[10px] text-blue-200">
+                      {isSingleDay ? 'Target' : 'Connect'}
+                    </span>
+                    <span className="text-xs font-extrabold tabular-nums">{progressPct}%</span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('leads')}
+                className="w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Start Calling
+              </button>
+            </div>
+
+            {/* Compact 2x3 Lead Buckets */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 flex-1 flex flex-col">
+              <div className="flex items-center justify-between mb-2.5">
+                <h3 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-blue-600" />
+                  Lead Buckets
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('leads')}
+                  className="text-[11px] text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+                >
+                  All <ChevronRight className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 flex-1 content-start">
+                {buckets.map((b) => (
+                  <button
+                    key={`desk-bucket-${b.key}`}
+                    type="button"
+                    onClick={() => onNavigate('leads', b.key === 'site' ? 'site_visit' : b.key)}
+                    className={`rounded-xl border px-2.5 py-2 text-left transition-all hover:shadow-xs cursor-pointer ${b.bg}`}
+                  >
+                    <div className={`text-base font-extrabold tabular-nums leading-tight ${b.text}`}>{b.count}</div>
+                    <div className={`text-[10px] font-bold truncate mt-0.5 ${b.text}`}>{b.label}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Center Work Queue: Today's Follow-ups */}
+          <div className={`${isAdmin ? 'col-span-5' : 'col-span-9'} bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col`}>
+            <div className="flex items-center justify-between mb-3 gap-2">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
+                <span>Today&apos;s Follow-ups</span>
+                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold tabular-nums">
+                  {todayFollowUps.length}
+                </span>
+                {overdueFollowUps.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold animate-pulse">
+                    <AlertTriangle className="w-3 h-3" />
+                    {overdueFollowUps.length} Missed
+                  </span>
+                )}
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('followups')}
+                className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+              >
+                All <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 flex-1">
+              {todayFollowUps.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-slate-400 py-10">
+                  No pending follow-ups for today.
+                </div>
+              ) : (
+                todayFollowUps.slice(0, 6).map((f) => {
+                  const isOverdue = f.status === 'overdue';
+                  const isDone = f.status === 'completed';
+                  return (
+                    <div
+                      key={`desk-fu-${f.id}`}
+                      className={`flex items-center justify-between px-3 py-2.5 rounded-xl border gap-3 transition-colors ${
+                        isOverdue
+                          ? 'bg-rose-50/90 border-rose-200'
+                          : isDone
+                          ? 'bg-emerald-50/40 border-emerald-200/70'
+                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-50'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                        className="flex-1 min-w-0 text-left group cursor-pointer"
+                        title={`View ${f.leadName}'s full call history`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
+                            {f.leadName}
+                          </span>
+                          {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
+                          {isOverdue && (
+                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
+                              Missed
+                            </span>
+                          )}
+                          {isDone && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">
+                              Called
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {isOverdue
+                            ? `Scheduled ${f.time} (${f.overdueLabel}) · Not called yet`
+                            : f.note}
+                        </div>
+                      </button>
+
+                      <div className="shrink-0 flex items-center gap-2">
+                        <span
+                          className={`text-[10px] font-bold border px-2 py-0.5 rounded-lg whitespace-nowrap ${
+                            isOverdue
+                              ? 'text-rose-700 bg-white border-rose-300'
+                              : isDone
+                              ? 'text-emerald-700 bg-white border-emerald-200'
+                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                          }`}
+                        >
+                          {isOverdue ? f.overdueLabel : f.time}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onCallLead) {
+                              onCallLead({ name: f.leadName, phone: f.phone });
+                            } else {
+                              window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                            }
+                          }}
+                          title={`Call ${f.leadName}`}
+                          className={`p-1.5 rounded-lg text-white transition-colors cursor-pointer ${
+                            isOverdue
+                              ? 'bg-rose-600 hover:bg-rose-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Right Column (Admin Only): Employee Report */}
+          {isAdmin && (
+            <div className="col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-3 gap-2">
+                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <Users className="w-4 h-4 text-teal-600 shrink-0" />
+                  <span>Employee Report</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('analytics')}
+                  className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+                >
+                  Full Report <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-2 flex-1">
+                {employeeReports.map((agent) => {
+                  const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
+                  const talkFmt =
+                    agent.talkDurationSeconds >= 3600
+                      ? `${Math.floor(agent.talkDurationSeconds / 3600)}h ${Math.floor((agent.talkDurationSeconds % 3600) / 60)}m`
+                      : `${Math.floor(agent.talkDurationSeconds / 60)}m ${agent.talkDurationSeconds % 60}s`;
+                  return (
+                    <button
+                      key={`desk-emp-${agent.id}`}
+                      type="button"
+                      onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
+                      className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
+                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/80'
+                      }`}
+                    >
+                      <div className="relative shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-[11px] font-bold">
+                          {agent.avatar}
+                        </div>
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                            agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
+                          {agent.role === 'admin' && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
+                          <span>{agent.connectedCalls} connected</span>
+                          <span>· {talkFmt}</span>
+                          {agent.assessmentsCount > 0 && (
+                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} assess</span>
+                          )}
+                          {agent.paidCount > 0 && (
+                            <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
+                          )}
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-1 mt-1.5">
+                          <div
+                            className="bg-blue-600 h-1 rounded-full transition-all"
+                            style={{ width: `${agent.targetPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.totalCalls}</div>
+                        <div className="text-[10px] text-slate-500 font-medium">/{agent.targetCalls}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

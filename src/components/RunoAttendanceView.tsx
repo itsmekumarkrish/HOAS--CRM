@@ -150,7 +150,10 @@ export default function RunoAttendanceView({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto space-y-4 pb-6">
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
+      <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0 lg:items-start">
+      {/* ── Left Column (Desktop): Shift Hero Card & Break Log ── */}
+      <div className="lg:col-span-5 space-y-4">
       {/* ── Shift Hero Card ── */}
       <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white shadow-lg space-y-4">
         <div className="flex items-start justify-between gap-3">
@@ -342,6 +345,10 @@ export default function RunoAttendanceView({
         </div>
       )}
 
+      </div>
+
+      {/* ── Right Column (Desktop): Team Attendance & History ── */}
+      <div className="lg:col-span-7 space-y-4">
       {/* ── Admin: Team Attendance Today ── */}
       {isAdmin && (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
@@ -360,7 +367,7 @@ export default function RunoAttendanceView({
             </button>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">
             {allUsers
               .filter((u) => u.role === 'employee')
               .map((emp) => {
@@ -431,7 +438,7 @@ export default function RunoAttendanceView({
               </button>
             )}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">
             {myHistory.map((r) => (
               <div
                 key={r.id}
@@ -462,6 +469,8 @@ export default function RunoAttendanceView({
           </div>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }
