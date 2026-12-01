@@ -761,7 +761,7 @@ export default function RunoLeadBuckets({
       {/* ── Add Lead Modal ── */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden max-h-[86vh] flex flex-col">
+          <div className="bg-white rounded-3xl w-full max-w-sm lg:max-w-md shadow-2xl overflow-hidden max-h-[86vh] flex flex-col">
             {/* Navy Header */}
             <div className="bg-[#0B1B3D] px-5 py-4 text-white flex items-center justify-between shrink-0">
               <div>

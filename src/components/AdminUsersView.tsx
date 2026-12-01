@@ -240,7 +240,7 @@ export default function AdminUsersView({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 px-4 pb-4">
           <form
             onSubmit={handleCreate}
-            className="bg-white rounded-3xl p-5 w-full max-w-sm shadow-2xl space-y-3.5"
+            className="bg-white rounded-3xl p-5 w-full max-w-sm lg:max-w-md shadow-2xl space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-base">Create Employee / Admin Login</h3>
