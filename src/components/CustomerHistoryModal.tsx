@@ -147,14 +147,20 @@ export default function CustomerHistoryModal({
 
   const firstCall = chronologicalCalls[0];
   const latestCall = chronologicalCalls[chronologicalCalls.length - 1];
+  const todayIso = new Date().toISOString().split('T')[0];
+  const followUpDateLabel = matchedLead?.nextFollowUp?.date
+    ? matchedLead.nextFollowUp.date >= '2026-11-01'
+      ? matchedLead.nextFollowUp.date
+      : todayIso
+    : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-slate-50 w-full max-w-xl rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200/70">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs p-0 sm:p-4">
+      <div className="bg-slate-50 w-full max-w-full sm:max-w-xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl h-[92vh] sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden border border-slate-200/70">
         {/* Navy Header: Single Customer 360 Identity */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white shrink-0 space-y-3">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-4 sm:px-6 py-4 text-white shrink-0">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-white/10 border border-white/15 text-blue-200 px-2 py-0.5 rounded-full">
                   <History className="w-3 h-3" />
@@ -166,17 +172,67 @@ export default function CustomerHistoryModal({
                     {leadSource}
                   </span>
                 )}
+                {dispBadge ? (
+                  <span className={`hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border ${dispBadge.badge}`}>
+                    {dispBadge.label}
+                  </span>
+                ) : (
+                  <span className="hidden sm:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-blue-200">
+                    No Outcome Set
+                  </span>
+                )}
               </div>
-              <h2 className="font-extrabold text-base sm:text-lg leading-tight mt-1.5 truncate">
-                {displayName}
-              </h2>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs text-blue-200">
-                <span className="font-mono">{displayPhone}</span>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <User className="w-3 h-3 text-blue-300" />
-                  {assignedAgent}
-                </span>
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mt-2">
+                <div className="min-w-0">
+                  <h2 className="font-extrabold text-base sm:text-xl leading-tight truncate">
+                    {displayName}
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs text-blue-200">
+                    <span className="font-mono">{displayPhone}</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <User className="w-3 h-3 text-blue-300" />
+                      {assignedAgent}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Desktop & Mobile Action Buttons */}
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  {dispBadge && (
+                    <span className={`sm:hidden text-[10px] font-bold px-2.5 py-1 rounded-xl border ${dispBadge.badge}`}>
+                      {dispBadge.label}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onCallLead) {
+                        onCallLead({ name: displayName, phone: displayPhone });
+                      } else {
+                        window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    Call Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = encodeURIComponent(
+                        `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
+                      );
+                      window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -189,169 +245,138 @@ export default function CustomerHistoryModal({
               <X className="w-4 h-4" />
             </button>
           </div>
-
-          {/* Quick Actions + Current Outcome */}
-          <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-            {dispBadge ? (
-              <span className={`text-[11px] font-bold px-2.5 py-1 rounded-xl border ${dispBadge.badge}`}>
-                {dispBadge.label}
-              </span>
-            ) : (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-white/10 text-blue-200">
-                No Outcome Set
-              </span>
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onCallLead) {
-                    onCallLead({ name: displayName, phone: displayPhone });
-                  } else {
-                    window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Call Now
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const msg = encodeURIComponent(
-                    `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
-                  );
-                  window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                WhatsApp
-              </button>
-            </div>
-          </div>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5">
-          {/* Card 1: Full Customer Profile & Call Summary */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Total Calls</div>
-                <div className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {chronologicalCalls.length}
-                </div>
-                <div className="text-[10px] text-slate-500">{connectedCount} connected</div>
+        {/* Responsive Body: Single-column Mobile, 2-column Bento Split Desktop */}
+        <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 sm:p-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Left Column (Desktop): Sticky Customer 360 Profile & Metrics */}
+            <div className="lg:col-span-5 lg:sticky lg:top-0 bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Customer Overview
+                </p>
+                <span className="text-[10px] font-semibold text-slate-400">
+                  {recordedCount} {recordedCount === 1 ? 'recording' : 'recordings'}
+                </span>
               </div>
-              <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Talk Time</div>
-                <div className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {formatDuration(totalTalkSecs)}
-                </div>
-                <div className="text-[10px] text-slate-500">
-                  {totalRingSecs > 0 ? `Ring ${formatDuration(totalRingSecs)}` : `${recordedCount} recordings`}
-                </div>
-              </div>
-              <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">1st Call Made</div>
-                <div className="text-[11px] font-bold text-slate-800 leading-snug mt-0.5">
-                  {formatDateTime(firstCall?.timestamp)}
-                </div>
-              </div>
-              <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Latest Call</div>
-                <div className="text-[11px] font-bold text-slate-800 leading-snug mt-0.5">
-                  {formatDateTime(latestCall?.timestamp)}
-                </div>
-              </div>
-            </div>
 
-            {/* Lead Details Strip (Email, Stay/Rent, Monthly Income, Next Follow-up) */}
-            {(matchedLead?.email ||
-              matchedLead?.propertyInterest ||
-              matchedLead?.budget ||
-              matchedLead?.nextFollowUp) && (
-              <div className="border-t border-slate-100 pt-2.5 space-y-1.5 text-xs">
-                <div className="flex flex-wrap gap-2">
-                  {matchedLead?.email && (
-                    <span className="inline-flex items-center gap-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700">
-                      <Mail className="w-3 h-3 text-slate-400" />
-                      {matchedLead.email}
-                    </span>
-                  )}
-                  {matchedLead?.propertyInterest && (
-                    <span className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-medium">
-                      Stay: <strong>{matchedLead.propertyInterest}</strong>
-                    </span>
-                  )}
-                  {matchedLead?.budget && (
-                    <span className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-medium">
-                      Income: <strong>{matchedLead.budget}</strong>
-                    </span>
-                  )}
-                </div>
-                {matchedLead?.nextFollowUp && (
-                  <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-1.5 text-[11px] text-blue-700 font-semibold">
-                    <Calendar className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      Scheduled Follow-up: {matchedLead.nextFollowUp.date} at {matchedLead.nextFollowUp.time}
-                      {matchedLead.nextFollowUp.note ? ` — ${matchedLead.nextFollowUp.note}` : ''}
-                    </span>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
+                  <div className="text-[10px] font-semibold text-slate-500">Total Calls</div>
+                  <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">
+                    {chronologicalCalls.length}
                   </div>
-                )}
+                  <div className="text-[10px] text-slate-500">{connectedCount} connected</div>
+                </div>
+                <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
+                  <div className="text-[10px] font-semibold text-slate-500">Talk Time</div>
+                  <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">
+                    {formatDuration(totalTalkSecs)}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {totalRingSecs > 0
+                      ? `Ring ${formatDuration(totalRingSecs)}`
+                      : `${recordedCount} ${recordedCount === 1 ? 'recording' : 'recordings'}`}
+                  </div>
+                </div>
+                <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
+                  <div className="text-[10px] font-semibold text-slate-500">1st Call Made</div>
+                  <div className="text-[11px] font-bold text-slate-800 leading-snug mt-0.5">
+                    {formatDateTime(firstCall?.timestamp)}
+                  </div>
+                </div>
+                <div className="bg-slate-50 rounded-xl border border-slate-100 p-2.5">
+                  <div className="text-[10px] font-semibold text-slate-500">Latest Call</div>
+                  <div className="text-[11px] font-bold text-slate-800 leading-snug mt-0.5">
+                    {formatDateTime(latestCall?.timestamp)}
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
 
-          {/* Card 2: Chronological Call-by-Call History (1st Call, 2nd Call, 3rd Call...) */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Call Timeline ({chronologicalCalls.length}{' '}
-                {chronologicalCalls.length === 1 ? 'call' : 'calls'})
-              </p>
-              {chronologicalCalls.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 bg-white border border-slate-200 px-2.5 py-1 rounded-xl cursor-pointer"
-                >
-                  <ArrowUpDown className="w-3 h-3" />
-                  {sortOrder === 'asc' ? '1st → Latest' : 'Latest → 1st'}
-                </button>
+              {/* Lead Details Strip (Email, Stay/Rent, Monthly Income, Next Follow-up) */}
+              {(matchedLead?.email ||
+                matchedLead?.propertyInterest ||
+                matchedLead?.budget ||
+                matchedLead?.nextFollowUp) && (
+                <div className="border-t border-slate-100 pt-2.5 space-y-2 text-xs">
+                  <div className="flex flex-wrap gap-1.5">
+                    {matchedLead?.email && (
+                      <span className="inline-flex items-center gap-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700">
+                        <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate max-w-[200px]">{matchedLead.email}</span>
+                      </span>
+                    )}
+                    {matchedLead?.propertyInterest && (
+                      <span className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-medium">
+                        Stay: <strong>{matchedLead.propertyInterest}</strong>
+                      </span>
+                    )}
+                    {matchedLead?.budget && (
+                      <span className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-medium">
+                        Income: <strong>{matchedLead.budget}</strong>
+                      </span>
+                    )}
+                  </div>
+                  {matchedLead?.nextFollowUp && (
+                    <div className="flex items-start gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-2 text-[11px] text-blue-700 font-semibold leading-snug">
+                      <Calendar className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        Scheduled Follow-up: {followUpDateLabel} at {matchedLead.nextFollowUp.time}
+                        {matchedLead.nextFollowUp.note ? ` — ${matchedLead.nextFollowUp.note}` : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
-            {displayedCalls.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">
-                No call attempts recorded for this customer yet. Tap <strong>Call Now</strong> above to make the 1st call.
+            {/* Right Column (Desktop): Chronological Call-by-Call History (1st Call, 2nd Call, 3rd Call...) */}
+            <div className="lg:col-span-7 space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Call Timeline ({chronologicalCalls.length}{' '}
+                  {chronologicalCalls.length === 1 ? 'call' : 'calls'})
+                </p>
+                {chronologicalCalls.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'))}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 bg-white border border-slate-200 px-2.5 py-1 rounded-xl cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3 h-3" />
+                    {sortOrder === 'asc' ? '1st → Latest' : 'Latest → 1st'}
+                  </button>
+                )}
               </div>
-            ) : (
-              <div className="relative pl-4 space-y-3 before:content-[''] before:absolute before:left-[15px] before:top-4 before:bottom-4 before:w-0.5 before:bg-slate-200">
-                {displayedCalls.map(({ call, attemptNumber, attemptLabel }) => {
-                  const callDisp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
-                  const isConnected =
-                    call.callType !== 'missed' &&
-                    call.durationSeconds > 0 &&
-                    call.disposition !== 'rnr' &&
-                    call.disposition !== 'busy';
-                  return (
-                    <div key={call.id} className="relative pl-5">
-                      {/* Numbered Timeline Node */}
-                      <div
-                        className={`absolute -left-2.5 top-3.5 w-6 h-6 rounded-full border-2 border-white shadow-xs flex items-center justify-center text-[10px] font-extrabold text-white ${
-                          isConnected
-                            ? 'bg-emerald-600'
-                            : call.callType === 'missed'
-                            ? 'bg-rose-500'
-                            : 'bg-amber-500'
-                        }`}
-                      >
-                        {attemptNumber}
-                      </div>
+
+              {displayedCalls.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">
+                  No call attempts recorded for this customer yet. Tap <strong>Call Now</strong> above to make the 1st call.
+                </div>
+              ) : (
+                <div className="relative pl-8 space-y-3 before:content-[''] before:absolute before:left-[11px] before:top-4 before:bottom-4 before:w-0.5 before:bg-slate-200">
+                  {displayedCalls.map(({ call, attemptNumber, attemptLabel }) => {
+                    const callDisp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
+                    const isConnected =
+                      call.callType !== 'missed' &&
+                      call.durationSeconds > 0 &&
+                      call.disposition !== 'rnr' &&
+                      call.disposition !== 'busy';
+                    return (
+                      <div key={call.id} className="relative">
+                        {/* Numbered Timeline Node centered on x=12px track */}
+                        <div
+                          className={`absolute -left-8 top-4 w-6 h-6 rounded-full border-2 border-white shadow-xs flex items-center justify-center text-[10px] font-extrabold text-white ${
+                            isConnected
+                              ? 'bg-emerald-600'
+                              : call.callType === 'missed'
+                              ? 'bg-rose-500'
+                              : 'bg-amber-500'
+                          }`}
+                        >
+                          {attemptNumber}
+                        </div>
 
                       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 space-y-2.5">
                         {/* Call Header: 1st Call Badge + Date/Time + Direction/Duration */}
@@ -471,6 +496,7 @@ export default function CustomerHistoryModal({
                 })}
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>

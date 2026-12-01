@@ -328,11 +328,10 @@ function LeadCard({
         {hasAnyRecording && (
           <button
             onClick={() => setShowAudio(!showAudio)}
-            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-              showAudio
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
-            }`}
+            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showAudio
+              ? 'bg-blue-600 text-white border-blue-600'
+              : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+              }`}
             title="Play Latest Recording"
           >
             <Mic className="w-3.5 h-3.5" />
@@ -340,11 +339,10 @@ function LeadCard({
         )}
         <button
           onClick={() => setShowDisp(!showDisp)}
-          className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-            showDisp
-              ? 'bg-slate-900 text-white border-slate-900'
-              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-          }`}
+          className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showDisp
+            ? 'bg-slate-900 text-white border-slate-900'
+            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+            }`}
           title="Set Disposition"
         >
           <ChevronDown
@@ -483,15 +481,13 @@ export default function RunoLeadBuckets({
             <button
               key={b.key}
               onClick={() => setActiveBucket(b.key)}
-              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                isActive ? b.activeClass : b.inactiveClass
-              }`}
+              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
+                }`}
             >
               <span>{b.label}</span>
               <span
-                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${
-                  isActive ? b.activeBadge : b.inactiveBadge
-                }`}
+                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
+                  }`}
               >
                 {bucketCounts[b.key] ?? 0}
               </span>
@@ -500,44 +496,44 @@ export default function RunoLeadBuckets({
         })}
       </div>
 
-                    {/* ── Lead Cards ── */}
-                    {filteredLeads.length === 0 ? (
-                      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
-                        <p className="text-slate-500 text-sm">
-                          {activeBucket === 'fresh' && leads.length === 0
-                            ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
-                            : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
-                        </p>
-                        {activeBucket === 'fresh' && (
-                          <button
-                            onClick={() => setShowAddModal(true)}
-                            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            Add Lead Manually
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {filteredLeads.map((lead) => {
-                          const leadPhoneKey = normalizePhone10(lead.phone);
-                          const leadCalls = leadPhoneKey
-                            ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
-                            : [];
-                          return (
-                            <LeadCard
-                              key={lead.id}
-                              lead={lead}
-                              leadCalls={leadCalls}
-                              onDispositionChange={onDispositionChange}
-                              onCallLead={onCallLead}
-                              onViewHistory={onViewHistory}
-                            />
-                          );
-                        })}
-                      </div>
-                    )}
+      {/* ── Lead Cards ── */}
+      {filteredLeads.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
+          <p className="text-slate-500 text-sm">
+            {activeBucket === 'fresh' && leads.length === 0
+              ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
+              : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
+          </p>
+          {activeBucket === 'fresh' && (
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Lead Manually
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredLeads.map((lead) => {
+            const leadPhoneKey = normalizePhone10(lead.phone);
+            const leadCalls = leadPhoneKey
+              ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
+              : [];
+            return (
+              <LeadCard
+                key={lead.id}
+                lead={lead}
+                leadCalls={leadCalls}
+                onDispositionChange={onDispositionChange}
+                onCallLead={onCallLead}
+                onViewHistory={onViewHistory}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {/* ── Add Lead Modal ── */}
       {showAddModal && (
@@ -605,11 +601,10 @@ export default function RunoLeadBuckets({
                     if (emailError) validateEmail(e.target.value);
                   }}
                   onBlur={() => validateEmail(newEmail)}
-                  className={`w-full border rounded-xl px-3 py-2.5 text-sm text-slate-900 bg-slate-50/50 outline-none transition-all ${
-                    emailError
-                      ? 'border-rose-400 focus:ring-2 focus:ring-rose-400/20 bg-rose-50/30'
-                      : 'border-slate-200 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
-                  }`}
+                  className={`w-full border rounded-xl px-3 py-2.5 text-sm text-slate-900 bg-slate-50/50 outline-none transition-all ${emailError
+                    ? 'border-rose-400 focus:ring-2 focus:ring-rose-400/20 bg-rose-50/30'
+                    : 'border-slate-200 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
+                    }`}
                 />
                 {emailError && (
                   <p className="text-rose-500 text-[11px] font-semibold mt-1 flex items-center gap-1">
@@ -639,11 +634,10 @@ export default function RunoLeadBuckets({
                       key={src}
                       type="button"
                       onClick={() => setNewSource(src)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                        newSource === src
-                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${newSource === src
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
                     >
                       {src}
                     </button>
