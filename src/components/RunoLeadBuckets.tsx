@@ -792,26 +792,26 @@ export default function RunoLeadBuckets({
           {/* Desktop CRM Leads Table (lg+ only) */}
           <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-left border-collapse">
+              <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {activeBucket === 'closed' ? (
                       <>
-                        <th className="py-3 px-4 w-[22%]">Subscribed Client</th>
-                        <th className="py-3 px-3 w-[16%]">Source &amp; Plan</th>
-                        <th className="py-3 px-3 w-[18%]">Stage &amp; Verified Trust</th>
-                        <th className="py-3 px-3 w-[21%]">Payment Screenshot &amp; Ref No.</th>
-                        <th className="py-3 px-3 w-[13%]">Accounts Invoice</th>
-                        <th className="py-3 px-4 w-[10%] text-right">Actions</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Subscribed Client</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Source &amp; Plan</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Stage &amp; Verified Trust</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Payment Screenshot &amp; Ref No.</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Accounts Invoice</th>
+                        <th className="py-3 px-4 whitespace-nowrap text-right">Actions</th>
                       </>
                     ) : (
                       <>
-                        <th className="py-3 px-4 w-[22%]">Lead &amp; Contact</th>
-                        <th className="py-3 px-3 w-[14%]">Source &amp; Owner</th>
-                        <th className="py-3 px-3 w-[18%]">Stay &amp; Income</th>
-                        <th className="py-3 px-3 w-[22%]">Stage &amp; Trust Score</th>
-                        <th className="py-3 px-3 w-[13%]">Calls &amp; Follow-up</th>
-                        <th className="py-3 px-4 w-[11%] text-right">Actions</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Lead &amp; Contact</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Source &amp; Owner</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Stay &amp; Income</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Stage &amp; Trust Score</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Calls &amp; Follow-up</th>
+                        <th className="py-3 px-4 whitespace-nowrap text-right">Actions</th>
                       </>
                     )}
                   </tr>
@@ -869,11 +869,11 @@ export default function RunoLeadBuckets({
                                   <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
                                 )}
                               </div>
-                              <div className="font-mono text-slate-600 font-semibold mt-0.5 truncate">
+                              <div className="font-mono text-slate-600 font-semibold mt-0.5 whitespace-nowrap">
                                 {lead.phone}
                               </div>
                               {lead.email && (
-                                <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                                <div className="text-[11px] text-slate-400 truncate max-w-[195px] mt-0.5">
                                   {lead.email}
                                 </div>
                               )}
@@ -935,7 +935,7 @@ export default function RunoLeadBuckets({
                               </div>
                             </td>
                           ) : (
-                            <td className="py-3.5 px-3 align-middle">
+                            <td className="py-3.5 px-3 align-middle max-w-[190px]">
                               {lead.propertyInterest || lead.budget ? (
                                 <div className="space-y-0.5 min-w-0">
                                   {lead.propertyInterest && (
@@ -1022,7 +1022,7 @@ export default function RunoLeadBuckets({
 
                           {/* Column 5: Accounts Invoice (Paid Tab) OR Calls & Follow-up (Standard Tab) */}
                           {activeBucket === 'closed' ? (
-                            <td className="py-3.5 px-3 align-middle">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
                               <div className="flex flex-col items-start gap-1.5">
                                 {!leadInvoice ? (
                                   onRequestInvoice ? (
@@ -1081,7 +1081,7 @@ export default function RunoLeadBuckets({
                               </div>
                             </td>
                           ) : (
-                            <td className="py-3.5 px-3 align-middle">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
                               <div className="flex flex-col items-start gap-1">
                                 <button
                                   type="button"
@@ -1116,8 +1116,8 @@ export default function RunoLeadBuckets({
                           )}
 
                           {/* Actions */}
-                          <td className="py-3 px-4 align-middle">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => {
