@@ -376,10 +376,11 @@ export default function RunoPostCallModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-slate-50 w-full max-w-md lg:max-w-4xl rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200/60">
+    <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden">
+      <div className="bg-slate-50 w-full h-full flex flex-col overflow-hidden">
         {/* Navy Gradient Header */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
@@ -439,10 +440,12 @@ export default function RunoPostCallModal({
           >
             <X className="w-4 h-4" />
           </button>
+          </div>
         </div>
 
         {/* Scrollable Card Body */}
-        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-3.5 lg:p-5 space-y-3 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0 lg:items-start">
+        <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="w-full max-w-7xl mx-auto px-4 py-4 sm:p-6 space-y-3 lg:grid lg:grid-cols-12 lg:gap-5 lg:space-y-0 lg:items-start">
           {/* Left Column (Desktop): Client Info + Call Recording */}
           <div className="lg:col-span-6 space-y-3">
           {/* Card 1: Client & Lead Details */}
@@ -1002,9 +1005,11 @@ export default function RunoPostCallModal({
           </div>
           </div>
         </div>
+        </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 py-3 lg:px-5 lg:py-3.5 bg-white border-t border-slate-200/80 shrink-0 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
+        <div className="bg-white border-t border-slate-200/80 shrink-0">
+          <div className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-3.5 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
           {trustError && (
             <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left lg:flex-1">
               {trustError}
@@ -1032,6 +1037,7 @@ export default function RunoPostCallModal({
               ? 'SAVE OUTCOME & NOTES'
               : 'SAVE AND EXIT'}
           </button>
+          </div>
         </div>
       </div>
     </div>
