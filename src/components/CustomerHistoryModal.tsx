@@ -169,55 +169,55 @@ export default function CustomerHistoryModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col overflow-hidden">
-      {/* Full-Screen Native App Top Header */}
-      <header className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-md">
-        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 space-y-2.5">
-          {/* Top Bar: Back Button + Source/Outcome Pills */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Back
-            </button>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {leadSource && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 border border-blue-400/30 text-blue-100 px-2.5 py-0.5 rounded-full">
-                  <Tag className="w-2.5 h-2.5" />
-                  {leadSource}
-                </span>
-              )}
-              {dispBadge ? (
-                <span className={`inline-flex text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${dispBadge.badge}`}>
-                  {dispBadge.label}
-                </span>
-              ) : (
-                <span className="inline-flex text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-white/10 text-blue-200">
-                  No Outcome Set
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Identity + Primary Action Buttons */}
+      <div className="w-full h-full bg-slate-100 flex flex-col overflow-hidden">
+      {/* Compact Single-Row Header */}
+      <header className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-extrabold text-lg sm:text-xl leading-tight truncate">
-                {displayName}
-              </h2>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs text-blue-200">
-                <span className="font-mono">{displayPhone}</span>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <User className="w-3 h-3 text-blue-300" />
-                  {assignedAgent}
-                </span>
+            {/* Left: Back + Identity + Source/Stage Badges */}
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 mt-0.5 sm:mt-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back
+              </button>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-extrabold text-base sm:text-lg leading-tight truncate">
+                    {displayName}
+                  </h2>
+                  {leadSource && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 border border-blue-400/30 text-blue-100 px-2 py-0.5 rounded-full">
+                      <Tag className="w-2.5 h-2.5" />
+                      {leadSource}
+                    </span>
+                  )}
+                  {dispBadge ? (
+                    <span className={`inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border ${dispBadge.badge}`}>
+                      {dispBadge.label}
+                    </span>
+                  ) : (
+                    <span className="inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-blue-200">
+                      No Outcome Set
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-blue-200">
+                  <span className="font-mono">{displayPhone}</span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <User className="w-3 h-3 text-blue-300" />
+                    {assignedAgent}
+                  </span>
+                </div>
               </div>
             </div>
 
+            {/* Right: Quick Call & WhatsApp Actions */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -228,7 +228,7 @@ export default function CustomerHistoryModal({
                     window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
                   }
                 }}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Phone className="w-3.5 h-3.5" />
                 Call Now
@@ -241,7 +241,7 @@ export default function CustomerHistoryModal({
                   );
                   window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
                 }}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 WhatsApp
@@ -251,9 +251,9 @@ export default function CustomerHistoryModal({
         </div>
       </header>
 
-      {/* Full-Height Workspace Body */}
+      {/* Scrollable Workspace Body */}
       <div className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="w-full max-w-6xl mx-auto p-3.5 sm:p-6 pb-10">
+        <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 pb-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
             {/* Left Column (Desktop): Sticky Customer 360 Profile & Metrics */}
             <div className="lg:col-span-4 lg:sticky lg:top-6 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
@@ -614,6 +614,7 @@ export default function CustomerHistoryModal({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
