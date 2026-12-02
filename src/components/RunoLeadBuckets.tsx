@@ -516,18 +516,20 @@ function LeadCard({
             <Mic className="w-3.5 h-3.5" />
           </button>
         )}
-        <button
-          onClick={() => setShowDisp(!showDisp)}
-          className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showDisp
-            ? 'bg-slate-900 text-white border-slate-900'
-            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-            }`}
-          title="Set Disposition"
-        >
-          <ChevronDown
-            className={`w-3.5 h-3.5 transition-transform ${showDisp ? 'rotate-180' : ''}`}
-          />
-        </button>
+        {!isPaidLead && (
+          <button
+            onClick={() => setShowDisp(!showDisp)}
+            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showDisp
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+              }`}
+            title="Set Disposition"
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${showDisp ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -861,24 +863,9 @@ export default function RunoLeadBuckets({
                           {activeBucket === 'closed' ? (
                             <td className="py-3.5 px-3 align-middle">
                               <div className="space-y-1.5 max-w-[205px]">
-                                <div className="relative">
-                                  <select
-                                    value={lead.disposition ?? ''}
-                                    onChange={(e) => {
-                                      const val = e.target.value as RunoDisposition;
-                                      if (val) onDispositionChange(lead.id, val);
-                                    }}
-                                    className={`w-full appearance-none text-[11px] font-bold pl-2.5 pr-7 py-1.5 rounded-xl border outline-none cursor-pointer ${
-                                      disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
-                                    }`}
-                                  >
-                                    {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
-                                      <option key={d} value={d}>
-                                        {RUNO_DISPOSITIONS[d].label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <ChevronDown className="w-3.5 h-3.5 text-current opacity-70 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 w-full">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                                  <span className="truncate">₹9,999 Subscription Paid</span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2 py-1">
                                   <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
