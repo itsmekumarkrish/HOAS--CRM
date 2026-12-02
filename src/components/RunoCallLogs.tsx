@@ -343,11 +343,9 @@ export default function RunoCallLogs({
                           {call.agentName}
                         </span>
                       </div>
-                      {call.trustScore !== undefined && call.trustScore !== null && (
-                        <div className="mt-1.5">
-                          <TrustScoreBar score={call.trustScore} compact />
-                        </div>
-                      )}
+                      <div className="mt-1.5">
+                        <TrustScoreBar score={call.trustScore} compact showUnmarked />
+                      </div>
                     </div>
 
                     {/* Duration + Ring time + time */}
@@ -576,9 +574,7 @@ export default function RunoCallLogs({
                             ) : (
                               <span className="text-[11px] text-slate-400 italic">No outcome</span>
                             )}
-                            {call.trustScore !== undefined && call.trustScore !== null && (
-                              <TrustScoreBar score={call.trustScore} compact />
-                            )}
+                            <TrustScoreBar score={call.trustScore} compact showUnmarked />
                             {call.note && (
                               <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={call.note}>
                                 {call.note}

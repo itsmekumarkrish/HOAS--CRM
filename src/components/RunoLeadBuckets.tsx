@@ -136,6 +136,7 @@ interface LeadCardProps {
   lead: Lead;
   leadCalls: CallLog[];
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
+  onTrustScoreChange?: (leadId: string, score: number) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -144,6 +145,7 @@ function LeadCard({
   lead,
   leadCalls,
   onDispositionChange,
+  onTrustScoreChange,
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
@@ -194,11 +196,9 @@ function LeadCard({
               </span>
             )}
           </div>
-          {effectiveTrustScore !== undefined && effectiveTrustScore !== null && (
-            <div className="mt-1.5">
-              <TrustScoreBar score={effectiveTrustScore} compact />
-            </div>
-          )}
+          <div className="mt-1.5">
+            <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+          </div>
         </button>
         <div className="shrink-0 text-right">
           <div className="text-xs font-semibold text-slate-700">
@@ -275,30 +275,68 @@ function LeadCard({
         </div>
       )}
 
-      {/* Quick dispositions (expandable) */}
+      {/* Quick dispositions + Trust Score Bar (expandable) */}
       {showDisp && (
-        <div className="pt-1 border-t border-slate-100">
-          <p className="text-[10px] font-bold text-slate-500 uppercase mb-2">Quick Disposition</p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
-              <button
-                key={d}
-                onClick={() => {
-                  onDispositionChange(lead.id, d);
-                  setShowDisp(false);
-                }}
-                className={`text-[10px] font-bold px-2 py-1.5 rounded-xl border text-left truncate ${RUNO_DISPOSITIONS[d].badge}`}
-              >
-                {d === lead.disposition && <Check className="w-2.5 h-2.5 inline mr-1" />}
-                {RUNO_DISPOSITIONS[d].label}
-              </button>
-            ))}
+        <div className="pt-2 border-t border-slate-100 space-y-3">
+          <div>
+            <p className="text-[10px] font-bold text-slate-500 uppercase mb-2">Quick Disposition</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
+                <button
+                  key={d}
+                  onClick={() => {
+                    onDispositionChange(lead.id, d);
+                    setShowDisp(false);
+                  }}
+                  className={`text-[10px] font-bold px-2 py-1.5 rounded-xl border text-left truncate ${RUNO_DISPOSITIONS[d].badge}`}
+                >
+                  {d === lead.disposition && <Check className="w-2.5 h-2.5 inline mr-1" />}
+                  {RUNO_DISPOSITIONS[d].label}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {onTrustScoreChange && (
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2">
+              <TrustScoreBar score={effectiveTrustScore} label="Mark Trust Score" showUnmarked />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={effectiveTrustScore ?? 0}
+                aria-label={`Trust Score for ${lead.name}`}
+                onChange={(e) => onTrustScoreChange(lead.id, Number(e.target.value))}
+                className="w-full accent-[#0B1B3D] cursor-pointer h-1.5"
+              />
+              <div className="flex items-center gap-1 flex-wrap">
+                {[20, 40, 60, 80, 100].map((val) => {
+                  const active = effectiveTrustScore === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onTrustScoreChange(lead.id, val)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {val}%
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <button
             onClick={() => setShowDisp(false)}
-            className="mt-2 w-full text-[11px] text-slate-500 py-1 cursor-pointer"
+            className="w-full text-[11px] font-semibold text-slate-500 py-1 cursor-pointer"
           >
-            Cancel
+            Done / Close
           </button>
         </div>
       )}
@@ -370,6 +408,7 @@ interface RunoLeadBucketsProps {
   initialBucket?: BucketKey;
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
+  onTrustScoreChange?: (leadId: string, score: number) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -380,6 +419,7 @@ export default function RunoLeadBuckets({
   initialBucket = 'fresh',
   onAddLead,
   onDispositionChange,
+  onTrustScoreChange,
   onCallLead,
   onViewHistory,
 }: RunoLeadBucketsProps) {
@@ -543,6 +583,7 @@ export default function RunoLeadBuckets({
                   lead={lead}
                   leadCalls={leadCalls}
                   onDispositionChange={onDispositionChange}
+                  onTrustScoreChange={onTrustScoreChange}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
                 />
@@ -657,11 +698,28 @@ export default function RunoLeadBuckets({
                               </select>
                               <ChevronDown className="w-3.5 h-3.5 text-current opacity-70 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                             </div>
-                            {effectiveTrustScore !== undefined && effectiveTrustScore !== null && (
-                              <div className="mt-1.5">
-                                <TrustScoreBar score={effectiveTrustScore} compact />
-                              </div>
-                            )}
+                            <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                              <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+                              {onTrustScoreChange && (
+                                <select
+                                  value={effectiveTrustScore ?? ''}
+                                  aria-label={`Set trust score for ${lead.name}`}
+                                  onChange={(e) => {
+                                    if (e.target.value !== '') {
+                                      onTrustScoreChange(lead.id, Number(e.target.value));
+                                    }
+                                  }}
+                                  className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer outline-none"
+                                >
+                                  <option value="">Rate…</option>
+                                  {[0, 20, 40, 60, 80, 100].map((v) => (
+                                    <option key={v} value={v}>
+                                      {v}%
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
                           </td>
 
                           {/* Calls & Follow-up */}

@@ -26,6 +26,7 @@ import { computeEmployeeReports } from '@/lib/employeeStats';
 import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
+import TrustScoreBar from '@/components/TrustScoreBar';
 
 interface RunoDashboardProps {
   currentUser: CRMUser;
@@ -919,6 +920,9 @@ export default function RunoDashboard({
                         {isOverdue
                           ? `Scheduled ${f.time} (${f.overdueLabel}) · Not called yet`
                           : f.note}
+                      </div>
+                      <div className="mt-1">
+                        <TrustScoreBar score={f.trustScore} compact showUnmarked />
                       </div>
                     </button>
                     <div className="shrink-0 flex flex-col items-end gap-1.5">

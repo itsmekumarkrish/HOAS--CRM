@@ -16,6 +16,7 @@ export interface FollowUpAlertItem {
   overdueMinutes: number;
   overdueLabel: string;
   lastSyncedCallAt?: string;
+  trustScore?: number;
 }
 
 export function toIsoDate(d: Date): string {
@@ -119,6 +120,9 @@ export function computeFollowUpItems(
       const completedCall = matchingCalls
         .filter((c) => new Date(c.timestamp).getTime() >= followUpThresholdMs)
         .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+      const latestTrustCall = [...matchingCalls]
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        .find((c) => c.trustScore !== undefined && c.trustScore !== null);
 
       let status: FollowUpStatus = 'upcoming';
       let overdueMinutes = 0;
@@ -146,6 +150,7 @@ export function computeFollowUpItems(
         overdueMinutes,
         overdueLabel,
         lastSyncedCallAt: completedCall?.timestamp,
+        trustScore: latestTrustCall?.trustScore ?? l.trustScore,
       };
     })
     .sort((a, b) => {

@@ -939,6 +939,13 @@ export default function HomePage() {
     showToast('Disposition updated & synced.');
   };
 
+  const handleTrustScoreChange = (leadId: string, trustScore: number) => {
+    const safe = Math.max(0, Math.min(100, Math.round(trustScore)));
+    persistLeads(leads.map((l) => (l.id === leadId ? { ...l, trustScore: safe } : l)));
+    apiSyncJson('/api/leads', 'PATCH', { id: leadId, trustScore: safe });
+    showToast(`Trust Score (${safe}%) saved & synced.`);
+  };
+
   const handleStartSimCall = (target: { name?: string; phone: string }) => {
     const cleanTel = target.phone.replace(/[^\d+]/g, '');
     setAgentStatus('calling');
@@ -1179,6 +1186,7 @@ export default function HomePage() {
             initialBucket={leadBucket}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
+            onTrustScoreChange={handleTrustScoreChange}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
           />

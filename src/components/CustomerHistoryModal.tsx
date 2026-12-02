@@ -289,10 +289,9 @@ export default function CustomerHistoryModal({
                   latestCall?.trustScore ??
                   [...chronologicalCalls].reverse().find((c) => c.trustScore !== undefined)?.trustScore ??
                   matchedLead?.trustScore;
-                if (latestTrustScore === undefined || latestTrustScore === null) return null;
                 return (
                   <div className="border-t border-slate-100 pt-2.5">
-                    <TrustScoreBar score={latestTrustScore} label="Latest Trust Score" />
+                    <TrustScoreBar score={latestTrustScore} label="Latest Trust Score" showUnmarked />
                   </div>
                 );
               })()}
