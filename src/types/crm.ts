@@ -100,6 +100,8 @@ export interface TelecallerStats {
 
 export type UserRole = 'admin' | 'employee';
 
+export type PresenceStatus = 'online' | 'calling' | 'idle' | 'offline';
+
 export interface CRMUser {
   id: string;
   name: string;
@@ -110,6 +112,8 @@ export interface CRMUser {
   targetCalls: number;
   isActive: boolean;
   createdAt: string;
+  liveStatus?: PresenceStatus;
+  lastSeenAt?: string;
 }
 
 export type BreakType = 'morning_break' | 'lunch' | 'evening_break';

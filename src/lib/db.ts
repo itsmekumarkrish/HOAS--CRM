@@ -5,6 +5,7 @@ import {
   CallLog,
   CRMUser,
   Lead,
+  PresenceStatus,
   RunoDisposition,
   UserRole,
 } from '@/types/crm';
@@ -102,6 +103,16 @@ export async function ensureDbReady(): Promise<void> {
     await sql`
       ALTER TABLE crm_calls
       ADD COLUMN IF NOT EXISTS ring_duration_seconds INTEGER NOT NULL DEFAULT 0
+    `;
+
+    await sql`
+      ALTER TABLE crm_users
+      ADD COLUMN IF NOT EXISTS live_status TEXT NOT NULL DEFAULT 'offline'
+    `;
+
+    await sql`
+      ALTER TABLE crm_users
+      ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ
     `;
 
     await sql`
@@ -210,6 +221,11 @@ export async function ensureDbReady(): Promise<void> {
 }
 
 export function mapUserRow(row: Record<string, unknown>): CRMUser {
+  const rawStatus = String(row.live_status || 'offline');
+  const liveStatus: PresenceStatus =
+    rawStatus === 'online' || rawStatus === 'calling' || rawStatus === 'idle'
+      ? rawStatus
+      : 'offline';
   return {
     id: String(row.id),
     name: String(row.name),
@@ -220,6 +236,8 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     targetCalls: Number(row.target_calls ?? 100),
     isActive: Boolean(row.is_active),
     createdAt: new Date(String(row.created_at)).toISOString(),
+    liveStatus,
+    lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
   };
 }
 

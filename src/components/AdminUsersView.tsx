@@ -16,6 +16,7 @@ import {
   Target,
 } from 'lucide-react';
 import { CRMUser, UserRole } from '@/types/crm';
+import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 
 interface AdminUsersViewProps {
   users: CRMUser[];
@@ -299,6 +300,18 @@ export default function AdminUsersView({
                               (You)
                             </span>
                           )}
+                          {(() => {
+                            const presence = resolveEffectivePresence(u);
+                            const badge = PRESENCE_BADGE[presence];
+                            return (
+                              <span
+                                className={`text-[10px] font-bold ${badge.textClass} shrink-0`}
+                                title={formatLastSeen(u.lastSeenAt)}
+                              >
+                                · {badge.label}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500">
                           <span>@{u.username}</span>
@@ -497,15 +510,27 @@ export default function AdminUsersView({
                         </td>
 
                         <td className="py-3 px-3 align-middle">
-                          <span
-                            className={`inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              u.isActive
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}
-                          >
-                            {u.isActive ? 'Active' : 'Inactive'}
-                          </span>
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                u.isActive
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}
+                            >
+                              {u.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                            {(() => {
+                              const presence = resolveEffectivePresence(u);
+                              const badge = PRESENCE_BADGE[presence];
+                              return (
+                                <span className={`inline-flex items-center gap-1 text-[10px] font-semibold ${badge.textClass}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${badge.dotClass}`} />
+                                  {presence === 'offline' ? formatLastSeen(u.lastSeenAt) : badge.label}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </td>
 
                         <td className="py-3 px-4 align-middle">

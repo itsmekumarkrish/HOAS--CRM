@@ -21,10 +21,11 @@ import {
   Calendar,
   AlertTriangle,
 } from 'lucide-react';
-import { CallLog, CRMUser, Lead, TelecallerStats } from '@/types/crm';
+import { CallLog, CRMUser, Lead, PresenceStatus, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 
 interface RunoDashboardProps {
   currentUser: CRMUser;
@@ -328,14 +329,27 @@ export default function RunoDashboard({
     },
   ];
 
-  const statusDot: Record<string, string> = {
-    calling: 'bg-emerald-500',
-    online: 'bg-blue-400',
+  const statusDot: Record<PresenceStatus, string> = {
+    calling: 'bg-blue-400 animate-pulse',
+    online: 'bg-emerald-400',
     idle: 'bg-amber-400',
-    offline: 'bg-rose-500',
+    offline: 'bg-slate-400',
   };
 
-  const liveStatus = isOnline ? agentStatus : 'offline';
+  const isViewingOtherAgent =
+    isAdmin &&
+    selectedAgent !== 'all' &&
+    selectedAgent.toLowerCase() !== currentUser.name.toLowerCase();
+
+  const targetPresenceUser = isViewingOtherAgent ? matchedUser : currentUser;
+  const liveStatus: PresenceStatus = isViewingOtherAgent
+    ? resolveEffectivePresence(targetPresenceUser, nowMs)
+    : isOnline
+    ? agentStatus
+    : 'offline';
+  const targetLastSeenText = isViewingOtherAgent
+    ? formatLastSeen(targetPresenceUser?.lastSeenAt, nowMs)
+    : undefined;
 
   const hour = new Date().getHours();
   const greeting =
@@ -449,6 +463,16 @@ export default function RunoDashboard({
 
                       {employeeReports.map((emp) => {
                         const active = selectedAgent === emp.name;
+                        const empUser = users.find(
+                          (u) => u.id === emp.id || u.name.toLowerCase() === emp.name.toLowerCase()
+                        );
+                        const empPresence =
+                          empUser?.id === currentUser.id
+                            ? isOnline
+                              ? agentStatus
+                              : 'offline'
+                            : resolveEffectivePresence(empUser, nowMs);
+                        const empBadge = PRESENCE_BADGE[empPresence];
                         return (
                           <button
                             key={emp.id}
@@ -464,18 +488,28 @@ export default function RunoDashboard({
                             }`}
                           >
                             <span className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                                  active
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-slate-200 text-slate-700'
-                                }`}
-                              >
-                                {emp.avatar}
+                              <span className="relative shrink-0">
+                                <span
+                                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                                    active
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {emp.avatar}
+                                </span>
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white ${empBadge.dotClass}`}
+                                />
                               </span>
                               <span className="truncate">{emp.name}</span>
                             </span>
-                            {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className={`text-[10px] font-bold ${empBadge.textClass}`}>
+                                {empBadge.label}
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                            </span>
                           </button>
                         );
                       })}
@@ -596,14 +630,23 @@ export default function RunoDashboard({
             <div>
               <p className="text-blue-300 text-[11px] font-semibold tracking-wide">{greeting}</p>
               <p className="text-white font-bold text-sm mt-0.5">{me.name}</p>
+              {targetLastSeenText && (
+                <p className="text-[10px] text-blue-200/80 mt-0.5">{targetLastSeenText}</p>
+              )}
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onCycleAgentStatus}
-                disabled={!isOnline}
-                title={isOnline ? 'Tap to switch status (Online / Calling / Idle)' : 'Device is offline'}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+                disabled={!isOnline || isViewingOtherAgent}
+                title={
+                  isViewingOtherAgent
+                    ? `${me.name}: ${liveStatus} (${targetLastSeenText})`
+                    : isOnline
+                    ? 'Tap to switch status (Online / Calling / Idle)'
+                    : 'Device is offline'
+                }
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-90 disabled:cursor-default"
               >
                 <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]} inline-block`} />
                 <span className="text-[11px] text-blue-100 capitalize font-semibold">{liveStatus}</span>
@@ -929,6 +972,16 @@ export default function RunoDashboard({
           <div className="space-y-2 flex-1">
             {employeeReports.map((agent) => {
               const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
+              const empUser = users.find(
+                (u) => u.id === agent.id || u.name.toLowerCase() === agent.name.toLowerCase()
+              );
+              const presence: PresenceStatus =
+                empUser?.id === currentUser.id
+                  ? isOnline
+                    ? agentStatus
+                    : 'offline'
+                  : resolveEffectivePresence(empUser, nowMs);
+              const presenceMeta = PRESENCE_BADGE[presence];
               const talkFmt =
                 agent.talkDurationSeconds >= 3600
                   ? `${Math.floor(agent.talkDurationSeconds / 3600)}h ${Math.floor((agent.talkDurationSeconds % 3600) / 60)}m`
@@ -950,9 +1003,7 @@ export default function RunoDashboard({
                       {agent.avatar}
                     </div>
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                        agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
-                      }`}
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
                     />
                   </div>
                   {/* Info */}
@@ -964,6 +1015,9 @@ export default function RunoDashboard({
                           Admin
                         </span>
                       )}
+                      <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
+                        · {presenceMeta.label}
+                      </span>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
                       <span>{agent.connectedCalls} connected</span>
@@ -1051,14 +1105,23 @@ export default function RunoDashboard({
                 <div className="min-w-0">
                   <p className="text-blue-300 text-[11px] font-medium">{greeting}</p>
                   <p className="text-white font-bold text-sm truncate">{me.name}</p>
+                  {targetLastSeenText && (
+                    <p className="text-[10px] text-blue-200/80 truncate">{targetLastSeenText}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={onCycleAgentStatus}
-                    disabled={!isOnline}
-                    title={isOnline ? 'Tap to switch status' : 'Offline'}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-semibold capitalize cursor-pointer"
+                    disabled={!isOnline || isViewingOtherAgent}
+                    title={
+                      isViewingOtherAgent
+                        ? `${me.name}: ${liveStatus} (${targetLastSeenText})`
+                        : isOnline
+                        ? 'Tap to switch status'
+                        : 'Offline'
+                    }
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-semibold capitalize cursor-pointer disabled:opacity-90 disabled:cursor-default"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${statusDot[liveStatus]}`} />
                     {liveStatus}
@@ -1300,6 +1363,16 @@ export default function RunoDashboard({
               <div className="space-y-2 flex-1">
                 {employeeReports.map((agent) => {
                   const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
+                  const empUser = users.find(
+                    (u) => u.id === agent.id || u.name.toLowerCase() === agent.name.toLowerCase()
+                  );
+                  const presence: PresenceStatus =
+                    empUser?.id === currentUser.id
+                      ? isOnline
+                        ? agentStatus
+                        : 'offline'
+                      : resolveEffectivePresence(empUser, nowMs);
+                  const presenceMeta = PRESENCE_BADGE[presence];
                   const talkFmt =
                     agent.talkDurationSeconds >= 3600
                       ? `${Math.floor(agent.talkDurationSeconds / 3600)}h ${Math.floor((agent.talkDurationSeconds % 3600) / 60)}m`
@@ -1320,9 +1393,7 @@ export default function RunoDashboard({
                           {agent.avatar}
                         </div>
                         <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                            agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
-                          }`}
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
                         />
                       </div>
 
@@ -1334,6 +1405,9 @@ export default function RunoDashboard({
                               Admin
                             </span>
                           )}
+                          <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
+                            · {presenceMeta.label}
+                          </span>
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
                           <span>{agent.connectedCalls} connected</span>

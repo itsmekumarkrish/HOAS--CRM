@@ -20,7 +20,7 @@ import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData'
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { computeFollowUpItems, normalizePhone10 } from '@/lib/followUps';
 import { getCustomerCalls } from '@/lib/callSequence';
-import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, RunoDisposition, UserRole } from '@/types/crm';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -69,6 +69,30 @@ export default function HomePage() {
   callsRef.current = calls;
   const isPostCallOpenRef = useRef(false);
   isPostCallOpenRef.current = isPostCallModalOpen;
+  const agentStatusRef = useRef<PresenceStatus>(agentStatus);
+  agentStatusRef.current = agentStatus;
+
+  const sendPresenceHeartbeat = async (
+    status: PresenceStatus,
+    userId: string | undefined = currentUserRef.current?.id
+  ) => {
+    if (!userId) return;
+    const nowIso = new Date().toISOString();
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, liveStatus: status, lastSeenAt: nowIso } : u))
+    );
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      await fetch('/api/users/presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: userId, liveStatus: status }),
+        keepalive: status === 'offline' || status === 'idle',
+      });
+    } catch {
+      // ignore transient network error
+    }
+  };
 
   const reloadIfNewerBuild = (serverBuildId?: string) => {
     if (!serverBuildId || !CURRENT_APP_BUILD || serverBuildId === CURRENT_APP_BUILD) return false;
@@ -247,14 +271,60 @@ export default function HomePage() {
     };
   }, []);
 
-  // Sync active user session to native Android Companion App (if running inside APK)
+  // Sync active user session to native Android Companion App & maintain live presence heartbeat
   useEffect(() => {
     if (!currentUser) return;
     const bridge = (window as unknown as {
       HoasAndroidBridge?: { setAgentSession?: (id: string, name: string) => void };
     }).HoasAndroidBridge;
     bridge?.setAgentSession?.(currentUser.id, currentUser.name);
-  }, [currentUser]);
+
+    const activeUserId = currentUser.id;
+    const initialStatus: PresenceStatus =
+      agentStatusRef.current === 'offline' ? 'online' : agentStatusRef.current;
+    sendPresenceHeartbeat(initialStatus, activeUserId);
+
+    const heartbeatTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        const current = agentStatusRef.current === 'offline' ? 'online' : agentStatusRef.current;
+        sendPresenceHeartbeat(current, activeUserId);
+      }
+    }, 20000);
+
+    const handleVisibilityPresence = () => {
+      if (document.visibilityState === 'visible') {
+        const nextStatus: PresenceStatus = activeDialRef.current
+          ? 'calling'
+          : agentStatusRef.current === 'offline'
+          ? 'online'
+          : agentStatusRef.current;
+        sendPresenceHeartbeat(nextStatus, activeUserId);
+      } else if (!activeDialRef.current) {
+        navigator.sendBeacon?.(
+          '/api/users/presence',
+          JSON.stringify({ id: activeUserId, liveStatus: 'idle' })
+        );
+      }
+    };
+
+    const handlePageHide = () => {
+      if (!activeDialRef.current) {
+        navigator.sendBeacon?.(
+          '/api/users/presence',
+          JSON.stringify({ id: activeUserId, liveStatus: 'offline' })
+        );
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityPresence);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      clearInterval(heartbeatTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityPresence);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [currentUser?.id, currentUser?.name]);
 
   // Listen for return from native SIM dialer & native Android background recording sync
   useEffect(() => {
@@ -523,16 +593,22 @@ export default function HomePage() {
 
   const handleLogin = (user: CRMUser) => {
     setCurrentUser(user);
+    setAgentStatus('online');
     setActiveTab('dashboard');
     try {
       localStorage.setItem(SESSION_STORAGE_KEY, user.id);
     } catch {
       // ignore
     }
+    sendPresenceHeartbeat('online', user.id);
     showToast(`Signed in as ${user.name} (${user.role === 'admin' ? 'Admin' : 'Employee'})`);
   };
 
   const handleLogout = () => {
+    const prevUserId = currentUser?.id;
+    if (prevUserId) {
+      sendPresenceHeartbeat('offline', prevUserId);
+    }
     setCurrentUser(null);
     setActiveTab('dashboard');
     try {
@@ -815,6 +891,7 @@ export default function HomePage() {
   const handleStartSimCall = (target: { name?: string; phone: string }) => {
     const cleanTel = target.phone.replace(/[^\d+]/g, '');
     setAgentStatus('calling');
+    sendPresenceHeartbeat('calling');
     activeDialRef.current = {
       name: target.name,
       phone: target.phone,
@@ -954,6 +1031,7 @@ export default function HomePage() {
     const currentIdx = order.indexOf(agentStatus === 'offline' ? 'online' : agentStatus);
     const next = order[(currentIdx + 1) % order.length];
     setAgentStatus(next);
+    sendPresenceHeartbeat(next);
     showToast(`Status set to ${next.charAt(0).toUpperCase() + next.slice(1)}.`);
   };
 
