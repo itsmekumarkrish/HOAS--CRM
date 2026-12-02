@@ -156,14 +156,10 @@ export default function RunoDashboard({
       c.disposition !== 'busy'
   ).length;
   const rangeTotalDuration = rangeCalls.reduce((s, c) => s + (c.durationSeconds || 0), 0);
-  const rangeAssessments =
-    dateRange === 'today'
-      ? scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length
-      : rangeCalls.filter((c) => c.disposition === 'site_visit_scheduled').length;
-  const rangePaid =
-    dateRange === 'today'
-      ? scopedLeads.filter((l) => l.disposition === 'closed_won').length
-      : rangeCalls.filter((c) => c.disposition === 'closed_won').length;
+  const rangeAssessments = rangeCalls.filter(
+    (c) => c.disposition === 'site_visit_scheduled'
+  ).length;
+  const rangePaid = rangeCalls.filter((c) => c.disposition === 'closed_won').length;
 
   // Match logged-in employee's stats (or Admin aggregate / selected agent)
   const targetAgentName =

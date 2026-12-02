@@ -11,7 +11,6 @@ import {
   Cloud,
   PhoneMissed,
   LogIn,
-  LogOut,
   ShieldCheck,
   Clock,
   ChevronDown,
@@ -42,7 +41,7 @@ interface NavbarProps {
   currentUser: CRMUser;
   agentStatus?: PresenceStatus;
   onOpenProfile?: () => void;
-  onLogout: () => void;
+  onLogout?: () => void;
   onRefreshApp?: () => void;
   isRefreshingApp?: boolean;
 }
@@ -121,7 +120,6 @@ export default function Navbar({
   currentUser,
   agentStatus = 'online',
   onOpenProfile,
-  onLogout,
   onRefreshApp,
   isRefreshingApp = false,
 }: NavbarProps) {
@@ -373,15 +371,6 @@ export default function Navbar({
                   </span>
                 </button>
               )}
-
-              <button
-                onClick={onLogout}
-                title={`Logout (${currentUser.name})`}
-                className="flex items-center gap-1 bg-white/10 hover:bg-rose-500/80 text-blue-100 hover:text-white text-xs font-semibold p-2 xl:px-2.5 xl:py-2 rounded-xl transition-all shrink-0 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline whitespace-nowrap">Logout</span>
-              </button>
             </div>
           </div>
         </div>
