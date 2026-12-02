@@ -36,6 +36,7 @@ class CallStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (previousState != TelephonyManager.EXTRA_STATE_OFFHOOK) {
                     prefs.setCallState("OFFHOOK", System.currentTimeMillis())
+                    PresenceReporter.report(context, "calling")
                 }
             }
 
@@ -47,6 +48,10 @@ class CallStateReceiver : BroadcastReceiver() {
                     }
                     prefs.setCallState("IDLE")
                     prefs.clearActiveCallStart()
+                    PresenceReporter.report(
+                        context,
+                        if (prefs.isAppForeground()) "online" else "offline"
+                    )
 
                     val constraints = Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

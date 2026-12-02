@@ -40,7 +40,7 @@ interface RunoDashboardProps {
   onChangeCustomTo: (val: string) => void;
   isOnline: boolean;
   agentStatus: 'online' | 'calling' | 'idle' | 'offline';
-  onCycleAgentStatus: () => void;
+  onCycleAgentStatus?: () => void;
   pendingSyncCount: number;
   onManualSync: () => void;
   onNavigate: (tab: string, subFilter?: string) => void;
@@ -635,22 +635,19 @@ export default function RunoDashboard({
               )}
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onCycleAgentStatus}
-                disabled={!isOnline || isViewingOtherAgent}
+              <div
                 title={
                   isViewingOtherAgent
-                    ? `${me.name}: ${liveStatus} (${targetLastSeenText})`
-                    : isOnline
-                    ? 'Tap to switch status (Online / Calling / Idle)'
-                    : 'Device is offline'
+                    ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
+                    : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
                 }
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-90 disabled:cursor-default"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 border border-white/10"
               >
                 <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]} inline-block`} />
-                <span className="text-[11px] text-blue-100 capitalize font-semibold">{liveStatus}</span>
-              </button>
+                <span className="text-[11px] text-blue-100 font-semibold">
+                  {PRESENCE_BADGE[liveStatus].label}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={onManualSync}
@@ -1008,7 +1005,7 @@ export default function RunoDashboard({
                   </div>
                   {/* Info */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
                       {agent.role === 'admin' && (
                         <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
@@ -1016,7 +1013,7 @@ export default function RunoDashboard({
                         </span>
                       )}
                       <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
-                        · {presenceMeta.label}
+                        · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
                       </span>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
@@ -1110,22 +1107,17 @@ export default function RunoDashboard({
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onCycleAgentStatus}
-                    disabled={!isOnline || isViewingOtherAgent}
+                  <div
                     title={
                       isViewingOtherAgent
-                        ? `${me.name}: ${liveStatus} (${targetLastSeenText})`
-                        : isOnline
-                        ? 'Tap to switch status'
-                        : 'Offline'
+                        ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
+                        : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
                     }
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-semibold capitalize cursor-pointer disabled:opacity-90 disabled:cursor-default"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-semibold"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${statusDot[liveStatus]}`} />
-                    {liveStatus}
-                  </button>
+                    {PRESENCE_BADGE[liveStatus].label}
+                  </div>
                   <button
                     type="button"
                     onClick={onManualSync}
@@ -1398,7 +1390,7 @@ export default function RunoDashboard({
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
                           {agent.role === 'admin' && (
                             <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
@@ -1406,7 +1398,7 @@ export default function RunoDashboard({
                             </span>
                           )}
                           <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
-                            · {presenceMeta.label}
+                            · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
                           </span>
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">

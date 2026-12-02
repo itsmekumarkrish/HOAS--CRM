@@ -128,6 +128,19 @@ export async function ensureDbReady(): Promise<void> {
       )
     `;
 
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_sync_meta (
+        key TEXT PRIMARY KEY,
+        version_ms BIGINT NOT NULL DEFAULT 0
+      )
+    `;
+
+    await sql`
+      INSERT INTO crm_sync_meta (key, version_ms)
+      VALUES ('data', (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
+      ON CONFLICT (key) DO NOTHING
+    `;
+
     // Seed initial data once if crm_users is empty
     const userCountRows = (await sql`SELECT COUNT(*)::int AS count FROM crm_users`) as {
       count: number;
@@ -395,4 +408,21 @@ export async function syncLeadAndCallLink(
     call: finalCall,
     lead: updatedLeadRows[0] ? mapLeadRow(updatedLeadRows[0]) : matchedLead,
   };
+}
+
+export async function touchDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
+  const versionMs = Date.now();
+  await sql`
+    INSERT INTO crm_sync_meta (key, version_ms)
+    VALUES ('data', ${versionMs})
+    ON CONFLICT (key) DO UPDATE SET version_ms = GREATEST(crm_sync_meta.version_ms + 1, EXCLUDED.version_ms)
+  `;
+  return versionMs;
+}
+
+export async function getDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
+  const rows = (await sql`
+    SELECT version_ms FROM crm_sync_meta WHERE key = 'data' LIMIT 1
+  `) as Record<string, unknown>[];
+  return Number(rows[0]?.version_ms ?? Date.now());
 }

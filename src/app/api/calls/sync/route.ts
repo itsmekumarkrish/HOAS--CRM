@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 
 interface SyncCallItem {
@@ -203,6 +203,7 @@ export async function POST(request: Request) {
       }
     }
 
+    await touchDataSyncVersion(sql);
     return NextResponse.json({
       success: true,
       syncedCount: saved.length,

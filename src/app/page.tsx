@@ -71,6 +71,7 @@ export default function HomePage() {
   isPostCallOpenRef.current = isPostCallModalOpen;
   const agentStatusRef = useRef<PresenceStatus>(agentStatus);
   agentStatusRef.current = agentStatus;
+  const dataVersionRef = useRef<number>(0);
 
   const sendPresenceHeartbeat = async (
     status: PresenceStatus,
@@ -115,6 +116,51 @@ export default function HomePage() {
     return true;
   };
 
+  const applyCloudPayload = (data: Record<string, unknown>, activeSessionId?: string | null) => {
+    if (typeof data.dataVersion === 'number' && data.dataVersion > 0) {
+      dataVersionRef.current = data.dataVersion;
+    }
+
+    if (Array.isArray(data.users) && data.users.length > 0) {
+      setUsers(data.users as CRMUser[]);
+      try {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
+      } catch {
+        // ignore
+      }
+      if (activeSessionId) {
+        const matched = (data.users as CRMUser[]).find(
+          (u) => u.id === activeSessionId && u.isActive
+        );
+        if (matched) setCurrentUser(matched);
+      }
+    }
+    if (Array.isArray(data.leads)) {
+      setLeads(data.leads as Lead[]);
+      try {
+        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
+      } catch {
+        // ignore
+      }
+    }
+    if (Array.isArray(data.calls)) {
+      setCalls(data.calls as CallLog[]);
+      try {
+        localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
+      } catch {
+        // ignore
+      }
+    }
+    if (Array.isArray(data.attendance)) {
+      setAttendanceRecords(data.attendance as AttendanceRecord[]);
+      try {
+        localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const refreshFromCloud = async (activeSessionId?: string | null) => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -122,47 +168,28 @@ export default function HomePage() {
       const data = res.ok ? await res.json() : null;
       if (reloadIfNewerBuild(data?.buildId)) return;
       if (!data?.success || data.source !== 'postgres') return;
-
-      if (Array.isArray(data.users) && data.users.length > 0) {
-        setUsers(data.users);
-        try {
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
-        } catch {
-          // ignore
-        }
-        if (activeSessionId) {
-          const matched = (data.users as CRMUser[]).find(
-            (u) => u.id === activeSessionId && u.isActive
-          );
-          if (matched) setCurrentUser(matched);
-        }
-      }
-      if (Array.isArray(data.leads)) {
-        setLeads(data.leads);
-        try {
-          localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
-        } catch {
-          // ignore
-        }
-      }
-      if (Array.isArray(data.calls)) {
-        setCalls(data.calls);
-        try {
-          localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
-        } catch {
-          // ignore
-        }
-      }
-      if (Array.isArray(data.attendance)) {
-        setAttendanceRecords(data.attendance);
-        try {
-          localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
-        } catch {
-          // ignore
-        }
-      }
+      applyCloudPayload(data, activeSessionId);
     } catch {
       // fallback silently to localStorage when offline
+    }
+  };
+
+  const syncPulseFromCloud = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (dataVersionRef.current <= 0) {
+        await refreshFromCloud(currentUserRef.current?.id);
+        return;
+      }
+      const res = await fetch(`/api/crm/sync-pulse?since=${dataVersionRef.current}`, {
+        cache: 'no-store',
+      });
+      const data = res.ok ? await res.json() : null;
+      if (reloadIfNewerBuild(data?.buildId)) return;
+      if (!data?.success || data.source !== 'postgres') return;
+      applyCloudPayload(data, currentUserRef.current?.id);
+    } catch {
+      // ignore transient network error
     }
   };
 
@@ -250,13 +277,13 @@ export default function HomePage() {
 
     const intervalId = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        refreshFromCloud();
+        syncPulseFromCloud();
       }
-    }, 15000);
+    }, 2000);
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        refreshFromCloud();
+        syncPulseFromCloud();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -271,7 +298,7 @@ export default function HomePage() {
     };
   }, []);
 
-  // Sync active user session to native Android Companion App & maintain live presence heartbeat
+  // Sync active user session to native Android Companion App & maintain automatic WhatsApp-style presence heartbeat
   useEffect(() => {
     if (!currentUser) return;
     const bridge = (window as unknown as {
@@ -281,28 +308,30 @@ export default function HomePage() {
 
     const activeUserId = currentUser.id;
     const initialStatus: PresenceStatus =
-      agentStatusRef.current === 'offline' ? 'online' : agentStatusRef.current;
+      agentStatusRef.current === 'calling' ? 'calling' : 'online';
     sendPresenceHeartbeat(initialStatus, activeUserId);
 
     const heartbeatTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        const current = agentStatusRef.current === 'offline' ? 'online' : agentStatusRef.current;
+        const current: PresenceStatus = activeDialRef.current
+          ? 'calling'
+          : agentStatusRef.current === 'calling'
+          ? 'calling'
+          : 'online';
         sendPresenceHeartbeat(current, activeUserId);
       }
-    }, 20000);
+    }, 10000);
 
     const handleVisibilityPresence = () => {
       if (document.visibilityState === 'visible') {
-        const nextStatus: PresenceStatus = activeDialRef.current
-          ? 'calling'
-          : agentStatusRef.current === 'offline'
-          ? 'online'
-          : agentStatusRef.current;
+        const nextStatus: PresenceStatus = activeDialRef.current ? 'calling' : 'online';
+        setAgentStatus(nextStatus);
         sendPresenceHeartbeat(nextStatus, activeUserId);
       } else if (!activeDialRef.current) {
+        // App closed/minimized without active call -> immediately mark Offline with Last seen timing
         navigator.sendBeacon?.(
           '/api/users/presence',
-          JSON.stringify({ id: activeUserId, liveStatus: 'idle' })
+          JSON.stringify({ id: activeUserId, liveStatus: 'offline' })
         );
       }
     };
@@ -343,6 +372,8 @@ export default function HomePage() {
 
     win.onHoasNativeCallEnded = (payload) => {
       activeDialRef.current = null;
+      setAgentStatus('online');
+      sendPresenceHeartbeat('online');
       const syncedId = payload.id || `android-${Date.now()}`;
       const hasRec = Boolean(payload.recordingUrl);
       const activeUser = currentUserRef.current;
@@ -434,6 +465,8 @@ export default function HomePage() {
       } else if (document.visibilityState === 'visible' && dial.wentHidden) {
         const elapsed = Math.max(1, Math.round((Date.now() - dial.startedAt) / 1000));
         activeDialRef.current = null;
+        setAgentStatus('online');
+        sendPresenceHeartbeat('online');
         setPostCallPrefill(
           buildPostCallPrefill(dial.phone, {
             callerName: dial.name,
@@ -1026,15 +1059,6 @@ export default function HomePage() {
     setActiveTab(tab as TabId);
   };
 
-  const handleCycleAgentStatus = () => {
-    const order: ('online' | 'calling' | 'idle')[] = ['online', 'calling', 'idle'];
-    const currentIdx = order.indexOf(agentStatus === 'offline' ? 'online' : agentStatus);
-    const next = order[(currentIdx + 1) % order.length];
-    setAgentStatus(next);
-    sendPresenceHeartbeat(next);
-    showToast(`Status set to ${next.charAt(0).toUpperCase() + next.slice(1)}.`);
-  };
-
   const handleManualSync = () => {
     if (!isOnline) {
       showToast(`Offline — ${pendingSyncQueue.length} item(s) waiting to sync.`);
@@ -1123,7 +1147,6 @@ export default function HomePage() {
             onChangeCustomTo={setCustomTo}
             isOnline={isOnline}
             agentStatus={agentStatus}
-            onCycleAgentStatus={handleCycleAgentStatus}
             pendingSyncCount={pendingSyncQueue.length}
             onManualSync={handleManualSync}
             onNavigate={handleDashboardNavigate}
@@ -1238,6 +1261,7 @@ export default function HomePage() {
           setIsPostCallModalOpen(false);
           setPostCallPrefill(undefined);
           setAgentStatus('online');
+          sendPresenceHeartbeat('online');
         }}
         onSave={handleSavePostCall}
       />

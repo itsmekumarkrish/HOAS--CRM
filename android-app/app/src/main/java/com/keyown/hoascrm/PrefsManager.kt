@@ -53,4 +53,10 @@ class PrefsManager(context: Context) {
         }
         return v
     }
+
+    fun setAppForeground(inForeground: Boolean) {
+        prefs.edit().putBoolean("app_foreground", inForeground).apply()
+    }
+
+    fun isAppForeground(): Boolean = prefs.getBoolean("app_foreground", false)
 }

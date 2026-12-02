@@ -1,0 +1,81 @@
+import { NextResponse } from 'next/server';
+import {
+  ensureDbReady,
+  getDataSyncVersion,
+  getSql,
+  hasDatabaseConfigured,
+  mapAttendanceRow,
+  mapCallRow,
+  mapLeadRow,
+  mapUserRow,
+} from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
+
+const BUILD_ID =
+  process.env.NEXT_PUBLIC_APP_BUILD ||
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
+  'live';
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const sinceVer = Number(searchParams.get('since') || '0');
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({
+        success: true,
+        source: 'fallback',
+        buildId: BUILD_ID,
+        serverNowMs: Date.now(),
+        dataVersion: 0,
+        dataChanged: false,
+      });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+
+    const [userRows, dataVersion] = await Promise.all([
+      sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
+      getDataSyncVersion(sql),
+    ]);
+
+    const users = (userRows as Record<string, unknown>[]).map(mapUserRow);
+    const dataChanged = Number.isFinite(sinceVer) && sinceVer > 0 && dataVersion > sinceVer;
+
+    if (!dataChanged) {
+      return NextResponse.json({
+        success: true,
+        source: 'postgres',
+        buildId: BUILD_ID,
+        serverNowMs: Date.now(),
+        dataVersion,
+        dataChanged: false,
+        users,
+      });
+    }
+
+    const [leadRows, callRows, attendanceRows] = await Promise.all([
+      sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
+      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      source: 'postgres',
+      buildId: BUILD_ID,
+      serverNowMs: Date.now(),
+      dataVersion,
+      dataChanged: true,
+      users,
+      leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
+      calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
+      attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Sync pulse failed';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}

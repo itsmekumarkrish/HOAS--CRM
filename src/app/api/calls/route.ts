@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
 
@@ -138,6 +138,7 @@ export async function POST(request: Request) {
     `) as Record<string, unknown>[];
 
     const linked = rows[0] ? await syncLeadAndCallLink(sql, mapCallRow(rows[0])) : null;
+    await touchDataSyncVersion(sql);
 
     return NextResponse.json({
       success: true,
@@ -178,6 +179,7 @@ export async function PATCH(request: Request) {
       `;
     }
 
+    await touchDataSyncVersion(sql);
     const rows = (await sql`SELECT * FROM crm_calls WHERE id = ${id}`) as Record<
       string,
       unknown

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   ensureDbReady,
+  getDataSyncVersion,
   getSql,
   hasDatabaseConfigured,
   mapAttendanceRow,
@@ -31,17 +32,20 @@ export async function GET() {
     await ensureDbReady();
     const sql = getSql();
 
-    const [userRows, leadRows, callRows, attendanceRows] = await Promise.all([
+    const [userRows, leadRows, callRows, attendanceRows, dataVersion] = await Promise.all([
       sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
       sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+      getDataSyncVersion(sql),
     ]);
 
     return NextResponse.json({
       success: true,
       source: 'postgres',
       buildId: BUILD_ID,
+      serverNowMs: Date.now(),
+      dataVersion,
       users: (userRows as Record<string, unknown>[]).map(mapUserRow),
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),

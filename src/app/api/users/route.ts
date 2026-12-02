@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_USERS } from '@/lib/mockData';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         RETURNING *
       `) as Record<string, unknown>[];
 
+      await touchDataSyncVersion(sql);
       return NextResponse.json({ success: true, data: mapUserRow(rows[0]) });
     }
 
@@ -99,6 +100,7 @@ export async function PATCH(request: Request) {
       await sql`UPDATE crm_users SET password = ${String(body.password)} WHERE id = ${id}`;
     }
 
+    await touchDataSyncVersion(sql);
     const rows = (await sql`SELECT * FROM crm_users WHERE id = ${id}`) as Record<
       string,
       unknown

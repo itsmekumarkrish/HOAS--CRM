@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow, touchDataSyncVersion } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +57,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
+    await touchDataSyncVersion(sql);
     return NextResponse.json({ success: true, data: mapAttendanceRow(rows[0]) });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to save attendance';

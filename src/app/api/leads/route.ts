@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_LEADS } from '@/lib/mockData';
 import { Lead } from '@/types/crm';
 
@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
+    await touchDataSyncVersion(sql);
     return NextResponse.json({
       success: true,
       message: 'Lead created successfully',
@@ -163,6 +164,7 @@ export async function PATCH(request: Request) {
       `;
     }
 
+    await touchDataSyncVersion(sql);
     const rows = (await sql`SELECT * FROM crm_leads WHERE id = ${id}`) as Record<
       string,
       unknown

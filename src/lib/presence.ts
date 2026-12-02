@@ -1,15 +1,16 @@
 import { CRMUser, PresenceStatus } from '@/types/crm';
 
-const ONLINE_STALE_MS = 60 * 1000; // 60s without heartbeat -> idle
-const CALLING_STALE_MS = 10 * 60 * 1000; // Phone dialer can stay foreground up to 10m
-const OFFLINE_STALE_MS = 5 * 60 * 1000; // 5m without heartbeat -> offline
+const ONLINE_STALE_MS = 28 * 1000; // 28s without foreground heartbeat -> Offline
+const CALLING_STALE_MS = 4 * 60 * 1000; // Failsafe cap for On Call state
 
 export function resolveEffectivePresence(
   user?: Pick<CRMUser, 'isActive' | 'liveStatus' | 'lastSeenAt'> | null,
   nowMs: number = Date.now()
 ): PresenceStatus {
   if (!user || !user.isActive) return 'offline';
-  if (!user.lastSeenAt || user.liveStatus === 'offline') return 'offline';
+  if (!user.lastSeenAt || user.liveStatus === 'offline' || user.liveStatus === 'idle') {
+    return 'offline';
+  }
 
   const lastMs = new Date(user.lastSeenAt).getTime();
   if (Number.isNaN(lastMs)) return 'offline';
@@ -19,30 +20,54 @@ export function resolveEffectivePresence(
     return 'calling';
   }
   if (ageMs <= ONLINE_STALE_MS) {
-    return user.liveStatus === 'idle' ? 'idle' : 'online';
-  }
-  if (ageMs <= OFFLINE_STALE_MS) {
-    return 'idle';
+    return 'online';
   }
   return 'offline';
 }
 
+function sameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/**
+ * Formats timestamp in crisp WhatsApp-style "Last seen today at 8:32 PM" format.
+ */
 export function formatLastSeen(
   lastSeenAt?: string,
   nowMs: number = Date.now()
 ): string {
-  if (!lastSeenAt) return 'Not active yet';
-  const lastMs = new Date(lastSeenAt).getTime();
-  if (Number.isNaN(lastMs)) return 'Not active yet';
+  if (!lastSeenAt) return 'Last seen: Never';
+  const lastDt = new Date(lastSeenAt);
+  if (Number.isNaN(lastDt.getTime())) return 'Last seen: Never';
 
-  const diffSec = Math.max(0, Math.floor((nowMs - lastMs) / 1000));
-  if (diffSec < 60) return 'Active just now';
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `Last seen ${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `Last seen ${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `Last seen ${days}d ago`;
+  const diffSec = Math.max(0, Math.floor((nowMs - lastDt.getTime()) / 1000));
+  if (diffSec < 30) return 'Last seen just now';
+
+  const nowDt = new Date(nowMs);
+  const yesterdayDt = new Date(nowDt);
+  yesterdayDt.setDate(nowDt.getDate() - 1);
+
+  const timeStr = lastDt.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  if (sameLocalDay(lastDt, nowDt)) {
+    return `Last seen today at ${timeStr}`;
+  }
+  if (sameLocalDay(lastDt, yesterdayDt)) {
+    return `Last seen yesterday at ${timeStr}`;
+  }
+  const dateStr = lastDt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  });
+  return `Last seen ${dateStr} at ${timeStr}`;
 }
 
 export const PRESENCE_BADGE: Record<
@@ -56,21 +81,21 @@ export const PRESENCE_BADGE: Record<
     textClass: 'text-emerald-700',
   },
   calling: {
-    label: 'Calling',
+    label: 'On Call',
     dotClass: 'bg-blue-500 animate-pulse',
     heroDotClass: 'bg-blue-400 animate-pulse',
     textClass: 'text-blue-700',
   },
   idle: {
-    label: 'Idle',
-    dotClass: 'bg-amber-400',
-    heroDotClass: 'bg-amber-400',
-    textClass: 'text-amber-700',
+    label: 'Offline',
+    dotClass: 'bg-slate-300',
+    heroDotClass: 'bg-slate-400',
+    textClass: 'text-slate-400',
   },
   offline: {
     label: 'Offline',
     dotClass: 'bg-slate-300',
-    heroDotClass: 'bg-rose-400',
+    heroDotClass: 'bg-slate-400',
     textClass: 'text-slate-400',
   },
 };

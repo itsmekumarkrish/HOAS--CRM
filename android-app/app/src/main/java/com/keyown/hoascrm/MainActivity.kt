@@ -125,6 +125,17 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(BuildConfig.CRM_BASE_URL)
     }
 
+    override fun onStart() {
+        super.onStart()
+        val prefs = PrefsManager(this)
+        prefs.setAppForeground(true)
+        val phoneState = prefs.getLastPhoneState()
+        PresenceReporter.report(
+            this,
+            if (phoneState == "OFFHOOK") "calling" else "online"
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         webView.clearCache(true)
@@ -136,6 +147,16 @@ class MainActivity : AppCompatActivity() {
                     null
                 )
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val prefs = PrefsManager(this)
+        prefs.setAppForeground(false)
+        val phoneState = prefs.getLastPhoneState()
+        if (phoneState != "OFFHOOK" && phoneState != "RINGING") {
+            PresenceReporter.report(this, "offline")
         }
     }
 
