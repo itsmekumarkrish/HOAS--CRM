@@ -43,10 +43,13 @@ export async function POST(request: Request) {
     const hasRecording = Boolean(body.hasRecording);
     const totalCallsCount = Number(body.totalCallsCount ?? 0);
     const rawTrust = body.trustScore;
-    const trustScore =
+    let trustScore =
       rawTrust !== null && rawTrust !== undefined && rawTrust !== '' && Number.isFinite(Number(rawTrust))
         ? Math.max(0, Math.min(100, Math.round(Number(rawTrust))))
         : null;
+    if (disposition === 'closed_won' && (trustScore === null || trustScore === 0)) {
+      trustScore = 100;
+    }
 
     if (!phone) {
       return NextResponse.json(
@@ -143,9 +146,15 @@ export async function PATCH(request: Request) {
     const sql = getSql();
 
     if (body.disposition !== undefined) {
+      const nextDisp = body.disposition ? String(body.disposition) : null;
       await sql`
         UPDATE crm_leads
-        SET disposition = ${body.disposition ? String(body.disposition) : null}
+        SET
+          disposition = ${nextDisp},
+          trust_score = CASE
+            WHEN ${nextDisp} = 'closed_won' AND (trust_score IS NULL OR trust_score = 0) THEN 100
+            ELSE trust_score
+          END
         WHERE id = ${id}
       `;
     }

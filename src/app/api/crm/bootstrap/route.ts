@@ -6,6 +6,7 @@ import {
   hasDatabaseConfigured,
   mapAttendanceRow,
   mapCallRow,
+  mapInvoiceRequestRow,
   mapLeadRow,
   mapUserRow,
 } from '@/lib/db';
@@ -26,19 +27,22 @@ export async function GET() {
         leads: INITIAL_LEADS,
         calls: INITIAL_CALL_LOGS,
         attendance: [],
+        invoiceRequests: [],
       });
     }
 
     await ensureDbReady();
     const sql = getSql();
 
-    const [userRows, leadRows, callRows, attendanceRows, dataVersion] = await Promise.all([
-      sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
-      sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
-      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
-      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
-      getDataSyncVersion(sql),
-    ]);
+    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, dataVersion] =
+      await Promise.all([
+        sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
+        sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
+        sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+        sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+        sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
+        getDataSyncVersion(sql),
+      ]);
 
     return NextResponse.json({
       success: true,
@@ -50,6 +54,7 @@ export async function GET() {
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
       attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+      invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Bootstrap failed';

@@ -6,6 +6,7 @@ import {
   hasDatabaseConfigured,
   mapAttendanceRow,
   mapCallRow,
+  mapInvoiceRequestRow,
   mapLeadRow,
   mapUserRow,
 } from '@/lib/db';
@@ -56,10 +57,11 @@ export async function GET(request: Request) {
       });
     }
 
-    const [leadRows, callRows, attendanceRows] = await Promise.all([
+    const [leadRows, callRows, attendanceRows, invoiceRows] = await Promise.all([
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
       sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+      sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
     ]);
 
     return NextResponse.json({
@@ -73,6 +75,7 @@ export async function GET(request: Request) {
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
       attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+      invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Sync pulse failed';

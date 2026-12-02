@@ -763,7 +763,14 @@ export default function RunoPostCallModal({
                   <button
                     key={d}
                     type="button"
-                    onClick={() => setSelectedDisp(isActive ? null : d)}
+                    onClick={() => {
+                      const next = isActive ? null : d;
+                      setSelectedDisp(next);
+                      if (next === 'closed_won' && (trustScore === null || trustScore === 0)) {
+                        setTrustScore(100);
+                        if (trustError) setTrustError('');
+                      }
+                    }}
                     className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${
                       isActive
                         ? `${style.active} border-transparent shadow-sm`

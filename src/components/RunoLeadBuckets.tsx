@@ -15,8 +15,11 @@ import {
   User,
   Mail,
   History,
+  FileText,
+  ExternalLink,
+  CheckCircle2,
 } from 'lucide-react';
-import { CallLog, Lead, RunoDisposition } from '@/types/crm';
+import { CallLog, InvoiceRequest, Lead, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
@@ -132,11 +135,35 @@ function sourceBadge(source?: string) {
   );
 }
 
+interface InvoiceRequestInput {
+  leadId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  amountLabel: string;
+  paymentRef?: string;
+  notes?: string;
+}
+
+function getLeadInvoiceRequest(
+  lead: Lead,
+  invoiceRequests: InvoiceRequest[] = []
+): InvoiceRequest | undefined {
+  const leadPhoneKey = normalizePhone10(lead.phone);
+  return invoiceRequests.find(
+    (r) =>
+      r.leadId === lead.id ||
+      (leadPhoneKey && normalizePhone10(r.customerPhone) === leadPhoneKey)
+  );
+}
+
 interface LeadCardProps {
   lead: Lead;
   leadCalls: CallLog[];
+  leadInvoice?: InvoiceRequest;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
   onTrustScoreChange?: (leadId: string, score: number) => void;
+  onOpenInvoiceModal?: (lead: Lead) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -144,8 +171,10 @@ interface LeadCardProps {
 function LeadCard({
   lead,
   leadCalls,
+  leadInvoice,
   onDispositionChange,
   onTrustScoreChange,
+  onOpenInvoiceModal,
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
@@ -159,9 +188,14 @@ function LeadCard({
   const latestRecordedCall = sortedCallsDesc.find((c) => c.hasRecording && c.recordingUrl);
   const effectiveRecordingUrl = latestRecordedCall?.recordingUrl;
   const hasAnyRecording = Boolean(effectiveRecordingUrl || lead.hasRecording);
-  const effectiveTrustScore =
+  const rawEffectiveTrustScore =
     sortedCallsDesc.find((c) => c.trustScore !== undefined && c.trustScore !== null)?.trustScore ??
     lead.trustScore;
+  const isPaidLead = lead.disposition === 'closed_won';
+  const effectiveTrustScore =
+    isPaidLead && (!rawEffectiveTrustScore || rawEffectiveTrustScore === 0)
+      ? 100
+      : rawEffectiveTrustScore;
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
@@ -196,8 +230,18 @@ function LeadCard({
               </span>
             )}
           </div>
-          <div className="mt-1.5">
-            <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+          <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+            <TrustScoreBar
+              score={effectiveTrustScore}
+              compact
+              showUnmarked
+            />
+            {isPaidLead && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <CheckCircle2 className="w-2.5 h-2.5" />
+                Paid Verified
+              </span>
+            )}
           </div>
         </button>
         <div className="shrink-0 text-right">
@@ -254,12 +298,82 @@ function LeadCard({
       )}
 
       {/* Row 3: Next follow-up */}
-      {lead.nextFollowUp && (
+      {lead.nextFollowUp && !isPaidLead && (
         <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-1.5">
           <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
           <span className="text-[11px] text-blue-700 font-semibold">
             Follow-up: {lead.nextFollowUp.date} at {lead.nextFollowUp.time}
           </span>
+        </div>
+      )}
+
+      {/* Row 3b: Payment Invoice Workflow for ₹9,999 Subscription Paid */}
+      {isPaidLead && (
+        <div className="flex items-center justify-between gap-2 bg-teal-50/70 border border-teal-200/80 rounded-xl px-2.5 py-2 flex-wrap">
+          {!leadInvoice ? (
+            <>
+              <span className="text-[11px] font-semibold text-teal-800 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                Subscribed · Invoice not requested
+              </span>
+              {onOpenInvoiceModal && (
+                <button
+                  type="button"
+                  onClick={() => onOpenInvoiceModal(lead)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#142b5c] text-white transition-colors cursor-pointer"
+                >
+                  <FileText className="w-3 h-3" />
+                  Request Invoice
+                </button>
+              )}
+            </>
+          ) : leadInvoice.status === 'pending' ? (
+            <div className="w-full flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-amber-800 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                Invoice Requested · Waiting for Accounts
+              </span>
+              <span className="text-[10px] font-semibold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">
+                {leadInvoice.amountLabel}
+              </span>
+            </div>
+          ) : leadInvoice.status === 'uploaded' ? (
+            <div className="w-full flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-blue-800 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                Invoice Ready (Accounts)
+              </span>
+              {leadInvoice.invoiceUrl && (
+                <a
+                  href={leadInvoice.invoiceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  View Invoice
+                </a>
+              )}
+            </div>
+          ) : (
+            <div className="w-full flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                Invoice Sent to Customer ✓
+              </span>
+              {leadInvoice.invoiceUrl && (
+                <a
+                  href={leadInvoice.invoiceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  View PDF
+                </a>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -409,6 +523,8 @@ interface RunoLeadBucketsProps {
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
   onTrustScoreChange?: (leadId: string, score: number) => void;
+  invoiceRequests?: InvoiceRequest[];
+  onRequestInvoice?: (payload: InvoiceRequestInput) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -420,10 +536,37 @@ export default function RunoLeadBuckets({
   onAddLead,
   onDispositionChange,
   onTrustScoreChange,
+  invoiceRequests = [],
+  onRequestInvoice,
   onCallLead,
   onViewHistory,
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
+  const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
+  const [invAmount, setInvAmount] = useState('₹9,999 + GST');
+  const [invPaymentRef, setInvPaymentRef] = useState('');
+  const [invNotes, setInvNotes] = useState('');
+
+  const openInvoiceModal = (lead: Lead) => {
+    setInvoiceModalLead(lead);
+    setInvAmount('₹9,999 + GST');
+    setInvPaymentRef('');
+    setInvNotes('');
+  };
+
+  const handleSubmitInvoiceRequest = () => {
+    if (!invoiceModalLead || !onRequestInvoice) return;
+    onRequestInvoice({
+      leadId: invoiceModalLead.id,
+      customerName: invoiceModalLead.name,
+      customerPhone: invoiceModalLead.phone,
+      customerEmail: invoiceModalLead.email,
+      amountLabel: invAmount.trim() || '₹9,999 + GST',
+      paymentRef: invPaymentRef.trim() || undefined,
+      notes: invNotes.trim() || undefined,
+    });
+    setInvoiceModalLead(null);
+  };
 
   useEffect(() => {
     setActiveBucket(initialBucket);
@@ -577,13 +720,16 @@ export default function RunoLeadBuckets({
               const leadCalls = leadPhoneKey
                 ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
                 : [];
+              const leadInvoice = getLeadInvoiceRequest(lead, invoiceRequests);
               return (
                 <LeadCard
                   key={lead.id}
                   lead={lead}
                   leadCalls={leadCalls}
+                  leadInvoice={leadInvoice}
                   onDispositionChange={onDispositionChange}
                   onTrustScoreChange={onTrustScoreChange}
+                  onOpenInvoiceModal={onRequestInvoice ? openInvoiceModal : undefined}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
                 />
@@ -621,10 +767,16 @@ export default function RunoLeadBuckets({
                     const hasAnyRecording = Boolean(
                       latestRecordedCall?.recordingUrl || lead.hasRecording
                     );
-                    const effectiveTrustScore =
+                    const rawEffectiveTrustScore =
                       sortedCallsDesc.find(
                         (c) => c.trustScore !== undefined && c.trustScore !== null
                       )?.trustScore ?? lead.trustScore;
+                    const isPaidLead = lead.disposition === 'closed_won';
+                    const effectiveTrustScore =
+                      isPaidLead && (!rawEffectiveTrustScore || rawEffectiveTrustScore === 0)
+                        ? 100
+                        : rawEffectiveTrustScore;
+                    const leadInvoice = getLeadInvoiceRequest(lead, invoiceRequests);
                     const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
                     const isAudioOpen = expandedAudioLeadId === lead.id;
 
@@ -700,24 +852,31 @@ export default function RunoLeadBuckets({
                             </div>
                             <div className="mt-1.5 flex items-center gap-2 flex-wrap">
                               <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
-                              {onTrustScoreChange && (
-                                <select
-                                  value={effectiveTrustScore ?? ''}
-                                  aria-label={`Set trust score for ${lead.name}`}
-                                  onChange={(e) => {
-                                    if (e.target.value !== '') {
-                                      onTrustScoreChange(lead.id, Number(e.target.value));
-                                    }
-                                  }}
-                                  className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer outline-none"
-                                >
-                                  <option value="">Rate…</option>
-                                  {[0, 20, 40, 60, 80, 100].map((v) => (
-                                    <option key={v} value={v}>
-                                      {v}%
-                                    </option>
-                                  ))}
-                                </select>
+                              {isPaidLead ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="w-2.5 h-2.5" />
+                                  Paid Verified
+                                </span>
+                              ) : (
+                                onTrustScoreChange && (
+                                  <select
+                                    value={effectiveTrustScore ?? ''}
+                                    aria-label={`Set trust score for ${lead.name}`}
+                                    onChange={(e) => {
+                                      if (e.target.value !== '') {
+                                        onTrustScoreChange(lead.id, Number(e.target.value));
+                                      }
+                                    }}
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer outline-none"
+                                  >
+                                    <option value="">Rate…</option>
+                                    {[0, 20, 40, 60, 80, 100].map((v) => (
+                                      <option key={v} value={v}>
+                                        {v}%
+                                      </option>
+                                    ))}
+                                  </select>
+                                )
                               )}
                             </div>
                           </td>
@@ -741,7 +900,7 @@ export default function RunoLeadBuckets({
                                   </span>
                                 )}
                               </button>
-                              {lead.nextFollowUp && (
+                              {lead.nextFollowUp && !isPaidLead && (
                                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-medium">
                                   <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
                                   {(() => {
@@ -752,6 +911,62 @@ export default function RunoLeadBuckets({
                                     return `${dateText} · ${lead.nextFollowUp.time}`;
                                   })()}
                                 </span>
+                              )}
+                              {isPaidLead && (
+                                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                  {!leadInvoice ? (
+                                    onRequestInvoice && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openInvoiceModal(lead)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#142b5c] text-white transition-colors cursor-pointer"
+                                      >
+                                        <FileText className="w-3 h-3" />
+                                        Request Invoice
+                                      </button>
+                                    )
+                                  ) : leadInvoice.status === 'pending' ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+                                      <Clock className="w-3 h-3" />
+                                      Invoice Requested (Accounts)
+                                    </span>
+                                  ) : leadInvoice.status === 'uploaded' ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                                        Invoice Uploaded
+                                      </span>
+                                      {leadInvoice.invoiceUrl && (
+                                        <a
+                                          href={leadInvoice.invoiceUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-600 text-white hover:bg-blue-500"
+                                        >
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                          View
+                                        </a>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        Invoice Sent ✓
+                                      </span>
+                                      {leadInvoice.invoiceUrl && (
+                                        <a
+                                          href={leadInvoice.invoiceUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
+                                        >
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                          PDF
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -980,6 +1195,94 @@ export default function RunoLeadBuckets({
               >
                 Save Lead
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Request Payment Invoice Modal (Employee → Accounts / Admin) ── */}
+      {invoiceModalLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-emerald-400" />
+                <h3 className="font-bold text-sm">Request Payment Invoice to Accounts</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvoiceModalLead(null)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1">
+                <div className="font-bold text-slate-900 text-sm">{invoiceModalLead.name}</div>
+                <div className="font-mono text-slate-600">{invoiceModalLead.phone}</div>
+                {invoiceModalLead.email && (
+                  <div className="text-slate-500">{invoiceModalLead.email}</div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Subscription / Payment Amount *
+                </label>
+                <input
+                  type="text"
+                  value={invAmount}
+                  onChange={(e) => setInvAmount(e.target.value)}
+                  placeholder="e.g. ₹9,999 + GST"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Payment Ref / UTR / Mode (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={invPaymentRef}
+                  onChange={(e) => setInvPaymentRef(e.target.value)}
+                  placeholder="e.g. UPI Ref 4329812 / Razorpay / NEFT"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Notes for Accounts (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={invNotes}
+                  onChange={(e) => setInvNotes(e.target.value)}
+                  placeholder="e.g. Customer needs GST invoice on WhatsApp & email…"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 resize-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalLead(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmitInvoiceRequest}
+                  className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white font-bold shadow cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                  Send Request
+                </button>
+              </div>
             </div>
           </div>
         </div>

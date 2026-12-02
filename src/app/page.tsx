@@ -20,7 +20,7 @@ import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData'
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { computeFollowUpItems, normalizePhone10 } from '@/lib/followUps';
 import { getCustomerCalls } from '@/lib/callSequence';
-import { AttendanceRecord, BreakType, CallLog, CRMUser, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -28,6 +28,7 @@ const CALLS_STORAGE_KEY = 'hoas_crm_calls_v4';
 const LEADS_STORAGE_KEY = 'hoas_crm_leads_v2';
 const SYNC_QUEUE_STORAGE_KEY = 'hoas_crm_sync_queue_v1';
 const ATTENDANCE_STORAGE_KEY = 'hoas_crm_attendance_v1';
+const INVOICE_REQUESTS_STORAGE_KEY = 'hoas_crm_invoices_v1';
 const CURRENT_APP_BUILD = process.env.NEXT_PUBLIC_APP_BUILD || '';
 
 export default function HomePage() {
@@ -49,6 +50,7 @@ export default function HomePage() {
   const [calls, setCalls] = useState<CallLog[]>(INITIAL_CALL_LOGS);
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [invoiceRequests, setInvoiceRequests] = useState<InvoiceRequest[]>([]);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
@@ -151,6 +153,14 @@ export default function HomePage() {
       setAttendanceRecords(data.attendance as AttendanceRecord[]);
       try {
         localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data.attendance));
+      } catch {
+        // ignore
+      }
+    }
+    if (Array.isArray(data.invoiceRequests)) {
+      setInvoiceRequests(data.invoiceRequests as InvoiceRequest[]);
+      try {
+        localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(data.invoiceRequests));
       } catch {
         // ignore
       }
@@ -273,6 +283,9 @@ export default function HomePage() {
 
       const savedAttendance = localStorage.getItem(ATTENDANCE_STORAGE_KEY);
       if (savedAttendance) setAttendanceRecords(JSON.parse(savedAttendance));
+
+      const savedInvoices = localStorage.getItem(INVOICE_REQUESTS_STORAGE_KEY);
+      if (savedInvoices) setInvoiceRequests(JSON.parse(savedInvoices));
 
       setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
     } catch {
@@ -934,9 +947,166 @@ export default function HomePage() {
   };
 
   const handleDispositionChange = (leadId: string, d: RunoDisposition) => {
-    persistLeads(leads.map((l) => (l.id === leadId ? { ...l, disposition: d } : l)));
-    apiSyncJson('/api/leads', 'PATCH', { id: leadId, disposition: d });
-    showToast('Disposition updated & synced.');
+    const targetLead = leads.find((l) => l.id === leadId);
+    const shouldAutoVerifyTrust =
+      d === 'closed_won' && (!targetLead?.trustScore || targetLead.trustScore === 0);
+    const nextTrustScore = shouldAutoVerifyTrust ? 100 : targetLead?.trustScore;
+    persistLeads(
+      leads.map((l) =>
+        l.id === leadId
+          ? {
+              ...l,
+              disposition: d,
+              trustScore: shouldAutoVerifyTrust ? 100 : l.trustScore,
+            }
+          : l
+      )
+    );
+    apiSyncJson('/api/leads', 'PATCH', {
+      id: leadId,
+      disposition: d,
+      ...(shouldAutoVerifyTrust ? { trustScore: nextTrustScore } : {}),
+    });
+    showToast(
+      shouldAutoVerifyTrust
+        ? 'Marked ₹9,999 Subscription Paid (100% Verified).'
+        : 'Disposition updated & synced.'
+    );
+  };
+
+  const persistInvoiceRequests = (next: InvoiceRequest[]) => {
+    setInvoiceRequests(next);
+    try {
+      localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRequestInvoice = async (payload: {
+    leadId: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail?: string;
+    amountLabel: string;
+    paymentRef?: string;
+    notes?: string;
+  }) => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    const nowIso = new Date().toISOString();
+    const newReq: InvoiceRequest = {
+      id: `inv-${Date.now()}`,
+      leadId: payload.leadId,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      customerEmail: payload.customerEmail,
+      amountLabel: payload.amountLabel || '₹9,999 + GST',
+      paymentRef: payload.paymentRef,
+      notes: payload.notes,
+      requestedById: activeUser.id,
+      requestedByName: activeUser.name,
+      status: 'pending',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const nextList = [newReq, ...invoiceRequests.filter((r) => r.id !== newReq.id)];
+    persistInvoiceRequests(nextList);
+    showToast(`Invoice request for ${payload.customerName} sent to Accounts.`);
+
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newReq),
+      });
+      const json = res.ok ? await res.json() : null;
+      if (json?.success && json.data) {
+        persistInvoiceRequests([
+          json.data as InvoiceRequest,
+          ...nextList.filter((r) => r.id !== newReq.id),
+        ]);
+      }
+    } catch {
+      // optimistic state kept
+    }
+  };
+
+  const handleUploadInvoice = async (requestId: string, file: File, markSent = false) => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('requestId', requestId);
+    formData.append('uploadedBy', activeUser.name);
+    formData.append('markSent', markSent ? 'true' : 'false');
+
+    const res = await fetch('/api/invoices/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok || !json?.success) {
+      showToast(json?.error || 'Failed to upload invoice.');
+      return;
+    }
+    const updated = json.data as InvoiceRequest | null;
+    if (updated) {
+      persistInvoiceRequests(
+        invoiceRequests.map((r) => (r.id === requestId ? updated : r))
+      );
+    } else {
+      persistInvoiceRequests(
+        invoiceRequests.map((r) =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: markSent ? 'sent' : 'uploaded',
+                invoiceUrl: json.invoiceUrl,
+                invoiceFileName: json.invoiceFileName,
+                uploadedBy: activeUser.name,
+                updatedAt: new Date().toISOString(),
+              }
+            : r
+        )
+      );
+    }
+    showToast(
+      markSent
+        ? 'Invoice uploaded & marked as Sent to customer.'
+        : 'Invoice uploaded! Ready to send to customer.'
+    );
+  };
+
+  const handleMarkInvoiceSent = async (requestId: string) => {
+    const activeUser = currentUserRef.current;
+    const nowIso = new Date().toISOString();
+    const sentBy = activeUser?.name || 'Admin / Accounts';
+    persistInvoiceRequests(
+      invoiceRequests.map((r) =>
+        r.id === requestId
+          ? { ...r, status: 'sent', sentBy, sentAt: nowIso, updatedAt: nowIso }
+          : r
+      )
+    );
+    showToast('Reported: Invoice Sent to customer.');
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: requestId, status: 'sent', sentBy, sentAt: nowIso }),
+      });
+      const json = res.ok ? await res.json() : null;
+      if (json?.success && json.data) {
+        persistInvoiceRequests(
+          invoiceRequests.map((r) => (r.id === requestId ? (json.data as InvoiceRequest) : r))
+        );
+      }
+    } catch {
+      // optimistic state kept
+    }
   };
 
   const handleTrustScoreChange = (leadId: string, trustScore: number) => {
@@ -1177,6 +1347,9 @@ export default function HomePage() {
             onNavigate={handleDashboardNavigate}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
+            invoiceRequests={invoiceRequests}
+            onUploadInvoice={handleUploadInvoice}
+            onMarkInvoiceSent={handleMarkInvoiceSent}
           />
         )}
         {activeTab === 'leads' && (
@@ -1189,6 +1362,8 @@ export default function HomePage() {
             onTrustScoreChange={handleTrustScoreChange}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
+            invoiceRequests={invoiceRequests}
+            onRequestInvoice={handleRequestInvoice}
           />
         )}
         {activeTab === 'calls' && (
@@ -1297,6 +1472,8 @@ export default function HomePage() {
         target={historyTarget}
         leads={leads}
         calls={calls}
+        invoiceRequests={invoiceRequests}
+        onRequestInvoice={handleRequestInvoice}
         onClose={() => setHistoryTarget(null)}
         onCallLead={handleStartSimCall}
         onEditCall={(call) => {

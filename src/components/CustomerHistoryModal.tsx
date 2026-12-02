@@ -16,8 +16,11 @@ import {
   Pencil,
   ArrowUpDown,
   Mic,
+  FileText,
+  ExternalLink,
+  CheckCircle2,
 } from 'lucide-react';
-import { CallLog, Lead } from '@/types/crm';
+import { CallLog, InvoiceRequest, Lead } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { normalizePhone10 } from '@/lib/followUps';
 import { formatDuration } from '@/lib/utils';
@@ -33,6 +36,16 @@ interface CustomerHistoryModalProps {
   target: CustomerHistoryTarget | null;
   leads: Lead[];
   calls: CallLog[];
+  invoiceRequests?: InvoiceRequest[];
+  onRequestInvoice?: (payload: {
+    leadId: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail?: string;
+    amountLabel: string;
+    paymentRef?: string;
+    notes?: string;
+  }) => void;
   onClose: () => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onEditCall?: (call: CallLog) => void;
@@ -71,6 +84,8 @@ export default function CustomerHistoryModal({
   target,
   leads,
   calls,
+  invoiceRequests = [],
+  onRequestInvoice,
   onClose,
   onCallLead,
   onEditCall,
@@ -285,14 +300,79 @@ export default function CustomerHistoryModal({
               </div>
 
               {(() => {
-                const latestTrustScore =
+                const rawTrust =
                   latestCall?.trustScore ??
                   [...chronologicalCalls].reverse().find((c) => c.trustScore !== undefined)?.trustScore ??
                   matchedLead?.trustScore;
+                const isPaid = matchedLead?.disposition === 'closed_won';
+                const latestTrustScore =
+                  isPaid && (!rawTrust || rawTrust === 0) ? 100 : rawTrust;
+                const matchedInvoice = matchedLead
+                  ? invoiceRequests.find(
+                      (r) =>
+                        r.leadId === matchedLead.id ||
+                        normalizePhone10(r.customerPhone) === normalizePhone10(matchedLead.phone)
+                    )
+                  : undefined;
                 return (
-                  <div className="border-t border-slate-100 pt-2.5">
-                    <TrustScoreBar score={latestTrustScore} label="Latest Trust Score" showUnmarked />
-                  </div>
+                  <>
+                    <div className="border-t border-slate-100 pt-2.5">
+                      <TrustScoreBar
+                        score={latestTrustScore}
+                        label={isPaid ? 'Paid Client Trust (Verified)' : 'Latest Trust Score'}
+                        showUnmarked
+                      />
+                    </div>
+                    {isPaid && matchedLead && (
+                      <div className="border-t border-slate-100 pt-2.5">
+                        {!matchedInvoice ? (
+                          onRequestInvoice ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRequestInvoice({
+                                  leadId: matchedLead.id,
+                                  customerName: matchedLead.name,
+                                  customerPhone: matchedLead.phone,
+                                  customerEmail: matchedLead.email,
+                                  amountLabel: '₹9,999 + GST',
+                                })
+                              }
+                              className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white transition-colors cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                              Request Payment Invoice from Accounts
+                            </button>
+                          ) : null
+                        ) : matchedInvoice.status === 'pending' ? (
+                          <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <span>Invoice Requested · Waiting for Accounts</span>
+                            <span>{matchedInvoice.amountLabel}</span>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              {matchedInvoice.status === 'sent'
+                                ? 'Invoice Sent to Customer ✓'
+                                : 'Invoice Uploaded by Accounts'}
+                            </span>
+                            {matchedInvoice.invoiceUrl && (
+                              <a
+                                href={matchedInvoice.invoiceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[10px] hover:bg-emerald-500"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                View Invoice
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 );
               })()}
 

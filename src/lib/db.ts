@@ -4,6 +4,8 @@ import {
   BreakEntry,
   CallLog,
   CRMUser,
+  InvoiceRequest,
+  InvoiceRequestStatus,
   Lead,
   PresenceStatus,
   RunoDisposition,
@@ -155,6 +157,36 @@ export async function ensureDbReady(): Promise<void> {
         key TEXT PRIMARY KEY,
         version_ms BIGINT NOT NULL DEFAULT 0
       )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_invoice_requests (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        customer_email TEXT,
+        amount_label TEXT NOT NULL DEFAULT '₹9,999 + GST',
+        payment_ref TEXT,
+        notes TEXT,
+        requested_by_id TEXT NOT NULL,
+        requested_by_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        invoice_url TEXT,
+        invoice_file_name TEXT,
+        uploaded_by TEXT,
+        sent_by TEXT,
+        sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    // Paid leads (₹9,999 Subscription Paid) represent verified 100% customer trust rather than 0%
+    await sql`
+      UPDATE crm_leads
+      SET trust_score = 100
+      WHERE disposition = 'closed_won' AND (trust_score IS NULL OR trust_score = 0)
     `;
 
     await sql`
@@ -353,6 +385,32 @@ export function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord
       : undefined,
     isLate: Boolean(row.is_late),
     breaks,
+  };
+}
+
+export function mapInvoiceRequestRow(row: Record<string, unknown>): InvoiceRequest {
+  const rawStatus = String(row.status || 'pending');
+  const status: InvoiceRequestStatus =
+    rawStatus === 'uploaded' || rawStatus === 'sent' ? rawStatus : 'pending';
+  return {
+    id: String(row.id),
+    leadId: String(row.lead_id),
+    customerName: String(row.customer_name),
+    customerPhone: String(row.customer_phone),
+    customerEmail: row.customer_email ? String(row.customer_email) : undefined,
+    amountLabel: String(row.amount_label || '₹9,999 + GST'),
+    paymentRef: row.payment_ref ? String(row.payment_ref) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    requestedById: String(row.requested_by_id),
+    requestedByName: String(row.requested_by_name),
+    status,
+    invoiceUrl: row.invoice_url ? String(row.invoice_url) : undefined,
+    invoiceFileName: row.invoice_file_name ? String(row.invoice_file_name) : undefined,
+    uploadedBy: row.uploaded_by ? String(row.uploaded_by) : undefined,
+    sentBy: row.sent_by ? String(row.sent_by) : undefined,
+    sentAt: row.sent_at ? new Date(String(row.sent_at)).toISOString() : undefined,
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    updatedAt: new Date(String(row.updated_at)).toISOString(),
   };
 }
 

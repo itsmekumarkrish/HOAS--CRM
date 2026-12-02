@@ -21,12 +21,13 @@ import {
   Calendar,
   AlertTriangle,
 } from 'lucide-react';
-import { CallLog, CRMUser, Lead, PresenceStatus, TelecallerStats } from '@/types/crm';
+import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import TrustScoreBar from '@/components/TrustScoreBar';
+import AdminRequestsBox from '@/components/AdminRequestsBox';
 
 interface RunoDashboardProps {
   currentUser: CRMUser;
@@ -47,6 +48,9 @@ interface RunoDashboardProps {
   onNavigate: (tab: string, subFilter?: string) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  invoiceRequests?: InvoiceRequest[];
+  onUploadInvoice?: (requestId: string, file: File, markSent?: boolean) => Promise<void> | void;
+  onMarkInvoiceSent?: (requestId: string) => Promise<void> | void;
 }
 
 export default function RunoDashboard({
@@ -68,6 +72,9 @@ export default function RunoDashboard({
   onNavigate,
   onCallLead,
   onViewHistory,
+  invoiceRequests = [],
+  onUploadInvoice,
+  onMarkInvoiceSent,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
@@ -1058,6 +1065,16 @@ export default function RunoDashboard({
         </div>
         )}
       </div>
+
+      {/* ── Invoice Requests Box (Admin Only, Mobile) ── */}
+      {isAdmin && (
+        <AdminRequestsBox
+          requests={invoiceRequests}
+          onUploadInvoice={onUploadInvoice}
+          onMarkInvoiceSent={onMarkInvoiceSent}
+          onViewHistory={onViewHistory}
+        />
+      )}
       </div>
 
       {/* ── Redesigned Desktop Dashboard (lg+ only: Single-Screen 3-Column Workspace) ── */}
@@ -1443,6 +1460,16 @@ export default function RunoDashboard({
             </div>
           )}
         </div>
+
+        {/* Desktop Admin Invoice Requests Box */}
+        {isAdmin && (
+          <AdminRequestsBox
+            requests={invoiceRequests}
+            onUploadInvoice={onUploadInvoice}
+            onMarkInvoiceSent={onMarkInvoiceSent}
+            onViewHistory={onViewHistory}
+          />
+        )}
       </div>
     </div>
   );

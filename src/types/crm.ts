@@ -138,3 +138,26 @@ export interface AttendanceRecord {
   isLate: boolean;
   breaks: BreakEntry[];
 }
+
+export type InvoiceRequestStatus = 'pending' | 'uploaded' | 'sent';
+
+export interface InvoiceRequest {
+  id: string;
+  leadId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  amountLabel: string;
+  paymentRef?: string;
+  notes?: string;
+  requestedById: string;
+  requestedByName: string;
+  status: InvoiceRequestStatus;
+  invoiceUrl?: string;
+  invoiceFileName?: string;
+  uploadedBy?: string;
+  sentBy?: string;
+  sentAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
