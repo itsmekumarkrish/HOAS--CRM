@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   UserPlus,
   Shield,
@@ -10,6 +10,10 @@ import {
   KeyRound,
   Power,
   X,
+  Search,
+  Eye,
+  EyeOff,
+  Target,
 } from 'lucide-react';
 import { CRMUser, UserRole } from '@/types/crm';
 
@@ -21,6 +25,8 @@ interface AdminUsersViewProps {
   onToggleUserActive: (userId: string) => void;
   onResetPassword: (userId: string, newPassword: string) => void;
 }
+
+type RoleFilter = 'all' | 'employee' | 'admin' | 'inactive';
 
 export default function AdminUsersView({
   users,
@@ -38,9 +44,42 @@ export default function AdminUsersView({
   const [targetCalls, setTargetCalls] = useState(100);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
+
+  const counts = useMemo(
+    () => ({
+      total: users.length,
+      admins: users.filter((u) => u.role === 'admin').length,
+      employees: users.filter((u) => u.role === 'employee').length,
+      inactive: users.filter((u) => !u.isActive).length,
+    }),
+    [users]
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter((u) => {
+      if (roleFilter === 'employee' && u.role !== 'employee') return false;
+      if (roleFilter === 'admin' && u.role !== 'admin') return false;
+      if (roleFilter === 'inactive' && u.isActive) return false;
+      if (q) {
+        const match =
+          u.name.toLowerCase().includes(q) ||
+          u.username.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [users, roleFilter, searchQuery]);
+
+  const toggleReveal = (id: string) => {
+    setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,165 +114,483 @@ export default function AdminUsersView({
   };
 
   const copyCredentials = (u: CRMUser) => {
-    const text = `HOAS- CRM Login\nRole: ${u.role === 'admin' ? 'Admin' : 'Normal Employee'}\nUsername: ${u.username}\nPassword: ${u.password}`;
+    const text = `HOAS- CRM Login\nRole: ${u.role === 'admin' ? 'Admin' : 'Employee'}\nUsername: ${u.username}\nPassword: ${u.password}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(u.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const filterTabs: { key: RoleFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'All', count: counts.total },
+    { key: 'employee', label: 'Employees', count: counts.employees },
+    { key: 'admin', label: 'Admins', count: counts.admins },
+    ...(counts.inactive > 0
+      ? [{ key: 'inactive' as const, label: 'Inactive', count: counts.inactive }]
+      : []),
+  ];
+
+  const renderRoleSwitcher = (u: CRMUser, isSelf: boolean) => {
+    if (isSelf) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
+          <Shield className="w-3 h-3" />
+          Admin (You)
+        </span>
+      );
+    }
+
+    return (
+      <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80">
+        <button
+          type="button"
+          onClick={() => u.role !== 'employee' && onUpdateUserRole(u.id, 'employee')}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+            u.role === 'employee'
+              ? 'bg-white text-emerald-700 shadow-2xs'
+              : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Employee
+        </button>
+        <button
+          type="button"
+          onClick={() => u.role !== 'admin' && onUpdateUserRole(u.id, 'admin')}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+            u.role === 'admin'
+              ? 'bg-[#0B1B3D] text-white shadow-2xs'
+              : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Admin
+        </button>
+      </div>
+    );
+  };
+
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
-      {/* Header Card */}
-      <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-extrabold text-base sm:text-lg">Users & Role Management</h2>
-          <p className="text-blue-300 text-xs mt-0.5">
-            Create employee logins, assign roles (Admin / Normal Employee), and manage access
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-3.5 pb-6">
+      {/* Header Banner */}
+      <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] rounded-2xl p-4 sm:px-5 sm:py-4 text-white shadow-sm flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-extrabold text-base sm:text-lg leading-tight">
+            Users &amp; Role Management
+          </h2>
+          <p className="text-blue-200 text-[11px] sm:text-xs mt-0.5 truncate sm:whitespace-normal">
+            Manage team logins, roles, and access
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowCreateModal(true)}
-          className="shrink-0 flex items-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold px-3.5 py-2.5 rounded-2xl shadow transition-all cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1.5 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition-all cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Add User</span>
         </button>
       </div>
 
-      {/* Role Summary Pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-sm">
-          <div className="text-xl font-extrabold text-slate-900 tabular-nums">{users.length}</div>
-          <div className="text-xs font-semibold text-slate-600">Total Accounts</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-sm">
-          <div className="text-xl font-extrabold text-blue-700 tabular-nums">
-            {users.filter((u) => u.role === 'admin').length}
+      {/* Compact 3-Stat Row (1 single row on mobile & desktop) */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Total Users
           </div>
-          <div className="text-xs font-semibold text-slate-600">Admins</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-sm col-span-2 sm:col-span-1">
-          <div className="text-xl font-extrabold text-emerald-600 tabular-nums">
-            {users.filter((u) => u.role === 'employee').length}
+          <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+            {counts.total}
           </div>
-          <div className="text-xs font-semibold text-slate-600">Normal Employees</div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-500">
+            Admins
+          </div>
+          <div className="text-lg sm:text-xl font-extrabold text-blue-700 tabular-nums mt-0.5">
+            {counts.admins}
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+            Employees
+          </div>
+          <div className="text-lg sm:text-xl font-extrabold text-emerald-600 tabular-nums mt-0.5">
+            {counts.employees}
+          </div>
         </div>
       </div>
 
-      {/* Users Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {users.map((u) => {
-          const isSelf = u.id === currentUserId;
-          return (
-            <div
-              key={u.id}
-              className={`bg-white rounded-2xl border p-4 shadow-sm space-y-3 ${
-                u.isActive ? 'border-slate-200/90' : 'border-rose-200 bg-rose-50/30 opacity-80'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                    {u.avatar}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 text-sm truncate">
-                      {u.name} {isSelf && <span className="text-[10px] text-blue-600">(You)</span>}
-                    </div>
-                    <div className="text-xs text-slate-500 font-mono">
-                      @{u.username} · pw: <span className="text-slate-700">{u.password}</span>
-                    </div>
-                  </div>
-                </div>
-
+      {/* Search & Filter Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search by name or @username…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-blue-400"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {filterTabs.map((t) => {
+            const active = roleFilter === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setRoleFilter(t.key)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <span>{t.label}</span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border shrink-0 flex items-center gap-1 ${
-                    u.role === 'admin'
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  className={`text-[10px] px-1.5 rounded-full tabular-nums ${
+                    active ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
                   }`}
                 >
-                  {u.role === 'admin' ? <Shield className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                  {u.role === 'admin' ? 'Admin' : 'Normal Employee'}
+                  {t.count}
                 </span>
-              </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-              {/* Controls */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
-                <select
-                  value={u.role}
-                  disabled={isSelf}
-                  onChange={(e) => onUpdateUserRole(u.id, e.target.value as UserRole)}
-                  className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 disabled:opacity-50"
+      {/* Empty State */}
+      {filteredUsers.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-10 text-center text-xs text-slate-400">
+          No matching accounts found.
+        </div>
+      ) : (
+        <>
+          {/* Mobile & Tablet Clean Cards */}
+          <div className="space-y-2.5 lg:hidden">
+            {filteredUsers.map((u) => {
+              const isSelf = u.id === currentUserId;
+              const isRevealed = Boolean(revealedIds[u.id]);
+              return (
+                <div
+                  key={u.id}
+                  className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-3 ${
+                    u.isActive ? 'border-slate-200/90' : 'border-rose-200 bg-rose-50/30 opacity-85'
+                  }`}
                 >
-                  <option value="employee">Normal Employee</option>
-                  <option value="admin">Admin</option>
-                </select>
+                  {/* Row 1: Identity + Status */}
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="relative shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
+                          {u.avatar}
+                        </div>
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                            u.isActive ? 'bg-emerald-500' : 'bg-rose-400'
+                          }`}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900 text-sm truncate">
+                            {u.name}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[10px] font-bold text-blue-600 shrink-0">
+                              (You)
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500">
+                          <span>@{u.username}</span>
+                          <span>·</span>
+                          <span className="text-slate-700">
+                            {isRevealed ? u.password : '••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleReveal(u.id)}
+                            className="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                            title={isRevealed ? 'Hide password' : 'Show password'}
+                          >
+                            {isRevealed ? (
+                              <EyeOff className="w-3 h-3" />
+                            ) : (
+                              <Eye className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => copyCredentials(u)}
-                    className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                    title="Copy Username & Password"
-                  >
-                    {copiedId === u.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedId === u.id ? 'Copied' : 'Copy Login'}</span>
-                  </button>
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          u.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        {u.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+                        <Target className="w-2.5 h-2.5" />
+                        {u.targetCalls}/day
+                      </span>
+                    </div>
+                  </div>
 
-                  <button
-                    onClick={() => {
-                      setResetUserId(resetUserId === u.id ? null : u.id);
-                      setNewPasswordInput('');
-                    }}
-                    className="p-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 cursor-pointer"
-                    title="Reset Password"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                  </button>
+                  {/* Row 2: Custom Role Toggle + Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                    {renderRoleSwitcher(u, isSelf)}
 
-                  {!isSelf && (
-                    <button
-                      onClick={() => onToggleUserActive(u.id)}
-                      className={`p-1.5 rounded-xl cursor-pointer ${
-                        u.isActive
-                          ? 'bg-rose-50 hover:bg-rose-100 text-rose-600'
-                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600'
-                      }`}
-                      title={u.isActive ? 'Deactivate User' : 'Activate User'}
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => copyCredentials(u)}
+                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                          copiedId === u.id
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                        title="Copy Username & Password"
+                      >
+                        {copiedId === u.id ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedId === u.id ? 'Copied' : 'Copy'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetUserId(resetUserId === u.id ? null : u.id);
+                          setNewPasswordInput('');
+                        }}
+                        className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                          resetUserId === u.id
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
+                        }`}
+                        title="Reset Password"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                      </button>
+
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleUserActive(u.id)}
+                          className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                            u.isActive
+                              ? 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200'
+                          }`}
+                          title={u.isActive ? 'Deactivate User' : 'Activate User'}
+                        >
+                          <Power className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Inline Password Reset */}
+                  {resetUserId === u.id && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        placeholder="Enter new password…"
+                        value={newPasswordInput}
+                        onChange={(e) => setNewPasswordInput(e.target.value)}
+                        className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newPasswordInput.trim()) return;
+                          onResetPassword(u.id, newPasswordInput.trim());
+                          setResetUserId(null);
+                          setNewPasswordInput('');
+                        }}
+                        className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                      >
+                        Save
+                      </button>
+                    </div>
                   )}
                 </div>
-              </div>
+              );
+            })}
+          </div>
 
-              {/* Inline Password Reset */}
-              {resetUserId === u.id && (
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="New password…"
-                    value={newPasswordInput}
-                    onChange={(e) => setNewPasswordInput(e.target.value)}
-                    className="flex-1 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-blue-400"
-                  />
-                  <button
-                    onClick={() => {
-                      if (!newPasswordInput.trim()) return;
-                      onResetPassword(u.id, newPasswordInput.trim());
-                      setResetUserId(null);
-                      setNewPasswordInput('');
-                    }}
-                    className="bg-[#0B1B3D] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
-                  >
-                    Save
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+          {/* Desktop Users Table */}
+          <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Account</th>
+                  <th className="py-3 px-3">Login &amp; Password</th>
+                  <th className="py-3 px-3">Role</th>
+                  <th className="py-3 px-3">Daily Target</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filteredUsers.map((u) => {
+                  const isSelf = u.id === currentUserId;
+                  const isRevealed = Boolean(revealedIds[u.id]);
+                  return (
+                    <React.Fragment key={`desk-user-${u.id}`}>
+                      <tr className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center gap-3">
+                            <div className="relative shrink-0">
+                              <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
+                                {u.avatar}
+                              </div>
+                              <span
+                                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                                  u.isActive ? 'bg-emerald-500' : 'bg-rose-400'
+                                }`}
+                              />
+                            </div>
+                            <div>
+                              <div className="font-bold text-slate-900 text-sm">
+                                {u.name}{' '}
+                                {isSelf && (
+                                  <span className="text-[11px] text-blue-600 font-semibold">
+                                    (You)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3 px-3 align-middle font-mono">
+                          <div className="font-semibold text-slate-800">@{u.username}</div>
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                            <span>{isRevealed ? u.password : '••••••••'}</span>
+                            <button
+                              type="button"
+                              onClick={() => toggleReveal(u.id)}
+                              className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                              title={isRevealed ? 'Hide password' : 'Show password'}
+                            >
+                              {isRevealed ? (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="py-3 px-3 align-middle">
+                          {renderRoleSwitcher(u, isSelf)}
+                        </td>
+
+                        <td className="py-3 px-3 align-middle font-bold text-slate-700 tabular-nums">
+                          {u.targetCalls} calls/day
+                        </td>
+
+                        <td className="py-3 px-3 align-middle">
+                          <span
+                            className={`inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              u.isActive
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {u.isActive ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => copyCredentials(u)}
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                copiedId === u.id
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {copiedId === u.id ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              <span>{copiedId === u.id ? 'Copied' : 'Copy Login'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetUserId(resetUserId === u.id ? null : u.id);
+                                setNewPasswordInput('');
+                              }}
+                              className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 cursor-pointer"
+                              title="Reset Password"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                            </button>
+
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleUserActive(u.id)}
+                                className={`p-1.5 rounded-lg border cursor-pointer ${
+                                  u.isActive
+                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200'
+                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200'
+                                }`}
+                                title={u.isActive ? 'Deactivate User' : 'Activate User'}
+                              >
+                                <Power className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {resetUserId === u.id && (
+                        <tr className="bg-blue-50/40">
+                          <td colSpan={6} className="px-4 py-2.5">
+                            <div className="flex items-center gap-2 max-w-md ml-auto">
+                              <input
+                                type="text"
+                                placeholder={`New password for ${u.name}…`}
+                                value={newPasswordInput}
+                                onChange={(e) => setNewPasswordInput(e.target.value)}
+                                className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-400"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!newPasswordInput.trim()) return;
+                                  onResetPassword(u.id, newPasswordInput.trim());
+                                  setResetUserId(null);
+                                  setNewPasswordInput('');
+                                }}
+                                className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                              >
+                                Save Password
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {/* Create User Modal */}
       {showCreateModal && (
@@ -247,7 +604,7 @@ export default function AdminUsersView({
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="p-1.5 rounded-xl bg-slate-100 text-slate-500"
+                className="p-1.5 rounded-xl bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -299,14 +656,32 @@ export default function AdminUsersView({
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">Role</label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold bg-white outline-none focus:border-blue-400"
-                  >
-                    <option value="employee">Normal Employee</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                  <div className="grid grid-cols-2 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setRole('employee')}
+                      className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        role === 'employee'
+                          ? 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      <User className="w-3 h-3" />
+                      Staff
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRole('admin')}
+                      className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        role === 'admin'
+                          ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      <Shield className="w-3 h-3" />
+                      Admin
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">Daily Call Target</label>
