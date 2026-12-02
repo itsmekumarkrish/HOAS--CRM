@@ -95,11 +95,11 @@ export default function HomePage() {
     }
   };
 
-  const reloadIfNewerBuild = (serverBuildId?: string) => {
+  const reloadIfNewerBuild = (serverBuildId?: string, force = false) => {
     if (!serverBuildId || !CURRENT_APP_BUILD || serverBuildId === CURRENT_APP_BUILD) return false;
-    if (isPostCallOpenRef.current) return false;
+    if (!force && isPostCallOpenRef.current) return false;
     try {
-      if (sessionStorage.getItem('hoas_reloaded_build') === serverBuildId) return false;
+      if (!force && sessionStorage.getItem('hoas_reloaded_build') === serverBuildId) return false;
       sessionStorage.setItem('hoas_reloaded_build', serverBuildId);
     } catch {
       // ignore sessionStorage failure
@@ -169,12 +169,12 @@ export default function HomePage() {
     }
   };
 
-  const refreshFromCloud = async (activeSessionId?: string | null) => {
+  const refreshFromCloud = async (activeSessionId?: string | null, forceReload = false) => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const res = await fetch('/api/crm/bootstrap', { cache: 'no-store' });
       const data = res.ok ? await res.json() : null;
-      if (reloadIfNewerBuild(data?.buildId)) return;
+      if (reloadIfNewerBuild(data?.buildId, forceReload)) return;
       if (!data?.success || data.source !== 'postgres') return;
       applyCloudPayload(data, activeSessionId);
     } catch {
@@ -598,9 +598,13 @@ export default function HomePage() {
       showToast('You are offline. Changes will sync when reconnected.');
     };
 
+    (window as unknown as { hoasCheckAppUpdate?: () => void }).hoasCheckAppUpdate = () => {
+      void syncPulseFromCloud();
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
+      delete (window as unknown as { hoasCheckAppUpdate?: () => void }).hoasCheckAppUpdate;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -1363,7 +1367,7 @@ export default function HomePage() {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
-      await refreshFromCloud(currentUser.id);
+      await refreshFromCloud(currentUser.id, true);
       showToast('Synced with latest live CRM!');
     } finally {
       setIsRefreshingApp(false);

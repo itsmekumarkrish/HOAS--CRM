@@ -33,12 +33,19 @@ class MainActivity : AppCompatActivity() {
         val callback = fileUploadCallback
         fileUploadCallback = null
         if (callback == null) return@registerForActivityResult
-        val uri = result.data?.data
-        if (result.resultCode == RESULT_OK && uri != null) {
-            callback.onReceiveValue(arrayOf(uri))
-        } else {
-            callback.onReceiveValue(null)
+        var uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        if (uris == null && result.resultCode == RESULT_OK) {
+            val single = result.data?.data
+            if (single != null) {
+                uris = arrayOf(single)
+            } else {
+                val clip = result.data?.clipData
+                if (clip != null && clip.itemCount > 0) {
+                    uris = Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                }
+            }
         }
+        callback.onReceiveValue(uris)
     }
 
     private val permissionLauncher = registerForActivityResult(
@@ -105,11 +112,32 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileUploadCallback?.onReceiveValue(null)
                 fileUploadCallback = filePathCallback
-                val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "*/*"
+                val acceptTypes = fileChooserParams?.acceptTypes
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList()
+                val mimeType = if (acceptTypes.size == 1) acceptTypes[0] else "image/*"
+                val baseIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType
                 }
-                fileChooserLauncher.launch(intent)
-                return true
+                val intent = try {
+                    fileChooserParams?.createIntent() ?: baseIntent
+                } catch (_: Exception) {
+                    baseIntent
+                }
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "Select Photo"))
+                    true
+                } catch (_: Exception) {
+                    try {
+                        fileChooserLauncher.launch(baseIntent)
+                        true
+                    } catch (_: Exception) {
+                        fileUploadCallback?.onReceiveValue(null)
+                        fileUploadCallback = null
+                        false
+                    }
+                }
             }
         }
 

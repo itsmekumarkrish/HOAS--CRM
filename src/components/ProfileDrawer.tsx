@@ -37,7 +37,16 @@ async function prepareAvatarFile(file: File): Promise<File> {
   }
 
   return new Promise((resolve) => {
+    let settled = false;
     const objectUrl = URL.createObjectURL(file);
+    const done = (out: File) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(objectUrl);
+      resolve(out);
+    };
+    const timer = window.setTimeout(() => done(file), 5000);
     const img = new Image();
     img.onload = () => {
       try {
@@ -50,8 +59,7 @@ async function prepareAvatarFile(file: File): Promise<File> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          resolve(file);
+          done(file);
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
@@ -59,8 +67,7 @@ async function prepareAvatarFile(file: File): Promise<File> {
         canvas.toBlob(
           (pngOrJpgBlob) => {
             if (pngOrJpgBlob && pngOrJpgBlob.size <= 700_000) {
-              URL.revokeObjectURL(objectUrl);
-              resolve(
+              done(
                 new File([pngOrJpgBlob], file.name.replace(/\.[^.]+$/, preferPng ? '.png' : '.jpg'), {
                   type: preferPng ? 'image/png' : 'image/jpeg',
                 })
@@ -70,15 +77,14 @@ async function prepareAvatarFile(file: File): Promise<File> {
             // Fallback to JPEG compression if PNG exceeded 700KB
             canvas.toBlob(
               (jpgBlob) => {
-                URL.revokeObjectURL(objectUrl);
                 if (jpgBlob) {
-                  resolve(
+                  done(
                     new File([jpgBlob], file.name.replace(/\.[^.]+$/, '.jpg'), {
                       type: 'image/jpeg',
                     })
                   );
                 } else {
-                  resolve(file);
+                  done(file);
                 }
               },
               'image/jpeg',
@@ -89,14 +95,10 @@ async function prepareAvatarFile(file: File): Promise<File> {
           0.86
         );
       } catch {
-        URL.revokeObjectURL(objectUrl);
-        resolve(file);
+        done(file);
       }
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(file);
-    };
+    img.onerror = () => done(file);
     img.src = objectUrl;
   });
 }
@@ -292,38 +294,34 @@ export default function ProfileDrawer({
         <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white shrink-0 border-b border-blue-900/40">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="relative shrink-0">
+              <div
+                className={`relative w-16 h-16 shrink-0 group ${
+                  isUploadingPhoto ? 'opacity-70 pointer-events-none' : ''
+                }`}
+              >
+                {currentUser.photoUrl && failedPhotoUrl !== currentUser.photoUrl ? (
+                  <img
+                    src={currentUser.photoUrl}
+                    alt={currentUser.name}
+                    onError={() => setFailedPhotoUrl(currentUser.photoUrl || null)}
+                    className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 bg-white shadow-md group-hover:opacity-90 transition-opacity"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white/25 flex items-center justify-center text-xl font-extrabold text-white shadow-md group-hover:bg-blue-500 transition-colors">
+                    {currentUser.avatar}
+                  </div>
+                )}
+                <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-[#0B1B3D] group-hover:bg-blue-50 shadow-md flex items-center justify-center border border-slate-200 pointer-events-none">
+                  <Camera className="w-3.5 h-3.5" />
+                </span>
                 <input
-                  id="profile-photo-upload"
                   type="file"
                   accept="image/*"
                   disabled={isUploadingPhoto}
                   onChange={handlePhotoChange}
-                  className="sr-only"
+                  aria-label="Upload Profile Photo"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:pointer-events-none"
                 />
-                <label
-                  htmlFor="profile-photo-upload"
-                  title="Change Profile Photo"
-                  className={`relative block cursor-pointer group ${
-                    isUploadingPhoto ? 'opacity-70 pointer-events-none' : ''
-                  }`}
-                >
-                  {currentUser.photoUrl && failedPhotoUrl !== currentUser.photoUrl ? (
-                    <img
-                      src={currentUser.photoUrl}
-                      alt={currentUser.name}
-                      onError={() => setFailedPhotoUrl(currentUser.photoUrl || null)}
-                      className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 bg-white shadow-md group-hover:opacity-90 transition-opacity"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white/25 flex items-center justify-center text-xl font-extrabold text-white shadow-md group-hover:bg-blue-500 transition-colors">
-                      {currentUser.avatar}
-                    </div>
-                  )}
-                  <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-[#0B1B3D] group-hover:bg-blue-50 shadow-md flex items-center justify-center border border-slate-200">
-                    <Camera className="w-3.5 h-3.5" />
-                  </span>
-                </label>
               </div>
 
               <div className="min-w-0">
@@ -347,15 +345,24 @@ export default function ProfileDrawer({
                     <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
                     {statusMeta.label}
                   </span>
-                  <label
-                    htmlFor="profile-photo-upload"
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/15 cursor-pointer transition-colors ${
+                  <span
+                    className={`relative overflow-hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer transition-colors ${
                       isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
                     }`}
                   >
-                    <Camera className="w-2.5 h-2.5" />
-                    <span>{currentUser.photoUrl ? 'Change Photo' : 'Add Photo'}</span>
-                  </label>
+                    <Camera className="w-2.5 h-2.5 pointer-events-none" />
+                    <span className="pointer-events-none">
+                      {currentUser.photoUrl ? 'Change Photo' : 'Add Photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUploadingPhoto}
+                      onChange={handlePhotoChange}
+                      aria-label="Change Profile Photo"
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:pointer-events-none"
+                    />
+                  </span>
                 </div>
               </div>
             </div>

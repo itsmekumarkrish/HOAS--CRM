@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hoas-crm-v2';
+const CACHE_NAME = 'hoas-crm-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
