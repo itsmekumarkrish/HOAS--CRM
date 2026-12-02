@@ -862,7 +862,7 @@ export default function RunoLeadBuckets({
                           {/* Column 3: Stay & Income (Standard) OR Stage & Verification (Paid Tab) */}
                           {activeBucket === 'closed' ? (
                             <td className="py-3.5 px-3 align-middle">
-                              <div className="space-y-1.5 max-w-[185px]">
+                              <div className="space-y-1.5 w-fit">
                                 <div className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
                                   <CheckCircle2 className="w-3 h-3 text-teal-600 shrink-0" />
                                   <span className="truncate">₹9,999 Subscription Paid</span>
@@ -908,7 +908,7 @@ export default function RunoLeadBuckets({
                             </td>
                           ) : (
                             <td className="py-3.5 px-3 align-middle">
-                              <div className="space-y-1.5 max-w-[185px]">
+                              <div className="space-y-1.5 w-fit">
                                 <div className="relative inline-block max-w-full">
                                   <select
                                     value={lead.disposition ?? ''}
@@ -929,8 +929,13 @@ export default function RunoLeadBuckets({
                                   </select>
                                   <ChevronDown className="w-3 h-3 text-current opacity-70 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                 </div>
-                                <div className="flex items-center justify-between gap-2 bg-slate-50/90 border border-slate-200/70 rounded-lg px-2 py-1">
-                                  <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+                                <div className="flex items-center justify-between gap-2 bg-slate-50/90 border border-slate-200/70 rounded-lg px-2 py-1 whitespace-nowrap">
+                                  <TrustScoreBar
+                                    score={effectiveTrustScore}
+                                    compact
+                                    showUnmarked
+                                    hideValue={Boolean(!isPaidLead && onTrustScoreChange)}
+                                  />
                                   {isPaidLead ? (
                                     <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 shrink-0">
                                       <CheckCircle2 className="w-2.5 h-2.5" />

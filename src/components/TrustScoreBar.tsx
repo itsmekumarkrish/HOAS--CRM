@@ -8,6 +8,7 @@ interface TrustScoreBarProps {
   compact?: boolean;
   label?: string;
   showUnmarked?: boolean;
+  hideValue?: boolean;
   className?: string;
 }
 
@@ -55,6 +56,7 @@ export default function TrustScoreBar({
   compact = false,
   label = 'Trust Score',
   showUnmarked = false,
+  hideValue = false,
   className = '',
 }: TrustScoreBarProps) {
   const hasScore = score !== undefined && score !== null && Number.isFinite(score);
@@ -65,7 +67,7 @@ export default function TrustScoreBar({
 
   if (compact) {
     return (
-      <div className={`inline-flex items-center gap-1.5 min-w-[92px] ${className}`}>
+      <div className={`inline-flex items-center gap-1.5 ${hideValue ? '' : 'min-w-[88px]'} ${className}`}>
         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight shrink-0">
           Trust
         </span>
@@ -75,9 +77,11 @@ export default function TrustScoreBar({
             style={{ width: `${hasScore ? Math.max(safeScore, 6) : 0}%` }}
           />
         </div>
-        <span className={`text-[10px] font-extrabold tabular-nums shrink-0 ${meta.textClass}`}>
-          {hasScore ? `${safeScore}%` : '—'}
-        </span>
+        {!hideValue && (
+          <span className={`text-[10px] font-extrabold tabular-nums shrink-0 ${meta.textClass}`}>
+            {hasScore ? `${safeScore}%` : '—'}
+          </span>
+        )}
       </div>
     );
   }
