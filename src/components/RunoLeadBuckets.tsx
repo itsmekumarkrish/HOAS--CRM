@@ -18,7 +18,6 @@ import {
   FileText,
   ExternalLink,
   CheckCircle2,
-  Upload,
 } from 'lucide-react';
 import { CallLog, InvoiceRequest, Lead, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -26,6 +25,7 @@ import { normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
+import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
 
 export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
 
@@ -546,7 +546,7 @@ interface RunoLeadBucketsProps {
     file?: File
   ) => Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null>;
   invoiceRequests?: InvoiceRequest[];
-  onRequestInvoice?: (payload: InvoiceRequestInput) => void;
+  onRequestInvoice?: (payload: RequestInvoiceModalPayload) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -566,57 +566,9 @@ export default function RunoLeadBuckets({
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
   const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
-  const [invAmount, setInvAmount] = useState('₹9,999 + GST');
-  const [invPaymentRef, setInvPaymentRef] = useState('');
-  const [invScreenshotFile, setInvScreenshotFile] = useState<File | null>(null);
-  const [invNotes, setInvNotes] = useState('');
-  const [isSubmittingInvoice, setIsSubmittingInvoice] = useState(false);
 
   const openInvoiceModal = (lead: Lead) => {
     setInvoiceModalLead(lead);
-    setInvAmount('₹9,999 + GST');
-    setInvPaymentRef(lead.paymentRef || '');
-    setInvScreenshotFile(null);
-    setInvNotes('');
-    setIsSubmittingInvoice(false);
-  };
-
-  const handleSubmitInvoiceRequest = async () => {
-    if (!invoiceModalLead || !onRequestInvoice || isSubmittingInvoice) return;
-    setIsSubmittingInvoice(true);
-    try {
-      let screenshotUrl = invoiceModalLead.paymentScreenshotUrl;
-      let screenshotName = invoiceModalLead.paymentScreenshotName;
-      const trimmedRef = invPaymentRef.trim();
-      const shouldSaveProof =
-        Boolean(invScreenshotFile) ||
-        (trimmedRef !== (invoiceModalLead.paymentRef || '') && trimmedRef.length > 0);
-
-      if (shouldSaveProof && onSavePaymentProof) {
-        const res = await onSavePaymentProof(
-          invoiceModalLead.id,
-          trimmedRef || undefined,
-          invScreenshotFile || undefined
-        );
-        if (res?.paymentScreenshotUrl) screenshotUrl = res.paymentScreenshotUrl;
-        if (res?.paymentScreenshotName) screenshotName = res.paymentScreenshotName;
-      }
-
-      onRequestInvoice({
-        leadId: invoiceModalLead.id,
-        customerName: invoiceModalLead.name,
-        customerPhone: invoiceModalLead.phone,
-        customerEmail: invoiceModalLead.email,
-        amountLabel: invAmount.trim() || '₹9,999 + GST',
-        paymentRef: trimmedRef || invoiceModalLead.paymentRef || undefined,
-        paymentScreenshotUrl: screenshotUrl,
-        paymentScreenshotName: screenshotName,
-        notes: invNotes.trim() || undefined,
-      });
-      setInvoiceModalLead(null);
-    } finally {
-      setIsSubmittingInvoice(false);
-    }
   };
 
   useEffect(() => {
@@ -895,9 +847,12 @@ export default function RunoLeadBuckets({
                                 Owner: <strong className="text-slate-700">{lead.assignedAgent || 'Unassigned'}</strong>
                               </span>
                               {activeBucket === 'closed' && (lead.propertyInterest || lead.budget) && (
-                                <span className="text-[10px] text-slate-500 truncate max-w-full">
-                                  {lead.propertyInterest || lead.budget}
-                                </span>
+                                <div className="text-[10px] text-slate-600 leading-snug space-y-0.5">
+                                  {lead.propertyInterest && <div>{lead.propertyInterest}</div>}
+                                  {lead.budget && (
+                                    <div className="font-bold text-slate-800">{lead.budget}</div>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -1345,127 +1300,13 @@ export default function RunoLeadBuckets({
       )}
 
       {/* ── Request Payment Invoice Modal (Employee → Accounts / Admin) ── */}
-      {invoiceModalLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-            <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-sm">Request Payment Invoice to Accounts</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInvoiceModalLead(null)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3.5 text-xs">
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1">
-                <div className="font-bold text-slate-900 text-sm">{invoiceModalLead.name}</div>
-                <div className="font-mono text-slate-600">{invoiceModalLead.phone}</div>
-                {invoiceModalLead.email && (
-                  <div className="text-slate-500">{invoiceModalLead.email}</div>
-                )}
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Subscription / Payment Amount *
-                </label>
-                <input
-                  type="text"
-                  value={invAmount}
-                  onChange={(e) => setInvAmount(e.target.value)}
-                  placeholder="e.g. ₹9,999 + GST"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Payment Reference Number / UTR
-                </label>
-                <input
-                  type="text"
-                  value={invPaymentRef}
-                  onChange={(e) => setInvPaymentRef(e.target.value)}
-                  placeholder="e.g. UPI Ref 4329812 / Razorpay / NEFT"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Payment Screenshot (Image / PDF)
-                </label>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {invScreenshotFile
-                        ? invScreenshotFile.name
-                        : invoiceModalLead.paymentScreenshotUrl
-                        ? 'Replace Uploaded Screenshot'
-                        : 'Upload Payment Screenshot'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*,application/pdf"
-                      className="hidden"
-                      onChange={(e) => setInvScreenshotFile(e.target.files?.[0] || null)}
-                    />
-                  </label>
-                  {invoiceModalLead.paymentScreenshotUrl && !invScreenshotFile && (
-                    <a
-                      href={invoiceModalLead.paymentScreenshotUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Current Saved
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Notes for Accounts (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={invNotes}
-                  onChange={(e) => setInvNotes(e.target.value)}
-                  placeholder="e.g. Customer needs GST invoice on WhatsApp & email…"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 resize-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setInvoiceModalLead(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmittingInvoice}
-                  onClick={handleSubmitInvoiceRequest}
-                  className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] disabled:opacity-60 text-white font-bold shadow cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <FileText className="w-3.5 h-3.5 text-emerald-400" />
-                  {isSubmittingInvoice ? 'Sending…' : 'Send Request'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {onRequestInvoice && (
+        <RequestInvoiceModal
+          lead={invoiceModalLead}
+          onClose={() => setInvoiceModalLead(null)}
+          onSavePaymentProof={onSavePaymentProof}
+          onSubmit={onRequestInvoice}
+        />
       )}
     </div>
   );

@@ -1557,6 +1557,7 @@ export default function HomePage() {
         leads={leads}
         calls={calls}
         invoiceRequests={invoiceRequests}
+        onSavePaymentProof={handleSavePaymentProof}
         onRequestInvoice={handleRequestInvoice}
         onClose={() => setHistoryTarget(null)}
         onCallLead={handleStartSimCall}

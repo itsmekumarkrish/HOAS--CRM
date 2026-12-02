@@ -26,6 +26,8 @@ import { normalizePhone10 } from '@/lib/followUps';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
+import PaymentProofControl from '@/components/PaymentProofControl';
+import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
 
 export interface CustomerHistoryTarget {
   phone: string;
@@ -37,15 +39,12 @@ interface CustomerHistoryModalProps {
   leads: Lead[];
   calls: CallLog[];
   invoiceRequests?: InvoiceRequest[];
-  onRequestInvoice?: (payload: {
-    leadId: string;
-    customerName: string;
-    customerPhone: string;
-    customerEmail?: string;
-    amountLabel: string;
-    paymentRef?: string;
-    notes?: string;
-  }) => void;
+  onSavePaymentProof?: (
+    leadId: string,
+    paymentRef?: string,
+    file?: File
+  ) => Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null>;
+  onRequestInvoice?: (payload: RequestInvoiceModalPayload) => void;
   onClose: () => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onEditCall?: (call: CallLog) => void;
@@ -85,12 +84,14 @@ export default function CustomerHistoryModal({
   leads,
   calls,
   invoiceRequests = [],
+  onSavePaymentProof,
   onRequestInvoice,
   onClose,
   onCallLead,
   onEditCall,
 }: CustomerHistoryModalProps) {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
 
   const phoneKey = normalizePhone10(target?.phone || '');
 
@@ -151,7 +152,16 @@ export default function CustomerHistoryModal({
       c.disposition !== 'rnr' &&
       c.disposition !== 'busy'
   ).length;
-  const recordedCount = chronologicalCalls.filter((c) => c.hasRecording && c.recordingUrl).length;
+  const recordedCount = chronologicalCalls.filter(
+    (c) =>
+      Boolean(
+        c.hasRecording &&
+          c.recordingUrl &&
+          (c.recordingUrl.startsWith('blob:') ||
+            c.recordingUrl.startsWith('data:') ||
+            (c.recordingUrl.startsWith('http') && !c.recordingUrl.includes('cdn.keyown.com')))
+      )
+  ).length;
 
   const numberedCalls = chronologicalCalls.map((call, idx) => ({
     call,
@@ -324,42 +334,19 @@ export default function CustomerHistoryModal({
                       />
                     </div>
                     {isPaid && matchedLead && (
-                      <div className="border-t border-slate-100 pt-2.5 space-y-2">
-                        {(matchedLead.paymentRef || matchedLead.paymentScreenshotUrl) && (
-                          <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200/80 rounded-xl px-3 py-1.5 text-[11px] flex-wrap">
-                            {matchedLead.paymentRef ? (
-                              <span className="font-mono font-bold text-indigo-800">
-                                Ref: {matchedLead.paymentRef}
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">Payment screenshot uploaded</span>
-                            )}
-                            {matchedLead.paymentScreenshotUrl && (
-                              <a
-                                href={matchedLead.paymentScreenshotUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                                View Screenshot
-                              </a>
-                            )}
-                          </div>
-                        )}
+                      <div className="border-t border-slate-100 pt-2.5 space-y-2.5">
+                        <div className="bg-teal-50/60 border border-teal-200/80 rounded-xl p-2.5">
+                          <PaymentProofControl
+                            lead={matchedLead}
+                            compact
+                            onSavePaymentProof={onSavePaymentProof}
+                          />
+                        </div>
                         {!matchedInvoice ? (
                           onRequestInvoice ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                onRequestInvoice({
-                                  leadId: matchedLead.id,
-                                  customerName: matchedLead.name,
-                                  customerPhone: matchedLead.phone,
-                                  customerEmail: matchedLead.email,
-                                  amountLabel: '₹9,999 + GST',
-                                })
-                              }
+                              onClick={() => setInvoiceModalLead(matchedLead)}
                               className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white transition-colors cursor-pointer"
                             >
                               <FileText className="w-3.5 h-3.5 text-emerald-400" />
@@ -531,35 +518,48 @@ export default function CustomerHistoryModal({
                           </div>
                         </div>
 
-                        {/* Outcome + Tags */}
-                        {(callDisp ||
-                          call.trustScore !== undefined ||
-                          (call.tags && call.tags.length > 0)) && (
-                          <div className="space-y-1.5">
-                            {(callDisp || (call.tags && call.tags.length > 0)) && (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {callDisp && (
-                                  <span
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${callDisp.badge}`}
-                                  >
-                                    {callDisp.label}
-                                  </span>
-                                )}
-                                {call.tags?.map((t) => (
-                                  <span
-                                    key={t}
-                                    className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg"
-                                  >
-                                    {t}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            {call.trustScore !== undefined && call.trustScore !== null && (
-                              <TrustScoreBar score={call.trustScore} compact />
-                            )}
-                          </div>
-                        )}
+                        {/* Outcome + Tags + Trust Score */}
+                        {(() => {
+                          const callTrust =
+                            call.trustScore !== undefined && call.trustScore !== null
+                              ? call.trustScore
+                              : call.disposition === 'closed_won'
+                              ? 100
+                              : undefined;
+                          if (
+                            !callDisp &&
+                            callTrust === undefined &&
+                            (!call.tags || call.tags.length === 0)
+                          ) {
+                            return null;
+                          }
+                          return (
+                            <div className="space-y-1.5">
+                              {(callDisp || (call.tags && call.tags.length > 0)) && (
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {callDisp && (
+                                    <span
+                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${callDisp.badge}`}
+                                    >
+                                      {callDisp.label}
+                                    </span>
+                                  )}
+                                  {call.tags?.map((t) => (
+                                    <span
+                                      key={t}
+                                      className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg"
+                                    >
+                                      {t}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {callTrust !== undefined && (
+                                <TrustScoreBar score={callTrust} compact />
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* Call Recording Player (if audio exists) */}
                         {call.hasRecording && call.recordingUrl ? (
@@ -616,6 +616,14 @@ export default function CustomerHistoryModal({
         </div>
       </div>
       </div>
+      {onRequestInvoice && (
+        <RequestInvoiceModal
+          lead={invoiceModalLead}
+          onClose={() => setInvoiceModalLead(null)}
+          onSavePaymentProof={onSavePaymentProof}
+          onSubmit={onRequestInvoice}
+        />
+      )}
     </div>
   );
 }
