@@ -28,6 +28,7 @@ import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFi
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import AdminRequestsBox from '@/components/AdminRequestsBox';
+import UserAvatar from '@/components/UserAvatar';
 
 interface RunoDashboardProps {
   currentUser: CRMUser;
@@ -502,15 +503,17 @@ export default function RunoDashboard({
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <span className="relative shrink-0">
-                                <span
-                                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                                <UserAvatar
+                                  name={emp.name}
+                                  avatar={emp.avatar}
+                                  photoUrl={empUser?.photoUrl || emp.photoUrl}
+                                  sizeClass="w-6 h-6 text-[10px]"
+                                  fallbackClass={
                                     active
                                       ? 'bg-blue-600 text-white'
                                       : 'bg-slate-200 text-slate-700'
-                                  }`}
-                                >
-                                  {emp.avatar}
-                                </span>
+                                  }
+                                />
                                 <span
                                   className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white ${empBadge.dotClass}`}
                                 />
@@ -1012,9 +1015,12 @@ export default function RunoDashboard({
                 >
                   {/* Avatar */}
                   <div className="relative shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
-                      {agent.avatar}
-                    </div>
+                    <UserAvatar
+                      name={agent.name}
+                      avatar={agent.avatar}
+                      photoUrl={empUser?.photoUrl || agent.photoUrl}
+                      sizeClass="w-9 h-9 text-xs"
+                    />
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
                     />
@@ -1407,9 +1413,12 @@ export default function RunoDashboard({
                       }`}
                     >
                       <div className="relative shrink-0">
-                        <div className="w-8 h-8 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-[11px] font-bold">
-                          {agent.avatar}
-                        </div>
+                        <UserAvatar
+                          name={agent.name}
+                          avatar={agent.avatar}
+                          photoUrl={empUser?.photoUrl || agent.photoUrl}
+                          sizeClass="w-8 h-8 text-[11px]"
+                        />
                         <span
                           className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
                         />

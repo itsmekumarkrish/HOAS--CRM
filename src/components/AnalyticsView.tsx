@@ -20,6 +20,7 @@ import { formatDuration } from '@/lib/utils';
 import { computeEmployeeReports, isConnectedCall } from '@/lib/employeeStats';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import UserAvatar from '@/components/UserAvatar';
 
 interface AnalyticsViewProps {
   calls: CallLog[];
@@ -331,9 +332,12 @@ export default function AnalyticsView({
                 {/* Header row */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                      {agent.avatar}
-                    </div>
+                    <UserAvatar
+                      name={agent.name}
+                      avatar={agent.avatar}
+                      photoUrl={agent.photoUrl}
+                      sizeClass="w-9 h-9 text-xs"
+                    />
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5 truncate">
                         <span>{agent.name}</span>

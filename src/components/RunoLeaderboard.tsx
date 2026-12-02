@@ -12,6 +12,7 @@ import {
 import { CallLog, CRMUser, Lead } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import UserAvatar from '@/components/UserAvatar';
 
 type SortKey = 'calls' | 'talktime' | 'sitevisits';
 
@@ -125,9 +126,14 @@ export default function RunoLeaderboard({
         {topAgent && (
           <div className="mt-4 bg-white/10 rounded-2xl p-3.5 flex items-center gap-3 relative z-10">
             <div className="relative">
-              <div className="w-12 h-12 rounded-full bg-amber-500/30 border-2 border-amber-400 flex items-center justify-center text-sm font-extrabold text-amber-200">
-                {topAgent.avatar}
-              </div>
+              <UserAvatar
+                name={topAgent.name}
+                avatar={topAgent.avatar}
+                photoUrl={topAgent.photoUrl}
+                sizeClass="w-12 h-12 text-sm"
+                fallbackClass="bg-amber-500/30 border-2 border-amber-400 text-amber-200 font-extrabold"
+                imgClassName="border-2 border-amber-400 bg-white"
+              />
               <div className="absolute -top-1 -right-1 text-base">🥇</div>
             </div>
             <div className="flex-1 min-w-0">
@@ -183,9 +189,12 @@ export default function RunoLeaderboard({
               <div className="flex items-center gap-3">
                 <span className="text-xl w-6 text-center shrink-0">{medals[idx] ?? `#${idx + 1}`}</span>
                 <div className="relative shrink-0">
-                  <div className="w-10 h-10 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
-                    {agent.avatar}
-                  </div>
+                  <UserAvatar
+                    name={agent.name}
+                    avatar={agent.avatar}
+                    photoUrl={agent.photoUrl}
+                    sizeClass="w-10 h-10 text-xs"
+                  />
                   <span
                     className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
                       agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'

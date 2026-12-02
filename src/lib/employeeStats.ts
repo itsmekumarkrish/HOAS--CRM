@@ -4,6 +4,7 @@ export interface EmployeeReportRow {
   id: string;
   name: string;
   avatar: string;
+  photoUrl?: string;
   role: 'admin' | 'employee';
   isActive: boolean;
   totalCalls: number;
@@ -143,6 +144,7 @@ export function computeEmployeeReports(
         id: u.id,
         name: u.name,
         avatar: u.avatar,
+        photoUrl: u.photoUrl,
         role: u.role,
         isActive: u.isActive,
         totalCalls,

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CRMUser, UserRole } from '@/types/crm';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
+import UserAvatar from '@/components/UserAvatar';
 
 interface AdminUsersViewProps {
   users: CRMUser[];
@@ -281,9 +282,12 @@ export default function AdminUsersView({
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="relative shrink-0">
-                        <div className="w-10 h-10 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
-                          {u.avatar}
-                        </div>
+                        <UserAvatar
+                          name={u.name}
+                          avatar={u.avatar}
+                          photoUrl={u.photoUrl}
+                          sizeClass="w-10 h-10 text-xs"
+                        />
                         <span
                           className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
                             u.isActive ? 'bg-emerald-500' : 'bg-rose-400'
@@ -460,9 +464,12 @@ export default function AdminUsersView({
                         <td className="py-3 px-4 align-middle">
                           <div className="flex items-center gap-3">
                             <div className="relative shrink-0">
-                              <div className="w-9 h-9 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center text-xs font-bold">
-                                {u.avatar}
-                              </div>
+                              <UserAvatar
+                                name={u.name}
+                                avatar={u.avatar}
+                                photoUrl={u.photoUrl}
+                                sizeClass="w-9 h-9 text-xs"
+                              />
                               <span
                                 className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
                                   u.isActive ? 'bg-emerald-500' : 'bg-rose-400'
