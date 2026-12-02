@@ -104,10 +104,10 @@ export default function TrustScoreBar({
           </span>
         </div>
       </div>
-      <div className="w-full h-2 rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
+      <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-300 ${meta.barClass}`}
-          style={{ width: `${hasScore ? Math.max(safeScore, safeScore > 0 ? 4 : 0) : 0}%` }}
+          style={{ width: `${hasScore ? Math.max(safeScore, 4) : 0}%` }}
         />
       </div>
     </div>
