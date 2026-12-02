@@ -13,6 +13,7 @@ import { Lead } from '@/types/crm';
 interface PaymentProofControlProps {
   lead: Lead;
   compact?: boolean;
+  fullWidth?: boolean;
   onSavePaymentProof?: (
     leadId: string,
     paymentRef?: string,
@@ -23,6 +24,7 @@ interface PaymentProofControlProps {
 export default function PaymentProofControl({
   lead,
   compact = false,
+  fullWidth = false,
   onSavePaymentProof,
 }: PaymentProofControlProps) {
   const [isEditingRef, setIsEditingRef] = useState(false);
@@ -104,7 +106,9 @@ export default function PaymentProofControl({
                   setRefInput('');
                   setIsEditingRef(true);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-dashed border-slate-300 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-dashed border-slate-300 px-2.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+                  fullWidth ? 'w-full justify-center' : ''
+                }`}
               >
                 <Pencil className="w-2.5 h-2.5 text-slate-400" />
                 Add Payment Ref No.
@@ -153,7 +157,9 @@ export default function PaymentProofControl({
               type="button"
               disabled={isUploadingShot}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer transition-colors disabled:opacity-60"
+              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer transition-colors disabled:opacity-60 ${
+                fullWidth ? 'w-full justify-center' : ''
+              }`}
             >
               <Upload className="w-3 h-3 shrink-0" />
               {isUploadingShot ? 'Uploading…' : 'Upload Payment Screenshot'}

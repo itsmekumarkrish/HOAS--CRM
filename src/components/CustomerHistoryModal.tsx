@@ -180,23 +180,65 @@ export default function CustomerHistoryModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col overflow-hidden">
       <div className="w-full h-full bg-slate-100 flex flex-col overflow-hidden">
-      {/* Compact Single-Row Header */}
+      {/* Responsive Header: Compact 2-Row Mobile + Single-Row Desktop */}
       <header className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5">
+        <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-3.5">
+          {/* Mobile Top Action Bar (< sm) */}
+          <div className="flex items-center justify-between gap-2 sm:hidden mb-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onCallLead) {
+                    onCallLead({ name: displayName, phone: displayPhone });
+                  } else {
+                    window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                Call Now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = encodeURIComponent(
+                    `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
+                  );
+                  window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                }}
+                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            {/* Left: Back + Identity + Source/Stage Badges */}
+            {/* Left: Desktop Back + Identity + Source/Stage Badges */}
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 mt-0.5 sm:mt-0"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="min-w-0 w-full">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                   <h2 className="font-extrabold text-base sm:text-lg leading-tight truncate">
                     {displayName}
                   </h2>
@@ -216,7 +258,7 @@ export default function CustomerHistoryModal({
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-blue-200">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-blue-200">
                   <span className="font-mono">{displayPhone}</span>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1">
@@ -227,8 +269,8 @@ export default function CustomerHistoryModal({
               </div>
             </div>
 
-            {/* Right: Quick Call & WhatsApp Actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Right: Quick Call & WhatsApp Actions (Desktop sm+) */}
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -238,7 +280,7 @@ export default function CustomerHistoryModal({
                     window.location.href = `tel:${displayPhone.replace(/[^\d+]/g, '')}`;
                   }
                 }}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Phone className="w-3.5 h-3.5" />
                 Call Now
@@ -251,7 +293,7 @@ export default function CustomerHistoryModal({
                   );
                   window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
                 }}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 WhatsApp
@@ -263,7 +305,7 @@ export default function CustomerHistoryModal({
 
       {/* Scrollable Workspace Body */}
       <div className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 pb-10">
+        <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 pb-20 sm:pb-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
             {/* Left Column (Desktop): Sticky Customer 360 Profile & Metrics */}
             <div className="lg:col-span-4 lg:sticky lg:top-6 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
@@ -339,6 +381,7 @@ export default function CustomerHistoryModal({
                           <PaymentProofControl
                             lead={matchedLead}
                             compact
+                            fullWidth
                             onSavePaymentProof={onSavePaymentProof}
                           />
                         </div>

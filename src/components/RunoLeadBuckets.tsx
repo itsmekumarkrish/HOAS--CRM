@@ -323,6 +323,7 @@ function LeadCard({
           <PaymentProofControl
             lead={lead}
             compact
+            fullWidth
             onSavePaymentProof={onSavePaymentProof}
           />
           <div className="pt-2 border-t border-teal-200/70 flex items-center justify-between gap-2 flex-wrap">
