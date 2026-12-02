@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Camera,
@@ -20,6 +20,87 @@ import { AttendanceRecord, CallLog, CRMUser, PresenceStatus } from '@/types/crm'
 import { PRESENCE_BADGE } from '@/lib/presence';
 import { filterCallsByDateRange } from '@/lib/dateFilter';
 
+interface UploadPhotoResult {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * Downscales oversized camera photos or logos to <= 512px cleanly so uploads stay fast and under serverless size limits.
+ */
+async function prepareAvatarFile(file: File): Promise<File> {
+  if (typeof window === 'undefined' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+    return file;
+  }
+  if (file.size <= 300_000) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 512;
+        const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const preferPng = file.type === 'image/png' || file.type === 'image/webp';
+        canvas.toBlob(
+          (pngOrJpgBlob) => {
+            if (pngOrJpgBlob && pngOrJpgBlob.size <= 700_000) {
+              URL.revokeObjectURL(objectUrl);
+              resolve(
+                new File([pngOrJpgBlob], file.name.replace(/\.[^.]+$/, preferPng ? '.png' : '.jpg'), {
+                  type: preferPng ? 'image/png' : 'image/jpeg',
+                })
+              );
+              return;
+            }
+            // Fallback to JPEG compression if PNG exceeded 700KB
+            canvas.toBlob(
+              (jpgBlob) => {
+                URL.revokeObjectURL(objectUrl);
+                if (jpgBlob) {
+                  resolve(
+                    new File([jpgBlob], file.name.replace(/\.[^.]+$/, '.jpg'), {
+                      type: 'image/jpeg',
+                    })
+                  );
+                } else {
+                  resolve(file);
+                }
+              },
+              'image/jpeg',
+              0.84
+            );
+          },
+          preferPng ? 'image/png' : 'image/jpeg',
+          0.86
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
+}
+
 interface ProfileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -34,7 +115,7 @@ interface ProfileDrawerProps {
     email?: string;
     designation?: string;
   }) => Promise<void> | void;
-  onUploadPhoto: (file: File) => Promise<void> | void;
+  onUploadPhoto: (file: File) => Promise<UploadPhotoResult | void> | UploadPhotoResult | void;
   onChangePassword: (newPassword: string) => Promise<void> | void;
   onLogout: () => void;
 }
@@ -62,6 +143,11 @@ export default function ProfileDrawer({
   const [emailError, setEmailError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [photoFeedback, setPhotoFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   const [showPasswordBox, setShowPasswordBox] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
@@ -69,8 +155,6 @@ export default function ProfileDrawer({
   const [confirmPwd, setConfirmPwd] = useState('');
   const [pwdError, setPwdError] = useState('');
   const [isSavingPwd, setIsSavingPwd] = useState(false);
-
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,12 +165,16 @@ export default function ProfileDrawer({
         (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')
     );
     setEmailError('');
+    setPhotoFeedback(null);
+    setFailedPhotoUrl(null);
     setShowPasswordBox(false);
     setCurrentPwd('');
     setNewPwd('');
     setConfirmPwd('');
     setPwdError('');
-  }, [isOpen, currentUser]);
+    // Only reset drawer inputs when opened or switched user, not on background sync ticks
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, currentUser.id]);
 
   if (!isOpen) return null;
 
@@ -121,13 +209,27 @@ export default function ProfileDrawer({
   );
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+    const input = e.currentTarget;
+    const rawFile = input.files?.[0];
+    if (!rawFile) return;
+    setPhotoFeedback(null);
     setIsUploadingPhoto(true);
     try {
-      await onUploadPhoto(file);
+      const readyFile = await prepareAvatarFile(rawFile);
+      const result = await onUploadPhoto(readyFile);
+      if (result && !result.ok) {
+        setPhotoFeedback({
+          type: 'error',
+          text: result.error || 'Could not upload photo. Try a smaller image.',
+        });
+      } else {
+        setFailedPhotoUrl(null);
+        setPhotoFeedback({ type: 'success', text: 'Profile photo updated.' });
+      }
+    } catch {
+      setPhotoFeedback({ type: 'error', text: 'Could not upload photo.' });
     } finally {
+      input.value = '';
       setIsUploadingPhoto(false);
     }
   };
@@ -192,32 +294,36 @@ export default function ProfileDrawer({
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative shrink-0">
                 <input
-                  ref={photoInputRef}
+                  id="profile-photo-upload"
                   type="file"
                   accept="image/*"
-                  onChange={handlePhotoChange}
-                  className="hidden"
-                />
-                {currentUser.photoUrl ? (
-                  <img
-                    src={currentUser.photoUrl}
-                    alt={currentUser.name}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 shadow-md"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white/25 flex items-center justify-center text-xl font-extrabold text-white shadow-md">
-                    {currentUser.avatar}
-                  </div>
-                )}
-                <button
-                  type="button"
                   disabled={isUploadingPhoto}
-                  onClick={() => photoInputRef.current?.click()}
-                  title="Upload Profile Photo"
-                  className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-[#0B1B3D] hover:bg-blue-50 shadow-md flex items-center justify-center border border-slate-200 cursor-pointer disabled:opacity-60"
+                  onChange={handlePhotoChange}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="profile-photo-upload"
+                  title="Change Profile Photo"
+                  className={`relative block cursor-pointer group ${
+                    isUploadingPhoto ? 'opacity-70 pointer-events-none' : ''
+                  }`}
                 >
-                  <Camera className="w-3.5 h-3.5" />
-                </button>
+                  {currentUser.photoUrl && failedPhotoUrl !== currentUser.photoUrl ? (
+                    <img
+                      src={currentUser.photoUrl}
+                      alt={currentUser.name}
+                      onError={() => setFailedPhotoUrl(currentUser.photoUrl || null)}
+                      className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 bg-white shadow-md group-hover:opacity-90 transition-opacity"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white/25 flex items-center justify-center text-xl font-extrabold text-white shadow-md group-hover:bg-blue-500 transition-colors">
+                      {currentUser.avatar}
+                    </div>
+                  )}
+                  <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-[#0B1B3D] group-hover:bg-blue-50 shadow-md flex items-center justify-center border border-slate-200">
+                    <Camera className="w-3.5 h-3.5" />
+                  </span>
+                </label>
               </div>
 
               <div className="min-w-0">
@@ -233,7 +339,7 @@ export default function ProfileDrawer({
                 <div className="text-xs text-blue-200 font-medium mt-0.5 truncate">
                   {designation || (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')}
                 </div>
-                <div className="flex items-center gap-2 mt-1.5">
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                   <span className="text-[11px] font-mono text-blue-300">
                     @{currentUser.username}
                   </span>
@@ -241,6 +347,15 @@ export default function ProfileDrawer({
                     <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
                     {statusMeta.label}
                   </span>
+                  <label
+                    htmlFor="profile-photo-upload"
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/15 cursor-pointer transition-colors ${
+                      isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
+                    }`}
+                  >
+                    <Camera className="w-2.5 h-2.5" />
+                    <span>{currentUser.photoUrl ? 'Change Photo' : 'Add Photo'}</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -256,7 +371,16 @@ export default function ProfileDrawer({
           </div>
           {isUploadingPhoto && (
             <p className="text-[11px] text-blue-200 font-semibold mt-2">
-              Uploading profile photo…
+              Compressing &amp; uploading profile photo…
+            </p>
+          )}
+          {!isUploadingPhoto && photoFeedback && (
+            <p
+              className={`text-[11px] font-semibold mt-2 ${
+                photoFeedback.type === 'error' ? 'text-rose-300' : 'text-emerald-300'
+              }`}
+            >
+              {photoFeedback.text}
             </p>
           )}
         </div>

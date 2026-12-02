@@ -1409,9 +1409,11 @@ export default function HomePage() {
     }
   };
 
-  const handleUploadProfilePhoto = async (file: File) => {
+  const handleUploadProfilePhoto = async (
+    file: File
+  ): Promise<{ ok: boolean; error?: string }> => {
     const active = currentUserRef.current;
-    if (!active) return;
+    if (!active) return { ok: false, error: 'No active session found.' };
     const formData = new FormData();
     formData.append('userId', active.id);
     formData.append('file', file);
@@ -1420,20 +1422,43 @@ export default function HomePage() {
         method: 'POST',
         body: formData,
       });
-      const json = await res.json();
+      const rawText = await res.text();
+      let json: { success?: boolean; photoUrl?: string; data?: CRMUser | null; error?: string } | null = null;
+      if (rawText) {
+        try {
+          json = JSON.parse(rawText);
+        } catch {
+          json = null;
+        }
+      }
       if (!res.ok || !json?.success) {
-        showToast(json?.error || 'Failed to upload profile photo.');
-        return;
+        const errMsg =
+          res.status === 413
+            ? 'Image file is too large (max 4MB). Try a smaller photo.'
+            : json?.error || `Upload failed (${res.status || 'network error'}).`;
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
       }
       const nextUser: CRMUser = (json.data as CRMUser | null) ?? {
         ...active,
         photoUrl: json.photoUrl,
       };
       setCurrentUser(nextUser);
-      persistUsers(users.map((u) => (u.id === active.id ? nextUser : u)));
+      setUsers((prev) => {
+        const nextUsers = prev.map((u) => (u.id === active.id ? nextUser : u));
+        try {
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(nextUsers));
+        } catch {
+          // ignore
+        }
+        return nextUsers;
+      });
       showToast('Profile photo updated.');
+      return { ok: true };
     } catch {
-      showToast('Failed to upload profile photo.');
+      const errMsg = 'Failed to upload profile photo. Check your internet connection.';
+      showToast(errMsg);
+      return { ok: false, error: errMsg };
     }
   };
 
@@ -1475,7 +1500,7 @@ export default function HomePage() {
 
       {/* Floating Toast */}
       {toastMessage && (
-        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl font-semibold text-xs border border-slate-700 whitespace-nowrap">
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl font-semibold text-xs border border-slate-700 max-w-[90vw] text-center">
           {toastMessage}
         </div>
       )}
