@@ -276,8 +276,8 @@ export default function ProfileDrawer({
                 {statusMeta.label}
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(['online', 'calling', 'idle', 'offline'] as PresenceStatus[]).map((st) => {
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['online', 'calling', 'offline'] as PresenceStatus[]).map((st) => {
                 const cfg = PRESENCE_BADGE[st];
                 const active = effectiveStatus === st;
                 return (

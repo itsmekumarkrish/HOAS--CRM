@@ -3,70 +3,112 @@
 import React from 'react';
 import {
   Smartphone,
-  Cpu,
-  Layers,
+  Download,
+  PhoneCall,
+  Mic,
   ShieldCheck,
-  Code2,
-  Terminal,
+  CheckCircle2,
+  ExternalLink,
 } from 'lucide-react';
+
+const APK_BUILDS_URL =
+  'https://github.com/itsmekumarkrish/HOAS--CRM/actions/workflows/build-android-apk.yml';
 
 export default function AndroidAppGuideView() {
   return (
-    <div className="w-full max-w-xl mx-auto space-y-4">
-      {/* 3 Core Architecture Pillars */}
-      <div className="space-y-2.5">
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-start gap-3">
-          <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-800 shrink-0 mt-0.5">
-            <Cpu className="w-4 h-4" />
+    <div className="w-full max-w-2xl mx-auto space-y-4">
+      {/* Hero Download Card */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#13295B] text-white rounded-3xl p-5 sm:p-6 shadow-md space-y-4 border border-blue-900/40">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+              <Smartphone className="w-6 h-6 text-blue-300" />
+            </div>
+            <div>
+              <h2 className="font-extrabold text-base sm:text-lg leading-tight">
+                HOAS- CRM Android Companion App
+              </h2>
+              <p className="text-xs text-blue-200 mt-0.5">
+                Auto-sync SIM call logs, call recordings &amp; live On-Call status
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-bold text-slate-900 text-xs">1. Call State Listener</h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Android <code className="text-slate-800 font-mono bg-slate-100 px-1 py-0.2 rounded">BroadcastReceiver</code> catches{' '}
-              <code className="text-slate-800 font-mono bg-slate-100 px-1 py-0.2 rounded">EXTRA_STATE_IDLE</code> on call termination.
-            </p>
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200">
+            <CheckCircle2 className="w-3 h-3" />
+            Staff Ready
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <PhoneCall className="w-4 h-4 text-blue-300 shrink-0" />
+            <span>1-Tap SIM Dialing</span>
+          </div>
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <Mic className="w-4 h-4 text-emerald-300 shrink-0" />
+            <span>Auto Recording Upload</span>
+          </div>
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>Live On-Call Status</span>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-start gap-3">
-          <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center text-blue-700 shrink-0 mt-0.5">
-            <Layers className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="font-bold text-slate-900 text-xs">2. Post-Call Overlay</h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Uses <code className="text-slate-800 font-mono bg-slate-100 px-1 py-0.2 rounded">SYSTEM_ALERT_WINDOW</code> permission to render the{' '}
-              <strong>"Last Call Details"</strong> modal immediately over the home screen or native phone dialer.
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-start gap-3">
-          <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0 mt-0.5">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="font-bold text-slate-900 text-xs">3. Background Cloud & Audio Sync (Option 1)</h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Watches native recorder directory (<code className="text-slate-800 font-mono bg-slate-100 px-1 py-0.2 rounded">/Recordings/Call/</code>) on Samsung/OnePlus/Xiaomi/Vivo, matches audio timestamp, and syncs recording file to{' '}
-              <code className="text-slate-800 font-mono bg-slate-100 px-1 py-0.2 rounded">POST /api/calls/sync</code>.
-            </p>
-          </div>
-        </div>
+        <a
+          href={APK_BUILDS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white text-xs font-extrabold shadow transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          Download Latest Android APK
+          <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+        </a>
       </div>
 
-      {/* Permissions */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs space-y-2">
-        <h3 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-          <Code2 className="w-4 h-4 text-slate-700" />
-          <span>Android Permissions (`AndroidManifest.xml`)</span>
+      {/* Simple 3-Step Employee Setup Guide */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-3">
+        <h3 className="font-bold text-slate-900 text-sm">
+          Quick 3-Step Phone Setup
         </h3>
 
-        <div className="bg-slate-900 text-slate-200 p-3 rounded-lg text-[11px] font-mono overflow-x-auto space-y-1">
-          <p className="text-emerald-400">&lt;uses-permission android:name=&quot;android.permission.READ_CALL_LOG&quot; /&gt;</p>
-          <p className="text-emerald-400">&lt;uses-permission android:name=&quot;android.permission.READ_PHONE_STATE&quot; /&gt;</p>
-          <p className="text-emerald-400">&lt;uses-permission android:name=&quot;android.permission.SYSTEM_ALERT_WINDOW&quot; /&gt;</p>
-          <p className="text-emerald-400">&lt;uses-permission android:name=&quot;android.permission.FOREGROUND_SERVICE&quot; /&gt;</p>
+        <div className="space-y-2.5 text-xs">
+          <div className="flex items-start gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
+            <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+              1
+            </span>
+            <div>
+              <p className="font-bold text-slate-900">Install the APK on your Android Phone</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                Open the latest build from <strong>Download Latest Android APK</strong>, download{' '}
+                <strong>hoas-crm-android-debug-apk</strong>, tap to install, and allow Chrome/Files when prompted.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
+            <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+              2
+            </span>
+            <div>
+              <p className="font-bold text-slate-900">Sign In &amp; Allow Phone Permissions</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                Log in with your staff username &amp; password, then tap <strong>Allow</strong> for Phone, Call Logs, Notifications, and your Call Recordings folder.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
+            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+              3
+            </span>
+            <div>
+              <p className="font-bold text-slate-900">Turn On Auto-Call Recording in Dialer</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                Keep native SIM call recording enabled in your Android Phone dialer settings. After every call ends, the CRM automatically saves duration, audio recording, and opens Post-Call Details.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </div>
