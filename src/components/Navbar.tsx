@@ -72,12 +72,12 @@ const EMPLOYEE_DESKTOP_NAV: { id: TabId; label: string; icon: React.ReactNode }[
 ];
 
 const ADMIN_PRIMARY_NAV: { id: TabId; label: string; shortLabel?: string; icon: React.ReactNode }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: <Home className="w-3.5 h-3.5" /> },
+  { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: <Home className="w-3.5 h-3.5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-3.5 h-3.5" /> },
   { id: 'calls', label: 'Call Logs', shortLabel: 'Calls', icon: <Phone className="w-3.5 h-3.5" /> },
   { id: 'followups', label: 'Follow-ups', icon: <Calendar className="w-3.5 h-3.5" /> },
   { id: 'attendance', label: 'Attendance', icon: <Clock className="w-3.5 h-3.5" /> },
-  { id: 'missed', label: 'Never Attended', shortLabel: 'Never Attended', icon: <PhoneMissed className="w-3.5 h-3.5" /> },
+  { id: 'missed', label: 'Never Attended', shortLabel: 'Missed', icon: <PhoneMissed className="w-3.5 h-3.5" /> },
 ];
 
 const ADMIN_DROPDOWN_NAV: {
@@ -170,14 +170,14 @@ export default function Navbar({
             </button>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-1 lg:gap-1.5 text-xs font-semibold shrink min-w-0">
+            <nav className="hidden md:flex items-center gap-0.5 xl:gap-1.5 text-[11px] xl:text-xs font-semibold">
               {/* Employee Tabs */}
               {!isAdmin &&
                 EMPLOYEE_DESKTOP_NAV.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                       activeTab === tab.id
                         ? 'bg-blue-600 text-white font-bold shadow-sm'
                         : 'text-blue-200 hover:text-white hover:bg-white/10'
@@ -204,14 +204,21 @@ export default function Navbar({
                         setActiveTab(tab.id);
                         setIsAdminMenuOpen(false);
                       }}
-                      className={`relative px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                         isSelected
                           ? 'bg-blue-600 text-white font-bold shadow-sm'
                           : 'text-blue-200 hover:text-white hover:bg-white/10'
                       }`}
                     >
                       {tab.icon}
-                      <span>{tab.label}</span>
+                      {tab.shortLabel ? (
+                        <>
+                          <span className="xl:hidden">{tab.shortLabel}</span>
+                          <span className="hidden xl:inline">{tab.label}</span>
+                        </>
+                      ) : (
+                        <span>{tab.label}</span>
+                      )}
                       {tab.id === 'missed' && missedCallsCount > 0 && (
                         <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold">
                           {missedCallsCount}
@@ -232,7 +239,7 @@ export default function Navbar({
                   <button
                     type="button"
                     onClick={() => setIsAdminMenuOpen((prev) => !prev)}
-                    className={`px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-xs ${
+                    className={`px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer text-[11px] xl:text-xs ${
                       isDropdownActive
                         ? 'bg-blue-600 text-white font-bold shadow-sm'
                         : 'text-blue-200 hover:text-white hover:bg-white/10'
@@ -332,7 +339,7 @@ export default function Navbar({
               <button
                 onClick={onOpenPostCallModal}
                 title="Log Post-Call Disposition"
-                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl shadow transition-all shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold px-2.5 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow transition-all shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Log Call</span>
@@ -343,7 +350,7 @@ export default function Navbar({
                   type="button"
                   onClick={onOpenProfile}
                   title={`${currentUser.name} — Open Profile`}
-                  className="relative flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white p-1 pr-1.5 sm:pr-2.5 rounded-xl border border-white/10 transition-all shrink-0 cursor-pointer"
+                  className="relative flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white p-1 xl:pr-2.5 rounded-xl border border-white/10 transition-all shrink-0 cursor-pointer"
                 >
                   <div className="relative shrink-0">
                     {currentUser.photoUrl ? (
@@ -361,7 +368,7 @@ export default function Navbar({
                       className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#0B1B3D] ${PRESENCE_BADGE[agentStatus].dotClass}`}
                     />
                   </div>
-                  <span className="hidden lg:inline text-[11px] font-bold max-w-[90px] truncate">
+                  <span className="hidden xl:inline text-[11px] font-bold max-w-[90px] truncate">
                     {currentUser.name.split(' ')[0]}
                   </span>
                 </button>
@@ -370,10 +377,10 @@ export default function Navbar({
               <button
                 onClick={onLogout}
                 title={`Logout (${currentUser.name})`}
-                className="flex items-center gap-1 bg-white/10 hover:bg-rose-500/80 text-blue-100 hover:text-white text-xs font-semibold px-2.5 py-2 rounded-xl transition-all shrink-0 cursor-pointer"
+                className="flex items-center gap-1 bg-white/10 hover:bg-rose-500/80 text-blue-100 hover:text-white text-xs font-semibold p-2 xl:px-2.5 xl:py-2 rounded-xl transition-all shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline whitespace-nowrap">Logout</span>
+                <span className="hidden xl:inline whitespace-nowrap">Logout</span>
               </button>
             </div>
           </div>
