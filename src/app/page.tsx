@@ -1658,7 +1658,6 @@ export default function HomePage() {
           handleResetPassword(currentUser.id, newPwd);
           setCurrentUser({ ...currentUser, password: newPwd });
         }}
-        onOpenMobileGuide={() => setActiveTab('mobile_guide')}
         onLogout={handleLogout}
       />
     </div>
