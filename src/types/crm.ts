@@ -85,6 +85,9 @@ export interface Lead {
   hasRecording?: boolean;
   totalCallsCount?: number;
   trustScore?: number;
+  paymentRef?: string;
+  paymentScreenshotUrl?: string;
+  paymentScreenshotName?: string;
 }
 
 export interface TelecallerStats {
@@ -149,6 +152,8 @@ export interface InvoiceRequest {
   customerEmail?: string;
   amountLabel: string;
   paymentRef?: string;
+  paymentScreenshotUrl?: string;
+  paymentScreenshotName?: string;
   notes?: string;
   requestedById: string;
   requestedByName: string;

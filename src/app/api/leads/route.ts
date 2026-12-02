@@ -190,6 +190,22 @@ export async function PATCH(request: Request) {
         WHERE id = ${id}
       `;
     }
+    if (body.paymentRef !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET payment_ref = ${body.paymentRef ? String(body.paymentRef) : null}
+        WHERE id = ${id}
+      `;
+    }
+    if (body.paymentScreenshotUrl !== undefined) {
+      await sql`
+        UPDATE crm_leads
+        SET
+          payment_screenshot_url = ${body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null},
+          payment_screenshot_name = ${body.paymentScreenshotName ? String(body.paymentScreenshotName) : null}
+        WHERE id = ${id}
+      `;
+    }
 
     await touchDataSyncVersion(sql);
     const rows = (await sql`SELECT * FROM crm_leads WHERE id = ${id}`) as Record<

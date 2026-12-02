@@ -177,14 +177,30 @@ export default function AdminRequestsBox({
                   </span>
                 </div>
 
-                {(req.paymentRef || req.notes) && (
-                  <div className="bg-white/80 border border-slate-200/70 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-700 space-y-0.5">
-                    {req.paymentRef && (
-                      <div>
-                        <strong className="text-slate-900">Ref/UTR:</strong> {req.paymentRef}
-                      </div>
-                    )}
-                    {req.notes && <div>{req.notes}</div>}
+                {(req.paymentRef || req.paymentScreenshotUrl || req.notes) && (
+                  <div className="bg-white/85 border border-slate-200/80 rounded-xl px-2.5 py-2 text-[11px] text-slate-700 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      {req.paymentRef ? (
+                        <div>
+                          <strong className="text-slate-900">Ref / UTR:</strong>{' '}
+                          <span className="font-mono font-semibold text-indigo-700">{req.paymentRef}</span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 italic">No Ref / UTR entered</span>
+                      )}
+                      {req.paymentScreenshotUrl && (
+                        <a
+                          href={req.paymentScreenshotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[10px] font-bold"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5" />
+                          Payment Screenshot
+                        </a>
+                      )}
+                    </div>
+                    {req.notes && <div className="text-slate-600">{req.notes}</div>}
                   </div>
                 )}
 

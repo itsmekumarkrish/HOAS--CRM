@@ -990,10 +990,17 @@ export default function HomePage() {
     customerEmail?: string;
     amountLabel: string;
     paymentRef?: string;
+    paymentScreenshotUrl?: string;
+    paymentScreenshotName?: string;
     notes?: string;
   }) => {
     const activeUser = currentUserRef.current;
     if (!activeUser) return;
+    const matchedLead = leads.find((l) => l.id === payload.leadId);
+    const resolvedRef = payload.paymentRef ?? matchedLead?.paymentRef;
+    const resolvedShotUrl = payload.paymentScreenshotUrl ?? matchedLead?.paymentScreenshotUrl;
+    const resolvedShotName = payload.paymentScreenshotName ?? matchedLead?.paymentScreenshotName;
+
     const nowIso = new Date().toISOString();
     const newReq: InvoiceRequest = {
       id: `inv-${Date.now()}`,
@@ -1002,7 +1009,9 @@ export default function HomePage() {
       customerPhone: payload.customerPhone,
       customerEmail: payload.customerEmail,
       amountLabel: payload.amountLabel || '₹9,999 + GST',
-      paymentRef: payload.paymentRef,
+      paymentRef: resolvedRef,
+      paymentScreenshotUrl: resolvedShotUrl,
+      paymentScreenshotName: resolvedShotName,
       notes: payload.notes,
       requestedById: activeUser.id,
       requestedByName: activeUser.name,
@@ -1030,6 +1039,80 @@ export default function HomePage() {
       }
     } catch {
       // optimistic state kept
+    }
+  };
+
+  const handleSavePaymentProof = async (
+    leadId: string,
+    paymentRef?: string,
+    file?: File
+  ): Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null> => {
+    const cleanRef = paymentRef !== undefined ? paymentRef.trim() : undefined;
+    if (cleanRef !== undefined) {
+      persistLeads(
+        leads.map((l) => (l.id === leadId ? { ...l, paymentRef: cleanRef || undefined } : l))
+      );
+    }
+
+    const formData = new FormData();
+    formData.append('leadId', leadId);
+    if (cleanRef !== undefined) formData.append('paymentRef', cleanRef);
+    if (file) formData.append('file', file);
+
+    try {
+      const res = await fetch('/api/leads/payment-proof', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || 'Failed to save payment proof.');
+        return null;
+      }
+
+      const updatedLead = json.data as Lead | null;
+      if (updatedLead) {
+        persistLeads(leads.map((l) => (l.id === leadId ? updatedLead : l)));
+      } else if (json.paymentScreenshotUrl) {
+        persistLeads(
+          leads.map((l) =>
+            l.id === leadId
+              ? {
+                  ...l,
+                  paymentRef: cleanRef ?? l.paymentRef,
+                  paymentScreenshotUrl: json.paymentScreenshotUrl,
+                  paymentScreenshotName: json.paymentScreenshotName,
+                }
+              : l
+          )
+        );
+      }
+
+      if (cleanRef !== undefined || json.paymentScreenshotUrl) {
+        persistInvoiceRequests(
+          invoiceRequests.map((r) =>
+            r.leadId === leadId
+              ? {
+                  ...r,
+                  paymentRef: cleanRef ?? r.paymentRef,
+                  paymentScreenshotUrl: json.paymentScreenshotUrl ?? r.paymentScreenshotUrl,
+                  paymentScreenshotName: json.paymentScreenshotName ?? r.paymentScreenshotName,
+                }
+              : r
+          )
+        );
+      }
+
+      showToast(
+        file ? 'Payment screenshot & ref saved.' : 'Payment reference number saved.'
+      );
+      return {
+        paymentScreenshotUrl: json.paymentScreenshotUrl,
+        paymentScreenshotName: json.paymentScreenshotName,
+      };
+    } catch {
+      showToast('Network error saving payment proof.');
+      return null;
     }
   };
 
@@ -1364,6 +1447,7 @@ export default function HomePage() {
             onViewHistory={(t) => setHistoryTarget(t)}
             invoiceRequests={invoiceRequests}
             onRequestInvoice={handleRequestInvoice}
+            onSavePaymentProof={handleSavePaymentProof}
           />
         )}
         {activeTab === 'calls' && (

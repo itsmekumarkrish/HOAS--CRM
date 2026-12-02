@@ -49,6 +49,8 @@ export async function POST(request: Request) {
     const amountLabel = String(body.amountLabel || '₹9,999 + GST');
     const customerEmail = body.customerEmail ? String(body.customerEmail) : null;
     const paymentRef = body.paymentRef ? String(body.paymentRef) : null;
+    const paymentScreenshotUrl = body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null;
+    const paymentScreenshotName = body.paymentScreenshotName ? String(body.paymentScreenshotName) : null;
     const notes = body.notes ? String(body.notes) : null;
     const requestedById = String(body.requestedById || 'agent-1');
     const requestedByName = String(body.requestedByName || 'Employee');
@@ -64,6 +66,8 @@ export async function POST(request: Request) {
         customerEmail: customerEmail ?? undefined,
         amountLabel,
         paymentRef: paymentRef ?? undefined,
+        paymentScreenshotUrl: paymentScreenshotUrl ?? undefined,
+        paymentScreenshotName: paymentScreenshotName ?? undefined,
         notes: notes ?? undefined,
         requestedById,
         requestedByName,
@@ -79,17 +83,21 @@ export async function POST(request: Request) {
     const rows = (await sql`
       INSERT INTO crm_invoice_requests (
         id, lead_id, customer_name, customer_phone, customer_email,
-        amount_label, payment_ref, notes, requested_by_id, requested_by_name,
+        amount_label, payment_ref, payment_screenshot_url, payment_screenshot_name,
+        notes, requested_by_id, requested_by_name,
         status, created_at, updated_at
       )
       VALUES (
         ${id}, ${leadId}, ${customerName}, ${customerPhone}, ${customerEmail},
-        ${amountLabel}, ${paymentRef}, ${notes}, ${requestedById}, ${requestedByName},
+        ${amountLabel}, ${paymentRef}, ${paymentScreenshotUrl}, ${paymentScreenshotName},
+        ${notes}, ${requestedById}, ${requestedByName},
         ${status}, ${nowIso}, ${nowIso}
       )
       ON CONFLICT (id) DO UPDATE SET
         amount_label = COALESCE(NULLIF(EXCLUDED.amount_label, ''), crm_invoice_requests.amount_label),
         payment_ref = COALESCE(EXCLUDED.payment_ref, crm_invoice_requests.payment_ref),
+        payment_screenshot_url = COALESCE(EXCLUDED.payment_screenshot_url, crm_invoice_requests.payment_screenshot_url),
+        payment_screenshot_name = COALESCE(EXCLUDED.payment_screenshot_name, crm_invoice_requests.payment_screenshot_name),
         notes = COALESCE(EXCLUDED.notes, crm_invoice_requests.notes),
         updated_at = ${nowIso}
       RETURNING *

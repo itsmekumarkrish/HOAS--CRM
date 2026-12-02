@@ -189,6 +189,12 @@ export async function ensureDbReady(): Promise<void> {
       WHERE disposition = 'closed_won' AND (trust_score IS NULL OR trust_score = 0)
     `;
 
+    await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_ref TEXT`;
+    await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_screenshot_url TEXT`;
+    await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;
+    await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS payment_screenshot_url TEXT`;
+    await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;
+
     await sql`
       INSERT INTO crm_sync_meta (key, version_ms)
       VALUES ('data', (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
@@ -338,6 +344,9 @@ export function mapLeadRow(row: Record<string, unknown>): Lead {
       row.trust_score !== null && row.trust_score !== undefined
         ? Number(row.trust_score)
         : undefined,
+    paymentRef: row.payment_ref ? String(row.payment_ref) : undefined,
+    paymentScreenshotUrl: row.payment_screenshot_url ? String(row.payment_screenshot_url) : undefined,
+    paymentScreenshotName: row.payment_screenshot_name ? String(row.payment_screenshot_name) : undefined,
   };
 }
 
@@ -400,6 +409,8 @@ export function mapInvoiceRequestRow(row: Record<string, unknown>): InvoiceReque
     customerEmail: row.customer_email ? String(row.customer_email) : undefined,
     amountLabel: String(row.amount_label || '₹9,999 + GST'),
     paymentRef: row.payment_ref ? String(row.payment_ref) : undefined,
+    paymentScreenshotUrl: row.payment_screenshot_url ? String(row.payment_screenshot_url) : undefined,
+    paymentScreenshotName: row.payment_screenshot_name ? String(row.payment_screenshot_name) : undefined,
     notes: row.notes ? String(row.notes) : undefined,
     requestedById: String(row.requested_by_id),
     requestedByName: String(row.requested_by_name),

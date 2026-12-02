@@ -324,7 +324,29 @@ export default function CustomerHistoryModal({
                       />
                     </div>
                     {isPaid && matchedLead && (
-                      <div className="border-t border-slate-100 pt-2.5">
+                      <div className="border-t border-slate-100 pt-2.5 space-y-2">
+                        {(matchedLead.paymentRef || matchedLead.paymentScreenshotUrl) && (
+                          <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200/80 rounded-xl px-3 py-1.5 text-[11px] flex-wrap">
+                            {matchedLead.paymentRef ? (
+                              <span className="font-mono font-bold text-indigo-800">
+                                Ref: {matchedLead.paymentRef}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">Payment screenshot uploaded</span>
+                            )}
+                            {matchedLead.paymentScreenshotUrl && (
+                              <a
+                                href={matchedLead.paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                View Screenshot
+                              </a>
+                            )}
+                          </div>
+                        )}
                         {!matchedInvoice ? (
                           onRequestInvoice ? (
                             <button
