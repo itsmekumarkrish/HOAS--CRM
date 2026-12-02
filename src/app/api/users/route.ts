@@ -33,6 +33,10 @@ export async function POST(request: Request) {
     const targetCalls = Number(body.targetCalls ?? 100);
     const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
     const createdAt = body.createdAt || new Date().toISOString();
+    const phone = body.phone ? String(body.phone).trim() : null;
+    const email = body.email ? String(body.email).trim() : null;
+    const designation = body.designation ? String(body.designation).trim() : null;
+    const photoUrl = body.photoUrl ? String(body.photoUrl).trim() : null;
 
     if (!name || !username || !password) {
       return NextResponse.json(
@@ -55,8 +59,14 @@ export async function POST(request: Request) {
       await ensureDbReady();
       const sql = getSql();
       const rows = (await sql`
-        INSERT INTO crm_users (id, name, username, password, role, avatar, target_calls, is_active, created_at)
-        VALUES (${id}, ${name}, ${username}, ${password}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt})
+        INSERT INTO crm_users (
+          id, name, username, password, role, avatar, target_calls, is_active, created_at,
+          phone, email, designation, photo_url
+        )
+        VALUES (
+          ${id}, ${name}, ${username}, ${password}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
+          ${phone}, ${email}, ${designation}, ${photoUrl}
+        )
         RETURNING *
       `) as Record<string, unknown>[];
 
@@ -98,6 +108,24 @@ export async function PATCH(request: Request) {
     }
     if (body.password !== undefined) {
       await sql`UPDATE crm_users SET password = ${String(body.password)} WHERE id = ${id}`;
+    }
+    if (body.name !== undefined) {
+      const nextName = String(body.name).trim();
+      if (nextName) {
+        await sql`UPDATE crm_users SET name = ${nextName} WHERE id = ${id}`;
+      }
+    }
+    if (body.phone !== undefined) {
+      await sql`UPDATE crm_users SET phone = ${body.phone ? String(body.phone).trim() : null} WHERE id = ${id}`;
+    }
+    if (body.email !== undefined) {
+      await sql`UPDATE crm_users SET email = ${body.email ? String(body.email).trim() : null} WHERE id = ${id}`;
+    }
+    if (body.designation !== undefined) {
+      await sql`UPDATE crm_users SET designation = ${body.designation ? String(body.designation).trim() : null} WHERE id = ${id}`;
+    }
+    if (body.photoUrl !== undefined) {
+      await sql`UPDATE crm_users SET photo_url = ${body.photoUrl ? String(body.photoUrl) : null} WHERE id = ${id}`;
     }
 
     await touchDataSyncVersion(sql);

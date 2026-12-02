@@ -119,6 +119,10 @@ export interface CRMUser {
   createdAt: string;
   liveStatus?: PresenceStatus;
   lastSeenAt?: string;
+  phone?: string;
+  email?: string;
+  designation?: string;
+  photoUrl?: string;
 }
 
 export type BreakType = 'morning_break' | 'lunch' | 'evening_break';

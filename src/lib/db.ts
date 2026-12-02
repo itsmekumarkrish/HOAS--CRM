@@ -117,6 +117,11 @@ export async function ensureDbReady(): Promise<void> {
       ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ
     `;
 
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS phone TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS email TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS designation TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS photo_url TEXT`;
+
     await sql`
       ALTER TABLE crm_calls
       ADD COLUMN IF NOT EXISTS trust_score INTEGER
@@ -311,6 +316,10 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     createdAt: new Date(String(row.created_at)).toISOString(),
     liveStatus,
     lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
+    phone: row.phone ? String(row.phone) : undefined,
+    email: row.email ? String(row.email) : undefined,
+    designation: row.designation ? String(row.designation) : undefined,
+    photoUrl: row.photo_url ? String(row.photo_url) : undefined,
   };
 }
 

@@ -16,6 +16,7 @@ import AndroidAppGuideView from '@/components/AndroidAppGuideView';
 import RunoAttendanceView from '@/components/RunoAttendanceView';
 import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
+import ProfileDrawer from '@/components/ProfileDrawer';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { computeFollowUpItems, normalizePhone10 } from '@/lib/followUps';
@@ -54,6 +55,7 @@ export default function HomePage() {
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRefreshingApp, setIsRefreshingApp] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
@@ -1368,6 +1370,73 @@ export default function HomePage() {
     }
   };
 
+  const handleUpdateProfile = async (updates: {
+    phone?: string;
+    email?: string;
+    designation?: string;
+  }) => {
+    const active = currentUserRef.current;
+    if (!active) return;
+    const updatedUser: CRMUser = {
+      ...active,
+      phone: updates.phone || undefined,
+      email: updates.email || undefined,
+      designation: updates.designation || undefined,
+    };
+    setCurrentUser(updatedUser);
+    persistUsers(users.map((u) => (u.id === active.id ? updatedUser : u)));
+    showToast('Profile details saved & synced.');
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: active.id,
+          phone: updates.phone ?? '',
+          email: updates.email ?? '',
+          designation: updates.designation ?? '',
+        }),
+      });
+      const json = res.ok ? await res.json() : null;
+      if (json?.success && json.data) {
+        const saved = json.data as CRMUser;
+        setCurrentUser(saved);
+        persistUsers(users.map((u) => (u.id === active.id ? saved : u)));
+      }
+    } catch {
+      // optimistic state kept
+    }
+  };
+
+  const handleUploadProfilePhoto = async (file: File) => {
+    const active = currentUserRef.current;
+    if (!active) return;
+    const formData = new FormData();
+    formData.append('userId', active.id);
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/users/photo', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || 'Failed to upload profile photo.');
+        return;
+      }
+      const nextUser: CRMUser = (json.data as CRMUser | null) ?? {
+        ...active,
+        photoUrl: json.photoUrl,
+      };
+      setCurrentUser(nextUser);
+      persistUsers(users.map((u) => (u.id === active.id ? nextUser : u)));
+      showToast('Profile photo updated.');
+    } catch {
+      showToast('Failed to upload profile photo.');
+    }
+  };
+
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-slate-100 selection:bg-slate-900 selection:text-white">
       {/* Top Navbar */}
@@ -1382,6 +1451,8 @@ export default function HomePage() {
         missedCallsCount={neverAttendedCalls.length}
         overdueFollowUpsCount={overdueFollowUpsCount}
         currentUser={currentUser}
+        agentStatus={isOnline ? agentStatus : 'offline'}
+        onOpenProfile={() => setIsProfileOpen(true)}
         onLogout={handleLogout}
         onRefreshApp={handleRefreshApp}
         isRefreshingApp={isRefreshingApp}
@@ -1565,6 +1636,30 @@ export default function HomePage() {
           setHistoryTarget(null);
           handleOpenEditCall(call);
         }}
+      />
+
+      {/* User Profile Slide-Over Drawer */}
+      <ProfileDrawer
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        currentUser={currentUser}
+        agentStatus={agentStatus}
+        isOnline={isOnline}
+        calls={calls}
+        attendanceRecords={attendanceRecords}
+        onChangeStatus={(st) => {
+          setAgentStatus(st);
+          sendPresenceHeartbeat(st, currentUser.id);
+          showToast(`Status updated to ${st}.`);
+        }}
+        onUpdateProfile={handleUpdateProfile}
+        onUploadPhoto={handleUploadProfilePhoto}
+        onChangePassword={async (newPwd) => {
+          handleResetPassword(currentUser.id, newPwd);
+          setCurrentUser({ ...currentUser, password: newPwd });
+        }}
+        onOpenMobileGuide={() => setActiveTab('mobile_guide')}
+        onLogout={handleLogout}
       />
     </div>
   );

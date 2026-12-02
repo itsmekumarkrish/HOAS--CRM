@@ -17,7 +17,8 @@ import {
   ChevronDown,
   RefreshCw,
 } from 'lucide-react';
-import { CRMUser } from '@/types/crm';
+import { CRMUser, PresenceStatus } from '@/types/crm';
+import { PRESENCE_BADGE } from '@/lib/presence';
 
 export type TabId =
   | 'dashboard'
@@ -39,6 +40,8 @@ interface NavbarProps {
   missedCallsCount: number;
   overdueFollowUpsCount?: number;
   currentUser: CRMUser;
+  agentStatus?: PresenceStatus;
+  onOpenProfile?: () => void;
   onLogout: () => void;
   onRefreshApp?: () => void;
   isRefreshingApp?: boolean;
@@ -116,6 +119,8 @@ export default function Navbar({
   missedCallsCount,
   overdueFollowUpsCount = 0,
   currentUser,
+  agentStatus = 'online',
+  onOpenProfile,
   onLogout,
   onRefreshApp,
   isRefreshingApp = false,
@@ -332,6 +337,35 @@ export default function Navbar({
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Log Call</span>
               </button>
+
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  title={`${currentUser.name} — Open Profile`}
+                  className="relative flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white p-1 pr-1.5 sm:pr-2.5 rounded-xl border border-white/10 transition-all shrink-0 cursor-pointer"
+                >
+                  <div className="relative shrink-0">
+                    {currentUser.photoUrl ? (
+                      <img
+                        src={currentUser.photoUrl}
+                        alt={currentUser.name}
+                        className="w-6 h-6 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div className="w-6 h-6 rounded-lg bg-blue-500 text-white flex items-center justify-center text-[10px] font-extrabold">
+                        {currentUser.avatar}
+                      </div>
+                    )}
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#0B1B3D] ${PRESENCE_BADGE[agentStatus].dotClass}`}
+                    />
+                  </div>
+                  <span className="hidden lg:inline text-[11px] font-bold max-w-[90px] truncate">
+                    {currentUser.name.split(' ')[0]}
+                  </span>
+                </button>
+              )}
 
               <button
                 onClick={onLogout}
