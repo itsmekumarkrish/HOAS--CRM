@@ -95,6 +95,10 @@ export function computeFollowUpItems(
       ) {
         return false;
       }
+      // Exclude archived pre-2026-11 seeded demo follow-ups so they stop alerting daily
+      if (l.nextFollowUp?.date && l.nextFollowUp.date < '2026-11-01') {
+        return false;
+      }
       return (
         Boolean(l.nextFollowUp) ||
         l.disposition === 'follow_up' ||
@@ -102,9 +106,7 @@ export function computeFollowUpItems(
       );
     })
     .map((l) => {
-      const rawDate = l.nextFollowUp?.date;
-      // Preserve real 2026-11+ dates (including missed past days), map old seed dates to today
-      const date = rawDate && rawDate >= '2026-11-01' ? rawDate : todayStr;
+      const date = l.nextFollowUp?.date || todayStr;
       const rawTime = l.nextFollowUp?.time || '11:00 AM';
       const [y, m, d] = date.split('-').map(Number);
       const { hours, minutes } = parseTimeTo24h(rawTime);

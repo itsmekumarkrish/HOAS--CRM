@@ -41,12 +41,8 @@ export default function HomePage() {
 
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [dateRange, setDateRange] = useState<DateRangeKey>('today');
-  const [customFrom, setCustomFrom] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().split('T')[0];
-  });
-  const [customTo, setCustomTo] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [customFrom, setCustomFrom] = useState<string>('2026-11-25');
+  const [customTo, setCustomTo] = useState<string>('2026-12-02');
   const [leadBucket, setLeadBucket] = useState<BucketKey>('fresh');
   const [callLogFilter, setCallLogFilter] = useState<CallLogFilterKey>('all');
   const [callLogAgentFilter, setCallLogAgentFilter] = useState<string>('all');
@@ -215,6 +211,7 @@ export default function HomePage() {
       ...base,
       attemptNumber,
       previousDisposition: matchedLead?.disposition ?? latestPriorCall?.disposition,
+      previousTrustScore: latestPriorCall?.trustScore ?? matchedLead?.trustScore,
       callerName: base.callerName || matchedLead?.name || priorNamedCall?.callerName,
       email: base.email ?? matchedLead?.email,
       leadSource:
@@ -224,6 +221,7 @@ export default function HomePage() {
       propertyInterest: base.propertyInterest ?? matchedLead?.propertyInterest,
       budget: base.budget ?? matchedLead?.budget,
       disposition: base.disposition ?? (base.isEdit ? matchedLead?.disposition : undefined),
+      trustScore: base.trustScore ?? (base.isEdit ? matchedLead?.trustScore : undefined),
     };
   };
 
@@ -242,6 +240,16 @@ export default function HomePage() {
 
   // Hydrate from localStorage first, then sync live shared data from Neon Postgres & poll every 15s
   useEffect(() => {
+    const now = new Date();
+    const weekAgo = new Date(now);
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const fmtLocalIso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+    setCustomFrom(fmtLocalIso(weekAgo));
+    setCustomTo(fmtLocalIso(now));
+
     let activeSessionId: string | null = null;
     try {
       const savedUsers = localStorage.getItem(USERS_STORAGE_KEY);
@@ -732,6 +740,7 @@ export default function HomePage() {
         hasRecording: call.hasRecording,
         recordingUrl: call.recordingUrl,
         disposition: call.disposition,
+        trustScore: call.trustScore,
         note: call.note,
         nextFollowUpDate: call.nextFollowUpDate,
         nextFollowUpTime: call.nextFollowUpTime,
@@ -783,6 +792,10 @@ export default function HomePage() {
       simSlot: existingCall?.simSlot ?? 1,
       recordingUrl: callData.recordingUrl ?? existingCall?.recordingUrl,
       hasRecording: shouldRecord || Boolean(existingCall?.recordingUrl),
+      trustScore:
+        callData.trustScore !== undefined && callData.trustScore !== null
+          ? callData.trustScore
+          : existingCall?.trustScore,
     };
 
     const updatedCallList = [newCall, ...calls.filter((c) => c.id !== newCall.id)];
@@ -817,6 +830,10 @@ export default function HomePage() {
           propertyInterest: callData.propertyInterest ?? l.propertyInterest,
           budget: callData.budget ?? l.budget,
           disposition: callData.disposition ?? l.disposition,
+          trustScore:
+            callData.trustScore !== undefined && callData.trustScore !== null
+              ? callData.trustScore
+              : l.trustScore,
           lastCallTimestamp: newCall.timestamp,
           hasRecording: l.hasRecording || newCall.hasRecording,
           totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueTotalCalls),
@@ -843,6 +860,7 @@ export default function HomePage() {
         propertyInterest: callData.propertyInterest ?? '',
         budget: callData.budget ?? '',
         disposition: callData.disposition,
+        trustScore: callData.trustScore ?? undefined,
         source: callData.leadSource || 'Direct Call',
         assignedAgent: currentUser.name,
         tags: callData.tags.length ? callData.tags : ['New Leads'],

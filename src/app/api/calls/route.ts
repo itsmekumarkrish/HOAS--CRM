@@ -76,6 +76,11 @@ export async function POST(request: Request) {
     const recordingUrl = body.recordingUrl ? String(body.recordingUrl) : null;
     const hasRecording = Boolean(body.hasRecording ?? recordingUrl);
     const leadId = body.leadId ? String(body.leadId) : null;
+    const rawTrust = body.trustScore;
+    const trustScore =
+      rawTrust !== null && rawTrust !== undefined && rawTrust !== '' && Number.isFinite(Number(rawTrust))
+        ? Math.max(0, Math.min(100, Math.round(Number(rawTrust))))
+        : null;
 
     if (!hasDatabaseConfigured()) {
       const newCall: CallLog = {
@@ -100,6 +105,7 @@ export async function POST(request: Request) {
         simSlot,
         recordingUrl: recordingUrl ?? undefined,
         hasRecording,
+        trustScore: trustScore ?? undefined,
       };
       return NextResponse.json({ success: true, message: 'Call logged successfully', data: newCall });
     }
@@ -111,13 +117,13 @@ export async function POST(request: Request) {
         id, lead_id, caller_number, caller_name, callee_number, callee_name,
         call_type, duration_seconds, ring_duration_seconds, timestamp, disposition,
         next_follow_up_date, next_follow_up_time, note, tags, is_attended,
-        agent_id, agent_name, sim_slot, recording_url, has_recording
+        agent_id, agent_name, sim_slot, recording_url, has_recording, trust_score
       )
       VALUES (
         ${id}, ${leadId}, ${callerNumber}, ${callerName}, ${calleeNumber}, ${calleeName},
         ${callType}, ${durationSeconds}, ${ringDurationSeconds}, ${timestamp}, ${disposition},
         ${nextFollowUpDate}, ${nextFollowUpTime}, ${note}, ${JSON.stringify(tags)}::jsonb, ${isAttended},
-        ${agentId}, ${agentName}, ${simSlot}, ${recordingUrl}, ${hasRecording}
+        ${agentId}, ${agentName}, ${simSlot}, ${recordingUrl}, ${hasRecording}, ${trustScore}
       )
       ON CONFLICT (id) DO UPDATE SET
         caller_name = COALESCE(NULLIF(EXCLUDED.caller_name, ''), crm_calls.caller_name),
@@ -133,6 +139,7 @@ export async function POST(request: Request) {
         recording_url = COALESCE(EXCLUDED.recording_url, crm_calls.recording_url),
         has_recording = crm_calls.has_recording OR EXCLUDED.has_recording,
         ring_duration_seconds = GREATEST(crm_calls.ring_duration_seconds, EXCLUDED.ring_duration_seconds),
+        trust_score = COALESCE(EXCLUDED.trust_score, crm_calls.trust_score),
         is_attended = EXCLUDED.is_attended
       RETURNING *
     `) as Record<string, unknown>[];

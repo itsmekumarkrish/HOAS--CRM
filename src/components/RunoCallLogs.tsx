@@ -22,6 +22,7 @@ import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { computeCallAttemptMap } from '@/lib/callSequence';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import TrustScoreBar from '@/components/TrustScoreBar';
 
 export type CallLogFilterKey =
   | 'all'
@@ -342,6 +343,11 @@ export default function RunoCallLogs({
                           {call.agentName}
                         </span>
                       </div>
+                      {call.trustScore !== undefined && call.trustScore !== null && (
+                        <div className="mt-1.5">
+                          <TrustScoreBar score={call.trustScore} compact />
+                        </div>
+                      )}
                     </div>
 
                     {/* Duration + Ring time + time */}
@@ -569,6 +575,9 @@ export default function RunoCallLogs({
                               </span>
                             ) : (
                               <span className="text-[11px] text-slate-400 italic">No outcome</span>
+                            )}
+                            {call.trustScore !== undefined && call.trustScore !== null && (
+                              <TrustScoreBar score={call.trustScore} compact />
                             )}
                             {call.note && (
                               <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={call.note}>

@@ -116,6 +116,28 @@ export async function ensureDbReady(): Promise<void> {
     `;
 
     await sql`
+      ALTER TABLE crm_calls
+      ADD COLUMN IF NOT EXISTS trust_score INTEGER
+    `;
+
+    await sql`
+      ALTER TABLE crm_leads
+      ADD COLUMN IF NOT EXISTS trust_score INTEGER
+    `;
+
+    // Reconcile stale seeded total_calls_count values against real crm_calls rows
+    await sql`
+      UPDATE crm_leads l
+      SET total_calls_count = COALESCE((
+        SELECT COUNT(*)::int
+        FROM crm_calls c
+        WHERE RIGHT(REGEXP_REPLACE(c.caller_number, '[^0-9]', '', 'g'), 10) =
+              RIGHT(REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g'), 10)
+      ), 0)
+      WHERE l.id IN ('lead-1','lead-2','lead-3','lead-4','lead-5','lead-6','lead-7','lead-8')
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS crm_attendance (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -280,6 +302,10 @@ export function mapLeadRow(row: Record<string, unknown>): Lead {
     nextFollowUp,
     hasRecording: Boolean(row.has_recording),
     totalCallsCount: Number(row.total_calls_count ?? 0),
+    trustScore:
+      row.trust_score !== null && row.trust_score !== undefined
+        ? Number(row.trust_score)
+        : undefined,
   };
 }
 
@@ -307,6 +333,10 @@ export function mapCallRow(row: Record<string, unknown>): CallLog {
     simSlot: (Number(row.sim_slot) === 2 ? 2 : 1) as 1 | 2,
     recordingUrl: row.recording_url ? String(row.recording_url) : undefined,
     hasRecording: Boolean(row.has_recording),
+    trustScore:
+      row.trust_score !== null && row.trust_score !== undefined
+        ? Number(row.trust_score)
+        : undefined,
   };
 }
 
@@ -383,7 +413,15 @@ export async function syncLeadAndCallLink(
     SELECT
       COUNT(*)::int AS total_calls,
       BOOL_OR(has_recording) AS any_recording,
-      MAX(timestamp) AS latest_ts
+      MAX(timestamp) AS latest_ts,
+      (
+        SELECT trust_score
+        FROM crm_calls
+        WHERE RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${phone10}
+          AND trust_score IS NOT NULL
+        ORDER BY timestamp DESC
+        LIMIT 1
+      ) AS latest_trust_score
     FROM crm_calls
     WHERE RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${phone10}
   `) as Record<string, unknown>[];
@@ -393,13 +431,19 @@ export async function syncLeadAndCallLink(
   const latestTs = aggRows[0]?.latest_ts
     ? new Date(String(aggRows[0].latest_ts)).toISOString()
     : finalCall.timestamp;
+  const latestTrustRaw = aggRows[0]?.latest_trust_score;
+  const latestTrust =
+    latestTrustRaw !== null && latestTrustRaw !== undefined
+      ? Math.max(0, Math.min(100, Math.round(Number(latestTrustRaw))))
+      : null;
 
   const updatedLeadRows = (await sql`
     UPDATE crm_leads
     SET
       total_calls_count = ${totalCalls},
       has_recording = ${anyRecording},
-      last_call_timestamp = ${latestTs}
+      last_call_timestamp = ${latestTs},
+      trust_score = COALESCE(${latestTrust}, crm_leads.trust_score)
     WHERE id = ${matchedLead.id}
     RETURNING *
   `) as Record<string, unknown>[];

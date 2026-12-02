@@ -20,6 +20,7 @@ import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import TrustScoreBar from '@/components/TrustScoreBar';
 
 export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
 
@@ -150,11 +151,15 @@ function LeadCard({
   const [showDisp, setShowDisp] = useState(false);
   const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
   const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
-  const latestRecordedCall = [...leadCalls]
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-    .find((c) => c.hasRecording && c.recordingUrl);
+  const sortedCallsDesc = [...leadCalls].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+  const latestRecordedCall = sortedCallsDesc.find((c) => c.hasRecording && c.recordingUrl);
   const effectiveRecordingUrl = latestRecordedCall?.recordingUrl;
   const hasAnyRecording = Boolean(effectiveRecordingUrl || lead.hasRecording);
+  const effectiveTrustScore =
+    sortedCallsDesc.find((c) => c.trustScore !== undefined && c.trustScore !== null)?.trustScore ??
+    lead.trustScore;
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
@@ -189,6 +194,11 @@ function LeadCard({
               </span>
             )}
           </div>
+          {effectiveTrustScore !== undefined && effectiveTrustScore !== null && (
+            <div className="mt-1.5">
+              <TrustScoreBar score={effectiveTrustScore} compact />
+            </div>
+          )}
         </button>
         <div className="shrink-0 text-right">
           <div className="text-xs font-semibold text-slate-700">
@@ -561,10 +571,19 @@ export default function RunoLeadBuckets({
                       ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
                       : [];
                     const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
-                    const latestRecordedCall = [...leadCalls]
-                      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-                      .find((c) => c.hasRecording && c.recordingUrl);
-                    const hasAnyRecording = Boolean(latestRecordedCall?.recordingUrl || lead.hasRecording);
+                    const sortedCallsDesc = [...leadCalls].sort(
+                      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+                    );
+                    const latestRecordedCall = sortedCallsDesc.find(
+                      (c) => c.hasRecording && c.recordingUrl
+                    );
+                    const hasAnyRecording = Boolean(
+                      latestRecordedCall?.recordingUrl || lead.hasRecording
+                    );
+                    const effectiveTrustScore =
+                      sortedCallsDesc.find(
+                        (c) => c.trustScore !== undefined && c.trustScore !== null
+                      )?.trustScore ?? lead.trustScore;
                     const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
                     const isAudioOpen = expandedAudioLeadId === lead.id;
 
@@ -638,6 +657,11 @@ export default function RunoLeadBuckets({
                               </select>
                               <ChevronDown className="w-3.5 h-3.5 text-current opacity-70 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                             </div>
+                            {effectiveTrustScore !== undefined && effectiveTrustScore !== null && (
+                              <div className="mt-1.5">
+                                <TrustScoreBar score={effectiveTrustScore} compact />
+                              </div>
+                            )}
                           </td>
 
                           {/* Calls & Follow-up */}

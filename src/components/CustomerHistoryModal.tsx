@@ -22,6 +22,7 @@ import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { normalizePhone10 } from '@/lib/followUps';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import TrustScoreBar from '@/components/TrustScoreBar';
 
 export interface CustomerHistoryTarget {
   phone: string;
@@ -146,12 +147,10 @@ export default function CustomerHistoryModal({
 
   const firstCall = chronologicalCalls[0];
   const latestCall = chronologicalCalls[chronologicalCalls.length - 1];
-  const todayIso = new Date().toISOString().split('T')[0];
-  const followUpDateLabel = matchedLead?.nextFollowUp?.date
-    ? matchedLead.nextFollowUp.date >= '2026-11-01'
+  const followUpDateLabel =
+    matchedLead?.nextFollowUp?.date && matchedLead.nextFollowUp.date >= '2026-11-01'
       ? matchedLead.nextFollowUp.date
-      : todayIso
-    : undefined;
+      : undefined;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col overflow-hidden">
@@ -285,11 +284,24 @@ export default function CustomerHistoryModal({
                 </div>
               </div>
 
+              {(() => {
+                const latestTrustScore =
+                  latestCall?.trustScore ??
+                  [...chronologicalCalls].reverse().find((c) => c.trustScore !== undefined)?.trustScore ??
+                  matchedLead?.trustScore;
+                if (latestTrustScore === undefined || latestTrustScore === null) return null;
+                return (
+                  <div className="border-t border-slate-100 pt-2.5">
+                    <TrustScoreBar score={latestTrustScore} label="Latest Trust Score" />
+                  </div>
+                );
+              })()}
+
               {/* Lead Details Strip (Email, Stay/Rent, Monthly Income, Next Follow-up) */}
               {(matchedLead?.email ||
                 matchedLead?.propertyInterest ||
                 matchedLead?.budget ||
-                matchedLead?.nextFollowUp) && (
+                (followUpDateLabel && matchedLead?.nextFollowUp)) && (
                 <div className="border-t border-slate-100 pt-2.5 space-y-2 text-xs">
                   <div className="flex flex-wrap gap-1.5">
                     {matchedLead?.email && (
@@ -309,7 +321,7 @@ export default function CustomerHistoryModal({
                       </span>
                     )}
                   </div>
-                  {matchedLead?.nextFollowUp && (
+                  {followUpDateLabel && matchedLead?.nextFollowUp && (
                     <div className="flex items-start gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-2 text-[11px] text-blue-700 font-semibold leading-snug">
                       <Calendar className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>
@@ -419,21 +431,32 @@ export default function CustomerHistoryModal({
                         </div>
 
                         {/* Outcome + Tags */}
-                        {(callDisp || (call.tags && call.tags.length > 0)) && (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {callDisp && (
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${callDisp.badge}`}>
-                                {callDisp.label}
-                              </span>
+                        {(callDisp ||
+                          call.trustScore !== undefined ||
+                          (call.tags && call.tags.length > 0)) && (
+                          <div className="space-y-1.5">
+                            {(callDisp || (call.tags && call.tags.length > 0)) && (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {callDisp && (
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${callDisp.badge}`}
+                                  >
+                                    {callDisp.label}
+                                  </span>
+                                )}
+                                {call.tags?.map((t) => (
+                                  <span
+                                    key={t}
+                                    className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                              </div>
                             )}
-                            {call.tags?.map((t) => (
-                              <span
-                                key={t}
-                                className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg"
-                              >
-                                {t}
-                              </span>
-                            ))}
+                            {call.trustScore !== undefined && call.trustScore !== null && (
+                              <TrustScoreBar score={call.trustScore} compact />
+                            )}
                           </div>
                         )}
 

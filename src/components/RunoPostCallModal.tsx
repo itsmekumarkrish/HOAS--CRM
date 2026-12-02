@@ -21,11 +21,13 @@ import {
   FileText,
   MapPin,
   IndianRupee,
+  ShieldCheck,
 } from 'lucide-react';
 import { LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import { getTrustScoreMeta } from '@/components/TrustScoreBar';
 
 export interface PostCallSaveData {
   id?: string;
@@ -48,6 +50,7 @@ export interface PostCallSaveData {
   leadSource?: LeadSource;
   propertyInterest?: string;
   budget?: string;
+  trustScore?: number | null;
 }
 
 export interface PostCallPrefill {
@@ -55,6 +58,7 @@ export interface PostCallPrefill {
   isEdit?: boolean;
   attemptNumber?: number;
   previousDisposition?: RunoDisposition;
+  previousTrustScore?: number;
   callerName?: string;
   callerNumber?: string;
   callType?: 'incoming' | 'outgoing';
@@ -65,6 +69,7 @@ export interface PostCallPrefill {
   recordingFileName?: string;
   recordingUrl?: string;
   disposition?: RunoDisposition;
+  trustScore?: number;
   note?: string;
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
@@ -134,6 +139,8 @@ export default function RunoPostCallModal({
   prefill,
 }: RunoPostCallModalProps) {
   const [selectedDisp, setSelectedDisp] = useState<RunoDisposition | null>(null);
+  const [trustScore, setTrustScore] = useState<number | null>(null);
+  const [trustError, setTrustError] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpTime, setFollowUpTime] = useState('');
   const [note, setNote] = useState('');
@@ -187,6 +194,12 @@ export default function RunoPostCallModal({
     setRecordedFile(null);
     setRecordedDuration(prefill?.durationSeconds ?? 0);
     setSelectedDisp(prefill?.disposition ?? (isZeroSecNative ? 'rnr' : null));
+    setTrustScore(
+      prefill?.trustScore !== undefined && prefill?.trustScore !== null
+        ? prefill.trustScore
+        : null
+    );
+    setTrustError('');
     setFollowUpDate(prefill?.nextFollowUpDate ?? '');
     setFollowUpTime(prefill?.nextFollowUpTime ?? '');
     setNote(prefill?.note ?? '');
@@ -273,9 +286,31 @@ export default function RunoPostCallModal({
   const needsFollowUpDate =
     selectedDisp === 'follow_up' || selectedDisp === 'site_visit_scheduled';
 
+  const effectiveDuration = prefill?.durationSeconds ?? recordedDuration;
+  const connectedOutcomes: RunoDisposition[] = [
+    'interested_hot',
+    'site_visit_scheduled',
+    'follow_up',
+    'budget_mismatch',
+    'closed_won',
+  ];
+  const isOptionalTrustOutcome =
+    selectedDisp === 'rnr' || selectedDisp === 'busy' || selectedDisp === 'not_interested';
+  const isTrustScoreRequired =
+    !isOptionalTrustOutcome &&
+    (effectiveDuration > 0 || Boolean(selectedDisp && connectedOutcomes.includes(selectedDisp)));
+  const isMissingRequiredTrustScore =
+    isTrustScoreRequired && (trustScore === null || trustScore === undefined);
+  const trustMeta = getTrustScoreMeta(trustScore);
+
   const handleSave = async () => {
     if (isSaving) return;
     if (email.trim() && !validateEmail(email)) return;
+    if (isMissingRequiredTrustScore) {
+      setTrustError('Please mark your Trust Score (0–100%) before saving this connected call.');
+      return;
+    }
+    setTrustError('');
     setIsSaving(true);
 
     const finalDuration =
@@ -333,6 +368,7 @@ export default function RunoPostCallModal({
       leadSource: finalSource,
       propertyInterest: propertyInterest.trim() || undefined,
       budget: budget.trim() || undefined,
+      trustScore: trustScore ?? undefined,
     });
 
     setIsSaving(false);
@@ -386,6 +422,11 @@ export default function RunoPostCallModal({
               {prefill?.previousDisposition && (
                 <span className="text-[10px] font-semibold text-blue-200/90 bg-white/10 px-2 py-0.5 rounded-full">
                   Prev: {RUNO_DISPOSITIONS[prefill.previousDisposition]?.label}
+                </span>
+              )}
+              {prefill?.previousTrustScore !== undefined && (
+                <span className="text-[10px] font-semibold text-emerald-200/95 bg-emerald-500/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
+                  Prev Trust: {prefill.previousTrustScore}%
                 </span>
               )}
             </div>
@@ -776,6 +817,139 @@ export default function RunoPostCallModal({
             )}
           </div>
 
+          {/* Card 3.5: Employee Satisfaction / Customer Trust Score Bar */}
+          <div
+            className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-2.5 transition-colors ${
+              trustError ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck
+                  className={`w-4 h-4 ${
+                    trustScore !== null ? trustMeta.textClass : 'text-blue-600'
+                  }`}
+                />
+                <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  Trust Score Bar
+                </p>
+                {isTrustScoreRequired ? (
+                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                    Required
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                    Optional
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${trustMeta.badgeClass}`}
+                >
+                  {trustScore !== null ? trustMeta.label : 'Not marked'}
+                </span>
+                <span
+                  className={`text-xs font-extrabold tabular-nums ${
+                    trustScore !== null ? trustMeta.textClass : 'text-slate-400'
+                  }`}
+                >
+                  {trustScore !== null ? `${trustScore}%` : '—'}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Rate customer trust &amp; call satisfaction after this call (0% low – 100% ready to pay).
+            </p>
+
+            {/* Visual Gradient Progress + Interactive Range Slider */}
+            <div className="space-y-1.5">
+              <div className="relative w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-200 ${
+                    trustScore !== null ? trustMeta.barClass : 'bg-slate-300/60'
+                  }`}
+                  style={{
+                    width: `${trustScore !== null ? Math.max(trustScore, trustScore > 0 ? 4 : 0) : 0}%`,
+                  }}
+                />
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={trustScore ?? 0}
+                aria-label="Customer Trust Score Percentage"
+                onChange={(e) => {
+                  setTrustScore(Number(e.target.value));
+                  if (trustError) setTrustError('');
+                }}
+                className="w-full accent-[#0B1B3D] cursor-pointer h-2"
+              />
+              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                <span>0% Low</span>
+                <span>50% Neutral</span>
+                <span>100% Ready</span>
+              </div>
+            </div>
+
+            {/* Quick Tap Presets */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              {[20, 40, 60, 80, 100].map((val) => {
+                const isSelected = trustScore === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      setTrustScore(val);
+                      if (trustError) setTrustError('');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {val}%
+                  </button>
+                );
+              })}
+              {prefill?.previousTrustScore !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrustScore(prefill.previousTrustScore ?? 50);
+                    if (trustError) setTrustError('');
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+                >
+                  Same as Prev ({prefill.previousTrustScore}%)
+                </button>
+              )}
+              {trustScore !== null && !isTrustScoreRequired && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrustScore(null);
+                    setTrustError('');
+                  }}
+                  className="ml-auto px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Skip
+                </button>
+              )}
+            </div>
+
+            {trustError && (
+              <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                {trustError}
+              </p>
+            )}
+          </div>
+
           {/* Card 4: Call Notes */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
             <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
@@ -823,7 +997,12 @@ export default function RunoPostCallModal({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 py-3 lg:px-5 lg:py-3.5 bg-white border-t border-slate-200/80 shrink-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
+        <div className="px-4 py-3 lg:px-5 lg:py-3.5 bg-white border-t border-slate-200/80 shrink-0 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
+          {trustError && (
+            <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left lg:flex-1">
+              {trustError}
+            </p>
+          )}
           <button
             type="button"
             onClick={onClose}

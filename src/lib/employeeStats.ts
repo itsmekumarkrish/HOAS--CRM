@@ -52,10 +52,11 @@ export function computeEmployeeReports(
 
   const candidateUsers: CRMUser[] = users.filter(
     (u) =>
-      (u.isActive && u.role === 'employee') ||
-      rangeCalls.some(
-        (c) => c.agentId === u.id || c.agentName.toLowerCase() === u.name.toLowerCase()
-      )
+      u.role !== 'admin' &&
+      ((u.isActive && u.role === 'employee') ||
+        rangeCalls.some(
+          (c) => c.agentId === u.id || c.agentName.toLowerCase() === u.name.toLowerCase()
+        ))
   );
 
   // Also capture any agent names present in rangeCalls that aren't in users yet
@@ -65,7 +66,7 @@ export function computeEmployeeReports(
     const exists = candidateUsers.some(
       (u) => u.id === c.agentId || u.name.toLowerCase() === key
     );
-    if (!exists && !byKey.has(key)) {
+    if (!exists && !byKey.has(key) && (!c.agentId || !byKey.has(c.agentId))) {
       const parts = c.agentName.trim().split(/\s+/);
       const avatar =
         parts.length >= 2

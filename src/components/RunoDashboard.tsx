@@ -71,12 +71,13 @@ export default function RunoDashboard({
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(0);
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
   const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = currentUser.role === 'admin';
 
   useEffect(() => {
+    setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
@@ -347,11 +348,11 @@ export default function RunoDashboard({
     : isOnline
     ? agentStatus
     : 'offline';
-  const targetLastSeenText = isViewingOtherAgent
+  const targetLastSeenText = isViewingOtherAgent && nowMs > 0
     ? formatLastSeen(targetPresenceUser?.lastSeenAt, nowMs)
     : undefined;
 
-  const hour = new Date().getHours();
+  const hour = nowMs > 0 ? new Date(nowMs).getHours() : 12;
   const greeting =
     hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
@@ -376,10 +377,17 @@ export default function RunoDashboard({
                     return `${fmt(customFrom)} – ${fmt(customTo)}`;
                   })()
                 : dateRange === 'today'
-                ? new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                ? nowMs > 0
+                  ? new Date(nowMs).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : 'Today'
                 : dateRange === 'yesterday'
                 ? (() => {
-                    const d = new Date();
+                    if (nowMs <= 0) return 'Yesterday';
+                    const d = new Date(nowMs);
                     d.setDate(d.getDate() - 1);
                     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
                   })()
@@ -389,7 +397,8 @@ export default function RunoDashboard({
                 ? 'Last 30 Days'
                 : dateRange === 'last_month'
                 ? (() => {
-                    const d = new Date();
+                    if (nowMs <= 0) return 'Last Month';
+                    const d = new Date(nowMs);
                     d.setMonth(d.getMonth() - 1);
                     return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
                   })()

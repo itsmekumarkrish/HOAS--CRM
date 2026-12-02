@@ -60,6 +60,7 @@ export interface CallLog {
   simSlot: 1 | 2;
   recordingUrl?: string;
   hasRecording?: boolean;
+  trustScore?: number;
 }
 
 export interface Lead {
@@ -83,6 +84,7 @@ export interface Lead {
   };
   hasRecording?: boolean;
   totalCallsCount?: number;
+  trustScore?: number;
 }
 
 export interface TelecallerStats {

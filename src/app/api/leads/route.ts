@@ -42,6 +42,11 @@ export async function POST(request: Request) {
     const nextFollowUp = body.nextFollowUp || null;
     const hasRecording = Boolean(body.hasRecording);
     const totalCallsCount = Number(body.totalCallsCount ?? 0);
+    const rawTrust = body.trustScore;
+    const trustScore =
+      rawTrust !== null && rawTrust !== undefined && rawTrust !== '' && Number.isFinite(Number(rawTrust))
+        ? Math.max(0, Math.min(100, Math.round(Number(rawTrust))))
+        : null;
 
     if (!phone) {
       return NextResponse.json(
@@ -68,6 +73,7 @@ export async function POST(request: Request) {
         nextFollowUp: nextFollowUp ?? undefined,
         hasRecording,
         totalCallsCount,
+        trustScore: trustScore ?? undefined,
       };
       return NextResponse.json({
         success: true,
@@ -82,12 +88,12 @@ export async function POST(request: Request) {
       INSERT INTO crm_leads (
         id, name, phone, email, property_interest, budget, disposition, status,
         source, assigned_agent, tags, created_at, last_call_timestamp,
-        next_follow_up, has_recording, total_calls_count
+        next_follow_up, has_recording, total_calls_count, trust_score
       )
       VALUES (
         ${id}, ${name}, ${phone}, ${email}, ${propertyInterest}, ${budget}, ${disposition}, ${status},
         ${source}, ${assignedAgent}, ${JSON.stringify(tags)}::jsonb, ${createdAt}, ${lastCallTimestamp},
-        ${nextFollowUp ? JSON.stringify(nextFollowUp) : null}::jsonb, ${hasRecording}, ${totalCallsCount}
+        ${nextFollowUp ? JSON.stringify(nextFollowUp) : null}::jsonb, ${hasRecording}, ${totalCallsCount}, ${trustScore}
       )
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
@@ -104,7 +110,8 @@ export async function POST(request: Request) {
         last_call_timestamp = EXCLUDED.last_call_timestamp,
         next_follow_up = EXCLUDED.next_follow_up,
         has_recording = EXCLUDED.has_recording,
-        total_calls_count = EXCLUDED.total_calls_count
+        total_calls_count = EXCLUDED.total_calls_count,
+        trust_score = COALESCE(EXCLUDED.trust_score, crm_leads.trust_score)
       RETURNING *
     `) as Record<string, unknown>[];
 
@@ -160,6 +167,17 @@ export async function PATCH(request: Request) {
       await sql`
         UPDATE crm_leads
         SET total_calls_count = ${Number(body.totalCallsCount)}
+        WHERE id = ${id}
+      `;
+    }
+    if (body.trustScore !== undefined) {
+      const clampedTrustScore =
+        body.trustScore === null
+          ? null
+          : Math.max(0, Math.min(100, Math.round(Number(body.trustScore))));
+      await sql`
+        UPDATE crm_leads
+        SET trust_score = ${Number.isFinite(clampedTrustScore) ? clampedTrustScore : null}
         WHERE id = ${id}
       `;
     }
