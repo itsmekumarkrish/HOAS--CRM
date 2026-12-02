@@ -285,7 +285,7 @@ export default function AdminRequestsBox({
                       <button
                         type="button"
                         onClick={() => onMarkInvoiceSent(req.id)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
                       >
                         <Send className="w-3 h-3 shrink-0" />
                         <span>Invoice Sent</span>
