@@ -37,15 +37,15 @@ export async function POST(request: Request) {
   try {
     const contentType = request.headers.get('content-type') || '';
     let deviceId = 'web-browser';
-    let agentId = 'agent-1';
-    let agentName = 'Rahul Sharma';
+    let agentId = 'admin-1';
+    let agentName = 'Admin Manager';
     let batch: SyncCallItem[] = [];
 
     // Support both multipart/form-data (Android uploading audio + call JSON) and JSON batch
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
       deviceId = formData.get('deviceId')?.toString() || 'android-device';
-      agentId = formData.get('agentId')?.toString() || 'agent-1';
+      agentId = formData.get('agentId')?.toString() || 'admin-1';
       agentName = formData.get('agentName')?.toString() || 'Agent';
 
       const batchRaw = formData.get('batch')?.toString();
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     } else {
       const body = await request.json();
       deviceId = body.deviceId || 'web-browser';
-      agentId = body.agentId || 'agent-1';
+      agentId = body.agentId || 'admin-1';
       agentName = body.agentName || 'Agent';
       batch = Array.isArray(body.batch) ? body.batch : [];
     }

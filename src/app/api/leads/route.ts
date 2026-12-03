@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const disposition = body.disposition ? String(body.disposition) : null;
     const status = String(body.status || 'new');
     const source = String(body.source || 'Direct Call');
-    const assignedAgent = String(body.assignedAgent || 'Rahul Sharma');
+    const assignedAgent = String(body.assignedAgent || 'Admin Manager');
     const tags = Array.isArray(body.tags) ? body.tags : ['New Leads'];
     const createdAt = body.createdAt || new Date().toISOString();
     const lastCallTimestamp = body.lastCallTimestamp || null;

@@ -134,7 +134,7 @@ export default function RunoPostCallModal({
   isOpen,
   onClose,
   autoRecordEnabled = true,
-  agentId = 'agent-1',
+  agentId = 'admin-1',
   agentName = 'Relationship Manager',
   onSave,
   prefill,

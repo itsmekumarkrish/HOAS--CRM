@@ -421,7 +421,7 @@ export default function HomePage() {
         timestamp: nowIso,
         tags: matchedLead?.source ? [matchedLead.source] : ['Synced Call'],
         isAttended: true,
-        agentId: activeUser?.id || 'agent-1',
+        agentId: activeUser?.id || 'admin-1',
         agentName: activeUser?.name || 'Telecaller',
         simSlot: 1,
         recordingUrl: payload.recordingUrl || undefined,

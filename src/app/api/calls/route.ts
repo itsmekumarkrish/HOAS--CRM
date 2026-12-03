@@ -70,8 +70,8 @@ export async function POST(request: Request) {
     const note = body.note ? String(body.note) : '';
     const tags = Array.isArray(body.tags) ? body.tags : [];
     const isAttended = body.isAttended !== undefined ? Boolean(body.isAttended) : true;
-    const agentId = String(body.agentId || 'agent-1');
-    const agentName = String(body.agentName || 'Rahul Sharma');
+    const agentId = String(body.agentId || 'admin-1');
+    const agentName = String(body.agentName || 'Admin Manager');
     const simSlot = Number(body.simSlot) === 2 ? 2 : 1;
     const rawRecordingUrl = body.recordingUrl ? String(body.recordingUrl).trim() : null;
     const recordingUrl =

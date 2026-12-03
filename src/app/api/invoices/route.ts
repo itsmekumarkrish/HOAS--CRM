@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const paymentScreenshotUrl = body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null;
     const paymentScreenshotName = body.paymentScreenshotName ? String(body.paymentScreenshotName) : null;
     const notes = body.notes ? String(body.notes) : null;
-    const requestedById = String(body.requestedById || 'agent-1');
+    const requestedById = String(body.requestedById || 'admin-1');
     const requestedByName = String(body.requestedByName || 'Employee');
     const status: InvoiceRequestStatus =
       body.status === 'uploaded' || body.status === 'sent' ? body.status : 'pending';
