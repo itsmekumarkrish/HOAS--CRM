@@ -131,7 +131,7 @@ export const POST = handleSchedule(async () => {
         : `Visit Update Pending: ${visit.customerName}`;
     const body =
       phase === 'due'
-        ? `${timeLabel} (${visit.customerPhone}) · ${visit.propertyInterest || 'Property Visit'}`
+        ? `${timeLabel} (${visit.customerPhone}) · ${visit.locationAddress || visit.propertyInterest || 'Property Visit'}`
         : `Visit was at ${timeLabel} (${visit.assignedToName}) — tap to update completion status`;
 
     const pushPromises = [

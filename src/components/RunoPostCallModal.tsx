@@ -28,6 +28,7 @@ import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { parseTimeTo24h } from '@/lib/followUps';
+import { sanitizeMapUrl } from '@/lib/visitLocation';
 import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
@@ -57,6 +58,8 @@ export interface PostCallSaveData {
   trustScore?: number | null;
   visitAssignedToId?: string;
   visitAssignedToName?: string;
+  visitLocationAddress?: string;
+  visitLocationUrl?: string;
   visitLocationNotes?: string;
 }
 
@@ -153,6 +156,8 @@ export default function RunoPostCallModal({
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpTime, setFollowUpTime] = useState('');
   const [visitAssignedToId, setVisitAssignedToId] = useState(agentId);
+  const [visitLocationAddress, setVisitLocationAddress] = useState('');
+  const [visitLocationUrl, setVisitLocationUrl] = useState('');
   const [visitLocationNotes, setVisitLocationNotes] = useState('');
   const [note, setNote] = useState('');
   const [callerNumber, setCallerNumber] = useState(prefill?.callerNumber ?? '');
@@ -223,6 +228,8 @@ export default function RunoPostCallModal({
         : ''
     );
     setVisitAssignedToId(agentId || users.find((u) => u.isActive)?.id || '');
+    setVisitLocationAddress('');
+    setVisitLocationUrl('');
     setVisitLocationNotes('');
     setNote(prefill?.note ?? '');
     setIsSaving(false);
@@ -470,6 +477,14 @@ export default function RunoPostCallModal({
       visitAssignedToName:
         selectedDisp === 'site_visit_scheduled'
           ? selectedVisitStaff?.name || agentName
+          : undefined,
+      visitLocationAddress:
+        selectedDisp === 'site_visit_scheduled'
+          ? visitLocationAddress.trim() || undefined
+          : undefined,
+      visitLocationUrl:
+        selectedDisp === 'site_visit_scheduled'
+          ? sanitizeMapUrl(visitLocationUrl)
           : undefined,
       visitLocationNotes:
         selectedDisp === 'site_visit_scheduled'
@@ -932,9 +947,23 @@ export default function RunoPostCallModal({
                         />
                         <input
                           type="text"
+                          value={visitLocationAddress}
+                          onChange={(e) => setVisitLocationAddress(e.target.value)}
+                          placeholder="Visit site address / landmark..."
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                        />
+                        <input
+                          type="url"
+                          value={visitLocationUrl}
+                          onChange={(e) => setVisitLocationUrl(e.target.value)}
+                          placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                        />
+                        <input
+                          type="text"
                           value={visitLocationNotes}
                           onChange={(e) => setVisitLocationNotes(e.target.value)}
-                          placeholder="Visit location / project / pickup instructions..."
+                          placeholder="Pickup / gate instructions..."
                           className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
                         />
                       </div>

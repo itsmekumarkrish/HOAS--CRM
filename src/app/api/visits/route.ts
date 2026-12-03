@@ -11,6 +11,7 @@ import {
 import { formatTimeDisplay } from '@/lib/followUps';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { sanitizeMapUrl } from '@/lib/visitLocation';
 import { RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
@@ -82,6 +83,15 @@ export async function POST(request: Request) {
     const visitDate = String(body.visitDate || '').trim();
     const visitTime = String(body.visitTime || '11:00').trim();
     const propertyInterest = body.propertyInterest ? String(body.propertyInterest).trim() : '';
+    const locationAddress = body.locationAddress ? String(body.locationAddress).trim() : '';
+    const rawLocationUrl = body.locationUrl ? String(body.locationUrl).trim() : '';
+    const locationUrl = sanitizeMapUrl(rawLocationUrl) || '';
+    if (rawLocationUrl && !locationUrl) {
+      return NextResponse.json(
+        { success: false, error: 'Enter a valid Google Maps link (https://maps.google.com/... or maps.app.goo.gl/...).' },
+        { status: 400 }
+      );
+    }
     const locationNotes = body.locationNotes ? String(body.locationNotes).trim() : '';
     const requestedAssigneeId = body.assignedToId ? String(body.assignedToId).trim() : auth.user.id;
 
@@ -110,6 +120,8 @@ export async function POST(request: Request) {
         propertyInterest: propertyInterest || undefined,
         visitDate,
         visitTime,
+        locationAddress: locationAddress || undefined,
+        locationUrl: locationUrl || undefined,
         locationNotes: locationNotes || undefined,
         assignedToId: requestedAssigneeId,
         assignedToName: String(body.assignedToName || auth.user.name),
@@ -143,13 +155,13 @@ export async function POST(request: Request) {
     const inserted = (await sql`
       INSERT INTO crm_site_visits (
         id, lead_id, customer_name, customer_phone, property_interest,
-        visit_date, visit_time, location_notes,
+        visit_date, visit_time, location_address, location_url, location_notes,
         assigned_to_id, assigned_to_name, assigned_by_id, assigned_by_name,
         status, created_at, updated_at
       )
       VALUES (
         ${id}, ${leadId}, ${customerName}, ${customerPhone}, ${propertyInterest || null},
-        ${visitDate}, ${visitTime}, ${locationNotes || null},
+        ${visitDate}, ${visitTime}, ${locationAddress || null}, ${locationUrl || null}, ${locationNotes || null},
         ${assignee.id}, ${assignee.name}, ${auth.user.id}, ${auth.user.name},
         'scheduled', ${nowIso}, ${nowIso}
       )
@@ -157,6 +169,8 @@ export async function POST(request: Request) {
         visit_date = EXCLUDED.visit_date,
         visit_time = EXCLUDED.visit_time,
         property_interest = COALESCE(EXCLUDED.property_interest, crm_site_visits.property_interest),
+        location_address = COALESCE(EXCLUDED.location_address, crm_site_visits.location_address),
+        location_url = COALESCE(EXCLUDED.location_url, crm_site_visits.location_url),
         location_notes = COALESCE(EXCLUDED.location_notes, crm_site_visits.location_notes),
         assigned_to_id = EXCLUDED.assigned_to_id,
         assigned_to_name = EXCLUDED.assigned_to_name,
@@ -198,7 +212,7 @@ export async function POST(request: Request) {
         { userId: assignee.id, userName: assignee.name },
         {
           title: `Site Visit Assigned: ${created.customerName}`,
-          body: `${created.visitDate} at ${formatTimeDisplay(created.visitTime)} · ${created.propertyInterest || created.customerPhone} (by ${auth.user.name})`,
+          body: `${created.visitDate} at ${formatTimeDisplay(created.visitTime)} · ${created.locationAddress || created.propertyInterest || created.customerPhone} (by ${auth.user.name})`,
           url: '/?tab=leads',
           tag: `visit-assign-${created.id}`,
         }
@@ -297,6 +311,20 @@ export async function PATCH(request: Request) {
     const nextLocation = hasLocation
       ? String(body.locationNotes || '').trim() || null
       : existing.locationNotes || null;
+    const hasLocAddress = body.locationAddress !== undefined;
+    const nextLocAddress = hasLocAddress
+      ? String(body.locationAddress || '').trim() || null
+      : existing.locationAddress || null;
+    const hasLocUrl = body.locationUrl !== undefined;
+    const rawPatchUrl = hasLocUrl ? String(body.locationUrl || '').trim() : '';
+    const sanitizedPatchUrl = rawPatchUrl ? sanitizeMapUrl(rawPatchUrl) : null;
+    if (hasLocUrl && rawPatchUrl && !sanitizedPatchUrl) {
+      return NextResponse.json(
+        { success: false, error: 'Enter a valid Google Maps link (https://maps.google.com/... or maps.app.goo.gl/...).' },
+        { status: 400 }
+      );
+    }
+    const nextLocUrl = hasLocUrl ? sanitizedPatchUrl : existing.locationUrl || null;
 
     const hasOutcome = body.completionOutcome !== undefined && body.completionOutcome !== null && body.completionOutcome !== '';
     const outcomeRaw = hasOutcome ? String(body.completionOutcome) : null;
@@ -319,6 +347,8 @@ export async function PATCH(request: Request) {
         status = ${nextStatus},
         visit_date = ${nextDate},
         visit_time = ${nextTime},
+        location_address = ${nextLocAddress},
+        location_url = ${nextLocUrl},
         location_notes = ${nextLocation},
         assigned_to_id = ${nextAssigneeId},
         assigned_to_name = ${nextAssigneeName},
@@ -409,7 +439,7 @@ export async function PATCH(request: Request) {
             nextStatus === 'rescheduled' && !isAssigneeChanged
               ? `Site Visit Rescheduled: ${updated.customerName}`
               : `Site Visit Assigned: ${updated.customerName}`,
-          body: `${updated.visitDate} at ${formatTimeDisplay(updated.visitTime)} · ${updated.propertyInterest || updated.customerPhone}`,
+          body: `${updated.visitDate} at ${formatTimeDisplay(updated.visitTime)} · ${updated.locationAddress || updated.propertyInterest || updated.customerPhone}`,
           url: '/?tab=leads',
           tag: `visit-assign-${updated.id}`,
         }

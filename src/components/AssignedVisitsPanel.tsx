@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Navigation,
   Phone,
   UserCheck,
   XCircle,
@@ -14,6 +15,7 @@ import {
 import { CRMUser, SiteVisit } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import { buildVisitMapHref } from '@/lib/visitLocation';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 
 interface AssignedVisitsPanelProps {
@@ -153,6 +155,7 @@ export default function AssignedVisitsPanel({
             const isMine =
               visit.assignedToId === currentUser.id ||
               visit.assignedToName.trim().toLowerCase() === currentUser.name.trim().toLowerCase();
+            const mapHref = buildVisitMapHref(visit.locationUrl, visit.locationAddress);
 
             return (
               <div
@@ -218,6 +221,27 @@ export default function AssignedVisitsPanel({
                   {visit.propertyInterest && (
                     <div className="font-semibold text-slate-800 truncate">
                       {visit.propertyInterest}
+                    </div>
+                  )}
+                  {(visit.locationAddress || mapHref) && (
+                    <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200/80 rounded-xl px-2.5 py-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-900 min-w-0 truncate">
+                        <MapPin className="w-3 h-3 text-indigo-600 shrink-0" />
+                        <span className="truncate">
+                          {visit.locationAddress || 'Google Maps Location'}
+                        </span>
+                      </span>
+                      {mapHref && (
+                        <a
+                          href={mapHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-500 px-2 py-0.5 rounded-lg"
+                        >
+                          <Navigation className="w-2.5 h-2.5" />
+                          Open Map
+                        </a>
+                      )}
                     </div>
                   )}
                   <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-500">

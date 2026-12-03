@@ -6,7 +6,9 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  ExternalLink,
   MapPin,
+  Navigation,
   Phone,
   RefreshCw,
   X,
@@ -15,6 +17,7 @@ import {
 import { CRMUser, Lead, RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import { buildVisitMapHref, sanitizeMapUrl } from '@/lib/visitLocation';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
 import UserAvatar from '@/components/UserAvatar';
@@ -27,6 +30,8 @@ export interface SiteVisitAssignPayload {
   propertyInterest?: string;
   visitDate: string;
   visitTime: string;
+  locationAddress?: string;
+  locationUrl?: string;
   locationNotes?: string;
   assignedToId: string;
   assignedToName: string;
@@ -39,6 +44,8 @@ export interface SiteVisitUpdatePayload {
   visitTime?: string;
   assignedToId?: string;
   assignedToName?: string;
+  locationAddress?: string;
+  locationUrl?: string;
   locationNotes?: string;
   completionOutcome?: RunoDisposition;
   feedbackNotes?: string;
@@ -116,6 +123,8 @@ export default function SiteVisitModal({
   const [visitDate, setVisitDate] = useState(todayIso);
   const [visitTime, setVisitTime] = useState('11:00');
   const [propertyInterest, setPropertyInterest] = useState('');
+  const [locationAddress, setLocationAddress] = useState('');
+  const [locationUrl, setLocationUrl] = useState('');
   const [locationNotes, setLocationNotes] = useState('');
 
   // Complete / Update state
@@ -141,6 +150,8 @@ export default function SiteVisitModal({
     setVisitTime(toTimeInput24(visit?.visitTime || lead?.nextFollowUp?.time || '11:00'));
 
     setPropertyInterest(visit?.propertyInterest || lead?.propertyInterest || '');
+    setLocationAddress(visit?.locationAddress || '');
+    setLocationUrl(visit?.locationUrl || '');
     setLocationNotes(visit?.locationNotes || '');
     setUpdateStatus('completed');
     setCompletionOutcome(visit?.completionOutcome || 'interested_hot');
@@ -164,9 +175,16 @@ export default function SiteVisitModal({
     if (isSubmitting) return;
     setErrorMsg('');
 
+    const trimmedUrl = locationUrl.trim();
+    const validMapUrl = trimmedUrl ? sanitizeMapUrl(trimmedUrl) : undefined;
+
     if (mode === 'assign') {
       if (!visitDate || !/^\d{4}-\d{2}-\d{2}$/.test(visitDate)) {
         setErrorMsg('Please select a valid visit date.');
+        return;
+      }
+      if (trimmedUrl && !validMapUrl) {
+        setErrorMsg('Paste a valid Google Maps link (e.g. https://maps.app.goo.gl/... or maps.google.com/...).');
         return;
       }
       if (!onAssignVisit) return;
@@ -180,6 +198,8 @@ export default function SiteVisitModal({
           propertyInterest: propertyInterest.trim() || undefined,
           visitDate,
           visitTime: visitTime || '11:00',
+          locationAddress: locationAddress.trim() || undefined,
+          locationUrl: validMapUrl,
           locationNotes: locationNotes.trim() || undefined,
           assignedToId: selectedStaff.id,
           assignedToName: selectedStaff.name,
@@ -198,6 +218,10 @@ export default function SiteVisitModal({
       setErrorMsg('Select the rescheduled visit date.');
       return;
     }
+    if (updateStatus === 'rescheduled' && trimmedUrl && !validMapUrl) {
+      setErrorMsg('Paste a valid Google Maps link (e.g. https://maps.app.goo.gl/... or maps.google.com/...).');
+      return;
+    }
     if (updateStatus === 'completed' && !feedbackNotes.trim()) {
       setErrorMsg('Enter brief visit feedback before completing.');
       return;
@@ -214,6 +238,8 @@ export default function SiteVisitModal({
               visitTime: visitTime || '11:00',
               assignedToId: selectedStaff.id,
               assignedToName: selectedStaff.name,
+              locationAddress: locationAddress.trim() || undefined,
+              locationUrl: validMapUrl,
               locationNotes: locationNotes.trim() || undefined,
             }
           : {}),
@@ -300,6 +326,34 @@ export default function SiteVisitModal({
                 </span>
               )}
             </div>
+
+            {mode === 'complete' && visit && (visit.locationAddress || visit.locationUrl) && (() => {
+              const mapHref = buildVisitMapHref(visit.locationUrl, visit.locationAddress);
+              return (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      Visit Location
+                    </div>
+                    <div className="text-xs font-semibold text-slate-900 mt-0.5 line-clamp-2">
+                      {visit.locationAddress || 'Pinned Google Maps Location'}
+                    </div>
+                  </div>
+                  {mapHref && (
+                    <a
+                      href={mapHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shadow-2xs"
+                    >
+                      <Navigation className="w-3 h-3" />
+                      Open Map
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
 
             {errorMsg && (
               <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
@@ -414,6 +468,44 @@ export default function SiteVisitModal({
                     onChange={(e) => setPropertyInterest(e.target.value)}
                     placeholder="e.g. Keyown Habitat - 3 BHK / Plot"
                     className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                  />
+                </div>
+
+                {/* Visit Location: Address + Google Maps Share Link */}
+                <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                      <span>Visit Location (Visible to Employee)</span>
+                    </label>
+                    <a
+                      href={
+                        sanitizeMapUrl(locationUrl) ||
+                        (locationAddress.trim()
+                          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationAddress.trim())}`
+                          : 'https://maps.google.com')
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg shrink-0"
+                    >
+                      <ExternalLink className="w-2.5 h-2.5" />
+                      {sanitizeMapUrl(locationUrl) ? 'Test Link' : 'Open Google Maps'}
+                    </a>
+                  </div>
+                  <input
+                    type="text"
+                    value={locationAddress}
+                    onChange={(e) => setLocationAddress(e.target.value)}
+                    placeholder="Site address or landmark (e.g. Keyown Greens Main Gate)"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                  />
+                  <input
+                    type="url"
+                    value={locationUrl}
+                    onChange={(e) => setLocationUrl(e.target.value)}
+                    placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
                   />
                 </div>
 
@@ -535,6 +627,25 @@ export default function SiteVisitModal({
                       label="Assigned Employee"
                       accent="blue"
                     />
+                    <div className="space-y-2">
+                      <label className="text-[11px] font-bold text-slate-600 block">
+                        Visit Address &amp; Google Maps Link
+                      </label>
+                      <input
+                        type="text"
+                        value={locationAddress}
+                        onChange={(e) => setLocationAddress(e.target.value)}
+                        placeholder="Site address / landmark"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white"
+                      />
+                      <input
+                        type="url"
+                        value={locationUrl}
+                        onChange={(e) => setLocationUrl(e.target.value)}
+                        placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white"
+                      />
+                    </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-600 block mb-1">
                         Reschedule Notes

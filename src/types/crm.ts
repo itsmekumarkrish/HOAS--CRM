@@ -181,6 +181,8 @@ export interface SiteVisit {
   propertyInterest?: string;
   visitDate: string; // YYYY-MM-DD (IST)
   visitTime: string; // HH:mm
+  locationAddress?: string;
+  locationUrl?: string;
   locationNotes?: string;
   assignedToId: string;
   assignedToName: string;

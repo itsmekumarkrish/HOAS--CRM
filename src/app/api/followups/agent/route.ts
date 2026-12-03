@@ -80,7 +80,7 @@ export async function GET(request: Request) {
           date: v.visitDate,
           time24: `${hh}:${mm}`,
           timeLabel: formatTimeDisplay(v.visitTime),
-          note: `${v.propertyInterest || 'Property Visit'}${v.locationNotes ? ` • ${v.locationNotes}` : ''} (Assigned by ${v.assignedByName})`,
+          note: `${v.locationAddress || v.propertyInterest || 'Property Visit'}${v.locationNotes ? ` • ${v.locationNotes}` : ''} (Assigned by ${v.assignedByName})`,
           scheduledAtMs,
           completed: false,
         };
@@ -155,7 +155,7 @@ export async function GET(request: Request) {
               v.status === 'rescheduled'
                 ? `Visit Rescheduled: ${v.customerName}`
                 : `Site Visit Assigned: ${v.customerName}`,
-            body: `${v.visitDate} at ${formatTimeDisplay(v.visitTime)} • ${v.propertyInterest || v.customerPhone} (by ${v.assignedByName})`,
+            body: `${v.visitDate} at ${formatTimeDisplay(v.visitTime)} • ${v.locationAddress || v.propertyInterest || v.customerPhone} (by ${v.assignedByName})`,
           };
         }
         return {

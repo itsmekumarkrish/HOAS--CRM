@@ -251,6 +251,8 @@ export async function ensureDbReady(): Promise<void> {
         property_interest TEXT,
         visit_date TEXT NOT NULL,
         visit_time TEXT NOT NULL,
+        location_address TEXT,
+        location_url TEXT,
         location_notes TEXT,
         assigned_to_id TEXT NOT NULL,
         assigned_to_name TEXT NOT NULL,
@@ -265,6 +267,9 @@ export async function ensureDbReady(): Promise<void> {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+
+    await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_address TEXT`;
+    await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_url TEXT`;
 
     await sql`
       INSERT INTO crm_sync_meta (key, version_ms)
@@ -466,6 +471,8 @@ export function mapSiteVisitRow(row: Record<string, unknown>): SiteVisit {
     propertyInterest: row.property_interest ? String(row.property_interest) : undefined,
     visitDate: String(row.visit_date),
     visitTime: String(row.visit_time),
+    locationAddress: row.location_address ? String(row.location_address) : undefined,
+    locationUrl: row.location_url ? String(row.location_url) : undefined,
     locationNotes: row.location_notes ? String(row.location_notes) : undefined,
     assignedToId: String(row.assigned_to_id),
     assignedToName: String(row.assigned_to_name),

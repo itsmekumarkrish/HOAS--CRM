@@ -19,11 +19,13 @@ import {
   ExternalLink,
   CheckCircle2,
   MapPin,
+  Navigation,
   UserCheck,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
+import { buildVisitMapHref } from '@/lib/visitLocation';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
@@ -328,34 +330,58 @@ function LeadCard({
       )}
 
       {/* Row 3: Next follow-up & Assigned Visit status */}
-      {leadVisit && (
-        <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-200 rounded-xl px-2.5 py-2">
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-purple-900 flex items-center gap-1 truncate">
-              <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
-              <span>Visit → {leadVisit.assignedToName}</span>
+      {leadVisit && (() => {
+        const visitMapHref = buildVisitMapHref(leadVisit.locationUrl, leadVisit.locationAddress);
+        return (
+          <div className="bg-purple-50 border border-purple-200 rounded-xl px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-purple-900 flex items-center gap-1 truncate">
+                  <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+                  <span>Visit → {leadVisit.assignedToName}</span>
+                </div>
+                <div className="text-[10px] text-purple-700 font-medium">
+                  {leadVisit.visitDate} · {formatTimeDisplay(leadVisit.visitTime)}
+                  {leadVisit.status === 'completed'
+                    ? ' · Completed ✓'
+                    : leadVisit.status === 'no_show'
+                    ? ' · No-Show'
+                    : ''}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {visitMapHref && (
+                  <a
+                    href={visitMapHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold"
+                  >
+                    <Navigation className="w-2.5 h-2.5" />
+                    Map
+                  </a>
+                )}
+                {(leadVisit.status === 'scheduled' || leadVisit.status === 'rescheduled') &&
+                  onOpenUpdateVisit && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenUpdateVisit(leadVisit)}
+                      className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      Update Done
+                    </button>
+                  )}
+              </div>
             </div>
-            <div className="text-[10px] text-purple-700 font-medium">
-              {leadVisit.visitDate} · {formatTimeDisplay(leadVisit.visitTime)}
-              {leadVisit.status === 'completed'
-                ? ' · Completed ✓'
-                : leadVisit.status === 'no_show'
-                ? ' · No-Show'
-                : ''}
-            </div>
-          </div>
-          {(leadVisit.status === 'scheduled' || leadVisit.status === 'rescheduled') &&
-            onOpenUpdateVisit && (
-              <button
-                type="button"
-                onClick={() => onOpenUpdateVisit(leadVisit)}
-                className="shrink-0 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
-              >
-                Update Done
-              </button>
+            {leadVisit.locationAddress && (
+              <div className="text-[10px] text-indigo-900 font-medium flex items-center gap-1 truncate">
+                <MapPin className="w-3 h-3 text-indigo-600 shrink-0" />
+                <span className="truncate">{leadVisit.locationAddress}</span>
+              </div>
             )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {!leadVisit && lead.disposition === 'site_visit_scheduled' && onOpenAssignVisit && (
         <button
@@ -1175,14 +1201,35 @@ export default function RunoLeadBuckets({
                                     </span>
                                   )}
                                 </button>
-                                {leadVisit && (
-                                  <div className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 mt-0.5">
-                                    <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
-                                    <span>
-                                      {leadVisit.assignedToName} · {leadVisit.visitDate}
-                                    </span>
-                                  </div>
-                                )}
+                                {leadVisit && (() => {
+                                  const visitMapHref = buildVisitMapHref(
+                                    leadVisit.locationUrl,
+                                    leadVisit.locationAddress
+                                  );
+                                  return (
+                                    <div className="flex flex-col items-start gap-1 mt-0.5">
+                                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-200">
+                                        <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+                                        <span>
+                                          {leadVisit.assignedToName} · {leadVisit.visitDate}
+                                        </span>
+                                      </div>
+                                      {visitMapHref && (
+                                        <a
+                                          href={visitMapHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg"
+                                        >
+                                          <Navigation className="w-2.5 h-2.5" />
+                                          {leadVisit.locationAddress
+                                            ? `Map: ${leadVisit.locationAddress.slice(0, 24)}${leadVisit.locationAddress.length > 24 ? '…' : ''}`
+                                            : 'Open Map'}
+                                        </a>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 {activeBucket === 'site_visit' && (
                                   <div className="flex items-center gap-1 mt-1">
                                     {leadVisit &&
