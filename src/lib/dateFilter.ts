@@ -108,75 +108,73 @@ export function computeRangeTargetDays(
   return Math.max(1, diff + 1);
 }
 
+function resolveIstRangeBoundsMs(
+  dateRange: DateRangeKey,
+  customFrom: string,
+  customTo: string
+): { startMs: number; endMs: number } | null {
+  if (dateRange === 'all_time') return null;
+
+  const { iso: todayIso, year, month } = getIstNowParts(new Date());
+  const todayEnd = endOfIstDayMs(todayIso);
+
+  if (dateRange === 'today') {
+    return { startMs: startOfIstDayMs(todayIso), endMs: todayEnd };
+  }
+  if (dateRange === 'yesterday') {
+    const yIso = shiftIsoDays(todayIso, -1);
+    return { startMs: startOfIstDayMs(yIso), endMs: endOfIstDayMs(yIso) };
+  }
+  if (dateRange === 'week') {
+    return { startMs: startOfIstDayMs(shiftIsoDays(todayIso, -6)), endMs: todayEnd };
+  }
+  if (dateRange === 'month') {
+    return { startMs: startOfIstDayMs(shiftIsoDays(todayIso, -29)), endMs: todayEnd };
+  }
+  if (dateRange === 'last_month') {
+    const prevYear = month === 1 ? year - 1 : year;
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+    return {
+      startMs: startOfIstDayMs(`${prevYear}-${String(prevMonth).padStart(2, '0')}-01`),
+      endMs: endOfIstDayMs(
+        `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+      ),
+    };
+  }
+
+  // Custom range (handle reversed customFrom > customTo cleanly)
+  const aStart = startOfIstDayMs(customFrom);
+  const bStart = startOfIstDayMs(customTo);
+  if (!Number.isFinite(aStart) || !Number.isFinite(bStart)) return null;
+  const fromIso = aStart <= bStart ? customFrom : customTo;
+  const toIso = aStart <= bStart ? customTo : customFrom;
+  return { startMs: startOfIstDayMs(fromIso), endMs: endOfIstDayMs(toIso) };
+}
+
+export function isIstDateInRange(
+  isoDate: string,
+  dateRange: DateRangeKey,
+  customFrom: string,
+  customTo: string
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  const bounds = resolveIstRangeBoundsMs(dateRange, customFrom, customTo);
+  if (!bounds) return true;
+  const dayStart = startOfIstDayMs(isoDate);
+  return dayStart >= bounds.startMs && dayStart <= bounds.endMs;
+}
+
 export function filterCallsByDateRange(
   calls: CallLog[],
   dateRange: DateRangeKey,
   customFrom: string,
   customTo: string
 ): CallLog[] {
-  if (dateRange === 'all_time') return calls;
-
-  const { iso: todayIso, year, month } = getIstNowParts(new Date());
-  const todayEnd = endOfIstDayMs(todayIso);
-
-  if (dateRange === 'today') {
-    const todayStart = startOfIstDayMs(todayIso);
-    return calls.filter((c) => {
-      const t = new Date(c.timestamp).getTime();
-      return t >= todayStart && t <= todayEnd;
-    });
-  }
-
-  if (dateRange === 'yesterday') {
-    const yIso = shiftIsoDays(todayIso, -1);
-    const yStart = startOfIstDayMs(yIso);
-    const yEnd = endOfIstDayMs(yIso);
-    return calls.filter((c) => {
-      const t = new Date(c.timestamp).getTime();
-      return t >= yStart && t <= yEnd;
-    });
-  }
-
-  if (dateRange === 'week') {
-    const wStart = startOfIstDayMs(shiftIsoDays(todayIso, -6));
-    return calls.filter((c) => {
-      const t = new Date(c.timestamp).getTime();
-      return t >= wStart && t <= todayEnd;
-    });
-  }
-
-  if (dateRange === 'month') {
-    const mStart = startOfIstDayMs(shiftIsoDays(todayIso, -29));
-    return calls.filter((c) => {
-      const t = new Date(c.timestamp).getTime();
-      return t >= mStart && t <= todayEnd;
-    });
-  }
-
-  if (dateRange === 'last_month') {
-    const prevYear = month === 1 ? year - 1 : year;
-    const prevMonth = month === 1 ? 12 : month - 1;
-    const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
-    const lmStart = startOfIstDayMs(`${prevYear}-${String(prevMonth).padStart(2, '0')}-01`);
-    const lmEnd = endOfIstDayMs(
-      `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
-    );
-    return calls.filter((c) => {
-      const t = new Date(c.timestamp).getTime();
-      return t >= lmStart && t <= lmEnd;
-    });
-  }
-
-  // Custom range (handle reversed customFrom > customTo cleanly)
-  const aStart = startOfIstDayMs(customFrom);
-  const bStart = startOfIstDayMs(customTo);
-  if (!Number.isFinite(aStart) || !Number.isFinite(bStart)) return calls;
-  const fromIso = aStart <= bStart ? customFrom : customTo;
-  const toIso = aStart <= bStart ? customTo : customFrom;
-  const cStart = startOfIstDayMs(fromIso);
-  const cEnd = endOfIstDayMs(toIso);
+  const bounds = resolveIstRangeBoundsMs(dateRange, customFrom, customTo);
+  if (!bounds) return calls;
   return calls.filter((c) => {
     const t = new Date(c.timestamp).getTime();
-    return t >= cStart && t <= cEnd;
+    return t >= bounds.startMs && t <= bounds.endMs;
   });
 }

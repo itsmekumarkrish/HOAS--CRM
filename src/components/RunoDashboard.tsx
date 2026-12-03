@@ -23,8 +23,14 @@ import {
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
-import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
-import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { computeFollowUpItems, normalizePhone10, toIsoDate } from '@/lib/followUps';
+import {
+  computeRangeTargetDays,
+  DATE_OPTIONS,
+  DateRangeKey,
+  filterCallsByDateRange,
+  isIstDateInRange,
+} from '@/lib/dateFilter';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import AdminRequestsBox from '@/components/AdminRequestsBox';
@@ -147,9 +153,46 @@ export default function RunoDashboard({
       c.disposition !== 'busy'
   ).length;
   const rangeTotalDuration = rangeCalls.reduce((s, c) => s + (c.durationSeconds || 0), 0);
-  const rangeAssessments = rangeCalls.filter(
-    (c) => c.disposition === 'site_visit_scheduled'
+
+  // Scope assigned site visits by logged-in employee or Admin agent filter
+  const scopedAssignedVisits = siteVisits.filter((v) => {
+    if (v.status === 'cancelled') return false;
+    if (!isAdmin) {
+      return (
+        v.assignedToId === currentUser.id ||
+        v.assignedToName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+      );
+    }
+    if (selectedAgent !== 'all') {
+      return v.assignedToName.trim().toLowerCase() === selectedAgent.toLowerCase();
+    }
+    return true;
+  });
+
+  const rangeAssignedVisits = scopedAssignedVisits.filter((v) =>
+    isIstDateInRange(v.visitDate, dateRange, customFrom, customTo)
+  );
+  const pendingAssignedVisitsCount = scopedAssignedVisits.filter(
+    (v) => v.status === 'scheduled' || v.status === 'rescheduled'
   ).length;
+  const completedVisitsInRangeCount = rangeAssignedVisits.filter(
+    (v) => v.status === 'completed'
+  ).length;
+
+  // Deduplicate visit-outcome calls that already have an assigned SiteVisit record
+  const visitLeadIds = new Set(rangeAssignedVisits.map((v) => v.leadId));
+  const visitPhones = new Set(
+    rangeAssignedVisits.map((v) => normalizePhone10(v.customerPhone)).filter(Boolean)
+  );
+  const unlinkedVisitCalls = rangeCalls.filter((c) => {
+    if (c.disposition !== 'site_visit_scheduled') return false;
+    if (c.leadId && visitLeadIds.has(c.leadId)) return false;
+    const p10 = normalizePhone10(c.callerNumber);
+    if (p10 && visitPhones.has(p10)) return false;
+    return true;
+  }).length;
+
+  const rangeVisitsTotal = rangeAssignedVisits.length + unlinkedVisitCalls;
   const rangePaid = rangeCalls.filter((c) => c.disposition === 'closed_won').length;
 
   // Match logged-in employee's stats (or Admin aggregate / selected agent)
@@ -181,7 +224,7 @@ export default function RunoDashboard({
     targetCalls: dailyTarget * targetDays,
     totalDurationSeconds: rangeTotalDuration,
     connectedCalls: rangeConnectedCalls,
-    siteVisitsScheduled: rangeAssessments,
+    siteVisitsScheduled: rangeVisitsTotal,
     dealsClosed: rangePaid,
   };
 
@@ -317,11 +360,20 @@ export default function RunoDashboard({
       icon: <MapPin className="w-4 h-4" />,
       iconBg: unifiedIconBg,
       cardStyle: unifiedCardStyle,
-      pill: `${me.dealsClosed} paid`,
+      pill:
+        pendingAssignedVisitsCount > 0
+          ? `${pendingAssignedVisitsCount} pending`
+          : `${me.dealsClosed} paid`,
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
-      barPct: assessmentPct,
-      sub: 'Scheduled Visits',
+      barPct:
+        pendingAssignedVisitsCount > 0
+          ? Math.min(100, Math.max(15, Math.round((completedVisitsInRangeCount / Math.max(1, rangeAssignedVisits.length + pendingAssignedVisitsCount)) * 100)))
+          : assessmentPct,
+      sub:
+        completedVisitsInRangeCount > 0
+          ? `${completedVisitsInRangeCount} completed · ${activeDateOptionLabel}`
+          : 'Scheduled Visits',
       onClick: () => onNavigate('leads', 'site_visit'),
     },
   ];
