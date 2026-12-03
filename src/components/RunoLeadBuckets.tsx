@@ -30,7 +30,6 @@ import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
 import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
-import AssignedVisitsPanel from '@/components/AssignedVisitsPanel';
 
 export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
 
@@ -181,6 +180,7 @@ interface LeadCardProps {
   onOpenInvoiceModal?: (lead: Lead) => void;
   onOpenAssignVisit?: (lead: Lead, visit?: SiteVisit) => void;
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
+  canReassignVisit?: boolean;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -196,6 +196,7 @@ function LeadCard({
   onOpenInvoiceModal,
   onOpenAssignVisit,
   onOpenUpdateVisit,
+  canReassignVisit = false,
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
@@ -349,7 +350,7 @@ function LeadCard({
                     : ''}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
                 {visitMapHref && (
                   <a
                     href={visitMapHref}
@@ -361,6 +362,17 @@ function LeadCard({
                     Map
                   </a>
                 )}
+                {(leadVisit.status === 'scheduled' || leadVisit.status === 'rescheduled') &&
+                  canReassignVisit &&
+                  onOpenAssignVisit && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAssignVisit(lead, leadVisit)}
+                      className="px-2 py-1 rounded-lg bg-white hover:bg-purple-100 border border-purple-200 text-purple-700 text-[10px] font-bold cursor-pointer"
+                    >
+                      Reassign
+                    </button>
+                  )}
                 {(leadVisit.status === 'scheduled' || leadVisit.status === 'rescheduled') &&
                   onOpenUpdateVisit && (
                     <button
@@ -823,25 +835,6 @@ export default function RunoLeadBuckets({
         </div>
       </div>
 
-      {/* Assigned Visits Queue inside Visits Bucket */}
-      {activeBucket === 'site_visit' && currentUser && onOpenUpdateVisit && siteVisits.length > 0 && (
-        <AssignedVisitsPanel
-          visits={siteVisits}
-          currentUser={currentUser}
-          onCallLead={onCallLead}
-          onViewHistory={onViewHistory}
-          onOpenUpdateVisit={onOpenUpdateVisit}
-          onOpenReassignVisit={
-            onOpenAssignVisit
-              ? (v) => {
-                  const matchedLead = leads.find((l) => l.id === v.leadId);
-                  if (matchedLead) onOpenAssignVisit(matchedLead, v);
-                }
-              : undefined
-          }
-        />
-      )}
-
       {/* ── Lead Cards ── */}
       {filteredLeads.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
@@ -884,6 +877,11 @@ export default function RunoLeadBuckets({
                   onOpenInvoiceModal={onRequestInvoice ? openInvoiceModal : undefined}
                   onOpenAssignVisit={onOpenAssignVisit}
                   onOpenUpdateVisit={onOpenUpdateVisit}
+                  canReassignVisit={Boolean(
+                    currentUser &&
+                      leadVisit &&
+                      (currentUser.role === 'admin' || leadVisit.assignedById === currentUser.id)
+                  )}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
                 />
