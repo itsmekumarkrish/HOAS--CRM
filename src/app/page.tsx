@@ -424,8 +424,8 @@ export default function HomePage() {
         const current: PresenceStatus = activeDialRef.current
           ? 'calling'
           : agentStatusRef.current === 'calling'
-          ? 'calling'
-          : 'online';
+            ? 'calling'
+            : 'online';
         sendPresenceHeartbeat(current, activeUserId);
       }
     }, 10000);
@@ -604,11 +604,11 @@ export default function HomePage() {
         const nextLeads = leadsRef.current.map((l) =>
           l.id === matchedLead.id
             ? {
-                ...l,
-                lastCallTimestamp: nowIso,
-                hasRecording: l.hasRecording || hasRec,
-                totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueCount),
-              }
+              ...l,
+              lastCallTimestamp: nowIso,
+              hasRecording: l.hasRecording || hasRec,
+              totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueCount),
+            }
             : l
         );
         setLeads(nextLeads);
@@ -1029,11 +1029,11 @@ export default function HomePage() {
         callData.recordingUrl && !callData.recordingUrl.startsWith('blob:')
           ? callData.recordingUrl
           : existingCall?.recordingUrl && !existingCall.recordingUrl.startsWith('blob:')
-          ? existingCall.recordingUrl
-          : undefined,
+            ? existingCall.recordingUrl
+            : undefined,
       hasRecording: Boolean(
         (callData.recordingUrl && !callData.recordingUrl.startsWith('blob:')) ||
-          (existingCall?.recordingUrl && !existingCall.recordingUrl.startsWith('blob:'))
+        (existingCall?.recordingUrl && !existingCall.recordingUrl.startsWith('blob:'))
       ),
       trustScore:
         callData.trustScore !== undefined && callData.trustScore !== null
@@ -1082,10 +1082,10 @@ export default function HomePage() {
           totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueTotalCalls),
           nextFollowUp: callData.nextFollowUpDate
             ? {
-                date: callData.nextFollowUpDate,
-                time: callData.nextFollowUpTime || '11:00 AM',
-                note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
-              }
+              date: callData.nextFollowUpDate,
+              time: callData.nextFollowUpTime || '11:00 AM',
+              note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
+            }
             : l.nextFollowUp,
         };
         return updatedLeadRecord;
@@ -1113,10 +1113,10 @@ export default function HomePage() {
         totalCallsCount: 1,
         nextFollowUp: callData.nextFollowUpDate
           ? {
-              date: callData.nextFollowUpDate,
-              time: callData.nextFollowUpTime || '11:00 AM',
-              note: callData.note || 'Follow-up call',
-            }
+            date: callData.nextFollowUpDate,
+            time: callData.nextFollowUpTime || '11:00 AM',
+            note: callData.note || 'Follow-up call',
+          }
           : undefined,
       };
       persistLeads([createdLead, ...leads]);
@@ -1185,10 +1185,10 @@ export default function HomePage() {
       leads.map((l) =>
         l.id === leadId
           ? {
-              ...l,
-              disposition: d,
-              trustScore: shouldAutoVerifyTrust ? 100 : l.trustScore,
-            }
+            ...l,
+            disposition: d,
+            trustScore: shouldAutoVerifyTrust ? 100 : l.trustScore,
+          }
           : l
       )
     );
@@ -1199,7 +1199,7 @@ export default function HomePage() {
     });
     showToast(
       shouldAutoVerifyTrust
-        ? 'Marked ₹9,999 Subscription Paid (100% Verified).'
+        ? 'Marked Deal Paid / Closed (100% Verified).'
         : 'Disposition updated & synced.'
     );
   };
@@ -1238,7 +1238,7 @@ export default function HomePage() {
       customerName: payload.customerName,
       customerPhone: payload.customerPhone,
       customerEmail: payload.customerEmail,
-      amountLabel: payload.amountLabel || '₹9,999 + GST',
+      amountLabel: payload.amountLabel || 'Booking / Payment',
       paymentRef: resolvedRef,
       paymentScreenshotUrl: resolvedShotUrl,
       paymentScreenshotName: resolvedShotName,
@@ -1350,11 +1350,11 @@ export default function HomePage() {
           const next = prev.map((l) =>
             l.id === leadId
               ? {
-                  ...l,
-                  paymentRef: cleanRef ?? l.paymentRef,
-                  paymentScreenshotUrl: shotUrl,
-                  paymentScreenshotName: shotName,
-                }
+                ...l,
+                paymentRef: cleanRef ?? l.paymentRef,
+                paymentScreenshotUrl: shotUrl,
+                paymentScreenshotName: shotName,
+              }
               : l
           );
           try {
@@ -1373,11 +1373,11 @@ export default function HomePage() {
           const next = prev.map((r) =>
             r.leadId === leadId
               ? {
-                  ...r,
-                  paymentRef: cleanRef ?? r.paymentRef,
-                  paymentScreenshotUrl: shotUrl ?? r.paymentScreenshotUrl,
-                  paymentScreenshotName: shotName ?? r.paymentScreenshotName,
-                }
+                ...r,
+                paymentRef: cleanRef ?? r.paymentRef,
+                paymentScreenshotUrl: shotUrl ?? r.paymentScreenshotUrl,
+                paymentScreenshotName: shotName ?? r.paymentScreenshotName,
+              }
               : r
           );
           try {
@@ -1445,13 +1445,13 @@ export default function HomePage() {
         const next = prev.map((r) =>
           r.id === requestId
             ? updated ?? {
-                ...r,
-                status: markSent ? ('sent' as const) : ('uploaded' as const),
-                invoiceUrl: json?.invoiceUrl,
-                invoiceFileName: json?.invoiceFileName,
-                uploadedBy: activeUser.name,
-                updatedAt: new Date().toISOString(),
-              }
+              ...r,
+              status: markSent ? ('sent' as const) : ('uploaded' as const),
+              invoiceUrl: json?.invoiceUrl,
+              invoiceFileName: json?.invoiceFileName,
+              uploadedBy: activeUser.name,
+              updatedAt: new Date().toISOString(),
+            }
             : r
         );
         try {
@@ -1869,11 +1869,10 @@ export default function HomePage() {
       {/* Offline / Pending Sync Banner */}
       {(!isOnline || pendingSyncQueue.length > 0) && (
         <div
-          className={`w-full px-4 py-2 text-center text-xs font-bold ${
-            !isOnline
-              ? 'bg-rose-600 text-white'
-              : 'bg-amber-500 text-slate-950'
-          }`}
+          className={`w-full px-4 py-2 text-center text-xs font-bold ${!isOnline
+            ? 'bg-rose-600 text-white'
+            : 'bg-amber-500 text-slate-950'
+            }`}
         >
           {!isOnline
             ? `Offline Mode — ${pendingSyncQueue.length} pending change(s) saved locally`

@@ -172,7 +172,7 @@ export async function ensureDbReady(): Promise<void> {
         customer_name TEXT NOT NULL,
         customer_phone TEXT NOT NULL,
         customer_email TEXT,
-        amount_label TEXT NOT NULL DEFAULT '₹9,999 + GST',
+        amount_label TEXT NOT NULL DEFAULT 'Booking / Payment',
         payment_ref TEXT,
         notes TEXT,
         requested_by_id TEXT NOT NULL,
@@ -403,7 +403,7 @@ export function mapInvoiceRequestRow(row: Record<string, unknown>): InvoiceReque
     customerName: String(row.customer_name),
     customerPhone: String(row.customer_phone),
     customerEmail: row.customer_email ? String(row.customer_email) : undefined,
-    amountLabel: String(row.amount_label || '₹9,999 + GST'),
+    amountLabel: String(row.amount_label || 'Booking / Payment'),
     paymentRef: row.payment_ref ? String(row.payment_ref) : undefined,
     paymentScreenshotUrl: row.payment_screenshot_url ? String(row.payment_screenshot_url) : undefined,
     paymentScreenshotName: row.payment_screenshot_name ? String(row.payment_screenshot_name) : undefined,
@@ -461,8 +461,8 @@ export async function syncLeadAndCallLink(
     call.tags && call.tags.length > 0 && !(call.tags.length === 1 && call.tags[0] === 'Synced Call')
       ? call.tags
       : matchedLead.source
-      ? [matchedLead.source]
-      : call.tags;
+        ? [matchedLead.source]
+        : call.tags;
 
   // Backfill lead_id, missing caller_name, and lead source tag on crm_calls
   const callRows = (await sql`

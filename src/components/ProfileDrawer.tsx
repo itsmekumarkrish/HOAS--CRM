@@ -151,7 +151,7 @@ export default function ProfileDrawer({
   const [email, setEmail] = useState(currentUser.email || '');
   const [designation, setDesignation] = useState(
     currentUser.designation ||
-      (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')
+    (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')
   );
   const [emailError, setEmailError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -179,13 +179,13 @@ export default function ProfileDrawer({
     setEmail(currentUser.email || '');
     setDesignation(
       currentUser.designation ||
-        (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')
+      (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')
     );
     setEmailError('');
     setPhotoFeedback(null);
     setFailedPhotoUrl(null);
     setPushMsg(null);
-    getWebPushStatus().then(setPushStatus).catch(() => {});
+    getWebPushStatus().then(setPushStatus).catch(() => { });
     setShowPasswordBox(false);
     setCurrentPwd('');
     setNewPwd('');
@@ -301,14 +301,14 @@ export default function ProfileDrawer({
   const androidBridge =
     typeof window !== 'undefined'
       ? (window as unknown as {
-          HoasAndroidBridge?: {
-            getAppVersion?: () => string;
-            hasNotificationPermission?: () => boolean;
-            openNotificationSettings?: () => void;
-            syncCallsNow?: () => void;
-            showTestReminder?: () => void;
-          };
-        }).HoasAndroidBridge
+        HoasAndroidBridge?: {
+          getAppVersion?: () => string;
+          hasNotificationPermission?: () => boolean;
+          openNotificationSettings?: () => void;
+          syncCallsNow?: () => void;
+          showTestReminder?: () => void;
+        };
+      }).HoasAndroidBridge
       : undefined;
   const androidVersion = androidBridge?.getAppVersion?.();
   const androidHasNotifyPerm =
@@ -333,9 +333,8 @@ export default function ProfileDrawer({
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div
-                className={`relative w-16 h-16 shrink-0 group ${
-                  isUploadingPhoto ? 'opacity-70 pointer-events-none' : ''
-                }`}
+                className={`relative w-16 h-16 shrink-0 group ${isUploadingPhoto ? 'opacity-70 pointer-events-none' : ''
+                  }`}
               >
                 {currentUser.photoUrl && failedPhotoUrl !== currentUser.photoUrl ? (
                   <img
@@ -384,9 +383,8 @@ export default function ProfileDrawer({
                     {statusMeta.label}
                   </span>
                   <span
-                    className={`relative overflow-hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer transition-colors ${
-                      isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
-                    }`}
+                    className={`relative overflow-hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer transition-colors ${isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
+                      }`}
                   >
                     <Camera className="w-2.5 h-2.5 pointer-events-none" />
                     <span className="pointer-events-none">
@@ -421,9 +419,8 @@ export default function ProfileDrawer({
           )}
           {!isUploadingPhoto && photoFeedback && (
             <p
-              className={`text-[11px] font-semibold mt-2 ${
-                photoFeedback.type === 'error' ? 'text-rose-300' : 'text-emerald-300'
-              }`}
+              className={`text-[11px] font-semibold mt-2 ${photoFeedback.type === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                }`}
             >
               {photoFeedback.text}
             </p>
@@ -451,11 +448,10 @@ export default function ProfileDrawer({
                     key={st}
                     type="button"
                     onClick={() => onChangeStatus(st)}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                      active
+                    className={`flex items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${active
                         ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${cfg.dotClass}`} />
                     <span>{cfg.label}</span>
@@ -519,11 +515,10 @@ export default function ProfileDrawer({
                     if (emailError) setEmailError('');
                   }}
                   placeholder="e.g. rahul@hoas.in"
-                  className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${
-                    emailError
+                  className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${emailError
                       ? 'border-rose-400 bg-rose-50/30'
                       : 'border-slate-200 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
-                  }`}
+                    }`}
                 />
                 {emailError && (
                   <p className="text-[11px] font-semibold text-rose-500 mt-1">{emailError}</p>
@@ -564,13 +559,13 @@ export default function ProfileDrawer({
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Assessments</div>
+                <div className="text-[10px] font-semibold text-slate-500">Visits</div>
                 <div className="text-base font-extrabold text-purple-700 tabular-nums mt-0.5">
                   {assessmentsCount}
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">₹9,999 Paid</div>
+                <div className="text-[10px] font-semibold text-slate-500">Paid</div>
                 <div className="text-base font-extrabold text-teal-700 tabular-nums mt-0.5">
                   {paidCount}
                 </div>
@@ -600,193 +595,190 @@ export default function ProfileDrawer({
 
           {/* Phone Alerts & Follow-up Notifications (Admin Only) */}
           {currentUser.role === 'admin' && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                {pushStatus === 'denied' || pushStatus === 'unsupported' ? (
-                  <BellOff className="w-3.5 h-3.5 text-slate-400" />
-                ) : (
-                  <Bell className="w-3.5 h-3.5 text-blue-600" />
-                )}
-                Phone Notifications
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                  pushStatus === 'android_app'
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  {pushStatus === 'denied' || pushStatus === 'unsupported' ? (
+                    <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 text-blue-600" />
+                  )}
+                  Phone Notifications
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${pushStatus === 'android_app'
+                      ? androidNeedsUpdate
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : !androidHasNotifyPerm
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : pushStatus === 'enabled'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : pushStatus === 'denied'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                >
+                  {pushStatus === 'android_app'
                     ? androidNeedsUpdate
-                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      ? 'Update APK to v1.5'
                       : !androidHasNotifyPerm
-                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'OS Alerts Off'
+                        : `Android v${androidVersion} Active`
                     : pushStatus === 'enabled'
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : pushStatus === 'denied'
-                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
+                      ? 'Active'
+                      : pushStatus === 'denied'
+                        ? 'Blocked'
+                        : pushStatus === 'unsupported'
+                          ? 'Not Supported'
+                          : 'Off'}
+                </span>
+              </div>
+
+              <p className="text-[11px] text-slate-500 leading-relaxed">
                 {pushStatus === 'android_app'
                   ? androidNeedsUpdate
-                    ? 'Update APK to v1.5'
+                    ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.6.0 APK.'
                     : !androidHasNotifyPerm
-                    ? 'OS Alerts Off'
-                    : `Android v${androidVersion} Active`
-                  : pushStatus === 'enabled'
-                  ? 'Active'
+                      ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
+                      : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
                   : pushStatus === 'denied'
-                  ? 'Blocked'
-                  : pushStatus === 'unsupported'
-                  ? 'Not Supported'
-                  : 'Off'}
-              </span>
-            </div>
-
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              {pushStatus === 'android_app'
-                ? androidNeedsUpdate
-                  ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.6.0 APK.'
-                  : !androidHasNotifyPerm
-                  ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
-                  : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
-                : pushStatus === 'denied'
-                ? 'Notifications are blocked in browser site settings. Allow notifications for this site in Chrome settings, then refresh.'
-                : pushStatus === 'unsupported'
-                ? 'This browser does not support Web Push notifications. On iPhone, tap Share → Add to Home Screen first.'
-                : 'Get mobile phone alerts for due/missed follow-ups & invoice updates even when Chrome is closed.'}
-            </p>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {pushStatus === 'android_app' && androidNeedsUpdate && (
-                <a
-                  href="https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
-                >
-                  Download Latest APK (v1.6.0)
-                </a>
-              )}
-              {pushStatus === 'android_app' && !androidHasNotifyPerm && (
-                <button
-                  type="button"
-                  onClick={() => androidBridge?.openNotificationSettings?.()}
-                  className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
-                >
-                  Allow Notifications in Settings
-                </button>
-              )}
-              {pushStatus === 'android_app' && androidBridge?.syncCallsNow && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    androidBridge.syncCallsNow?.();
-                    setPushMsg({ type: 'success', text: 'Scanning recent phone calls to sync missed items…' });
-                  }}
-                  className="py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
-                >
-                  Sync Phone Calls Now
-                </button>
-              )}
-              {pushStatus !== 'android_app' && pushStatus !== 'unsupported' && (
-                <button
-                  type="button"
-                  disabled={isUpdatingPush || pushStatus === 'denied'}
-                  onClick={async () => {
-                    setIsUpdatingPush(true);
-                    setPushMsg(null);
-                    try {
-                      if (pushStatus === 'enabled') {
-                        const res = await unsubscribeFromWebPush();
-                        setPushStatus(res.status);
-                        setPushMsg({ type: 'success', text: 'Phone alerts paused for this device.' });
-                      } else {
-                        const res = await subscribeToWebPush(currentUser);
-                        setPushStatus(res.status);
-                        if (res.ok) {
-                          setPushMsg({ type: 'success', text: 'Phone alerts enabled on this device!' });
-                        } else if (res.error) {
-                          setPushMsg({ type: 'error', text: res.error });
-                        }
-                      }
-                    } finally {
-                      setIsUpdatingPush(false);
-                    }
-                  }}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
-                    pushStatus === 'enabled'
-                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                      : 'bg-[#0B1B3D] hover:bg-[#142b5c] text-white border-transparent'
-                  }`}
-                >
-                  {isUpdatingPush
-                    ? 'Updating…'
-                    : pushStatus === 'enabled'
-                    ? 'Disable Alerts'
-                    : 'Enable Phone Alerts'}
-                </button>
-              )}
-
-              {(pushStatus === 'enabled' || (pushStatus === 'android_app' && !androidNeedsUpdate)) && (
-                <button
-                  type="button"
-                  disabled={isUpdatingPush}
-                  onClick={async () => {
-                    setIsUpdatingPush(true);
-                    setPushMsg(null);
-                    try {
-                      if (pushStatus === 'android_app') {
-                        const bridge = (window as unknown as {
-                          HoasAndroidBridge?: { showTestReminder?: () => void };
-                        }).HoasAndroidBridge;
-                        if (typeof bridge?.showTestReminder === 'function') {
-                          bridge.showTestReminder();
-                          setPushMsg({ type: 'success', text: 'Test Android notification triggered.' });
-                        } else {
-                          setPushMsg({
-                            type: 'error',
-                            text: 'Update APK to v1.5.1 first to test Android notifications.',
-                          });
-                        }
-                      } else {
-                        const res = await fetch('/api/push/test', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            userId: currentUser.id,
-                            userName: currentUser.name,
-                          }),
-                        });
-                        const json = await res.json().catch(() => null);
-                        if (res.ok && json?.success) {
-                          setPushMsg({ type: 'success', text: 'Test push sent! Check notification tray.' });
-                        } else {
-                          setPushMsg({
-                            type: 'error',
-                            text: json?.error || 'Could not send test push.',
-                          });
-                        }
-                      }
-                    } finally {
-                      setIsUpdatingPush(false);
-                    }
-                  }}
-                  className="py-2 px-3 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Send Test Alert
-                </button>
-              )}
-            </div>
-
-            {pushMsg && (
-              <p
-                className={`text-[11px] font-semibold ${
-                  pushMsg.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
-                }`}
-              >
-                {pushMsg.text}
+                    ? 'Notifications are blocked in browser site settings. Allow notifications for this site in Chrome settings, then refresh.'
+                    : pushStatus === 'unsupported'
+                      ? 'This browser does not support Web Push notifications. On iPhone, tap Share → Add to Home Screen first.'
+                      : 'Get mobile phone alerts for due/missed follow-ups & invoice updates even when Chrome is closed.'}
               </p>
-            )}
-          </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {pushStatus === 'android_app' && androidNeedsUpdate && (
+                  <a
+                    href="https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
+                  >
+                    Download Latest APK (v1.6.0)
+                  </a>
+                )}
+                {pushStatus === 'android_app' && !androidHasNotifyPerm && (
+                  <button
+                    type="button"
+                    onClick={() => androidBridge?.openNotificationSettings?.()}
+                    className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
+                  >
+                    Allow Notifications in Settings
+                  </button>
+                )}
+                {pushStatus === 'android_app' && androidBridge?.syncCallsNow && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      androidBridge.syncCallsNow?.();
+                      setPushMsg({ type: 'success', text: 'Scanning recent phone calls to sync missed items…' });
+                    }}
+                    className="py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    Sync Phone Calls Now
+                  </button>
+                )}
+                {pushStatus !== 'android_app' && pushStatus !== 'unsupported' && (
+                  <button
+                    type="button"
+                    disabled={isUpdatingPush || pushStatus === 'denied'}
+                    onClick={async () => {
+                      setIsUpdatingPush(true);
+                      setPushMsg(null);
+                      try {
+                        if (pushStatus === 'enabled') {
+                          const res = await unsubscribeFromWebPush();
+                          setPushStatus(res.status);
+                          setPushMsg({ type: 'success', text: 'Phone alerts paused for this device.' });
+                        } else {
+                          const res = await subscribeToWebPush(currentUser);
+                          setPushStatus(res.status);
+                          if (res.ok) {
+                            setPushMsg({ type: 'success', text: 'Phone alerts enabled on this device!' });
+                          } else if (res.error) {
+                            setPushMsg({ type: 'error', text: res.error });
+                          }
+                        }
+                      } finally {
+                        setIsUpdatingPush(false);
+                      }
+                    }}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${pushStatus === 'enabled'
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                        : 'bg-[#0B1B3D] hover:bg-[#142b5c] text-white border-transparent'
+                      }`}
+                  >
+                    {isUpdatingPush
+                      ? 'Updating…'
+                      : pushStatus === 'enabled'
+                        ? 'Disable Alerts'
+                        : 'Enable Phone Alerts'}
+                  </button>
+                )}
+
+                {(pushStatus === 'enabled' || (pushStatus === 'android_app' && !androidNeedsUpdate)) && (
+                  <button
+                    type="button"
+                    disabled={isUpdatingPush}
+                    onClick={async () => {
+                      setIsUpdatingPush(true);
+                      setPushMsg(null);
+                      try {
+                        if (pushStatus === 'android_app') {
+                          const bridge = (window as unknown as {
+                            HoasAndroidBridge?: { showTestReminder?: () => void };
+                          }).HoasAndroidBridge;
+                          if (typeof bridge?.showTestReminder === 'function') {
+                            bridge.showTestReminder();
+                            setPushMsg({ type: 'success', text: 'Test Android notification triggered.' });
+                          } else {
+                            setPushMsg({
+                              type: 'error',
+                              text: 'Update APK to v1.5.1 first to test Android notifications.',
+                            });
+                          }
+                        } else {
+                          const res = await fetch('/api/push/test', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              userId: currentUser.id,
+                              userName: currentUser.name,
+                            }),
+                          });
+                          const json = await res.json().catch(() => null);
+                          if (res.ok && json?.success) {
+                            setPushMsg({ type: 'success', text: 'Test push sent! Check notification tray.' });
+                          } else {
+                            setPushMsg({
+                              type: 'error',
+                              text: json?.error || 'Could not send test push.',
+                            });
+                          }
+                        }
+                      } finally {
+                        setIsUpdatingPush(false);
+                      }
+                    }}
+                    className="py-2 px-3 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Send Test Alert
+                  </button>
+                )}
+              </div>
+
+              {pushMsg && (
+                <p
+                  className={`text-[11px] font-semibold ${pushMsg.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
+                    }`}
+                >
+                  {pushMsg.text}
+                </p>
+              )}
+            </div>
           )}
 
           {/* Change Password */}
@@ -801,9 +793,8 @@ export default function ProfileDrawer({
                 Change Account Password
               </span>
               <ChevronDown
-                className={`w-4 h-4 text-slate-400 transition-transform ${
-                  showPasswordBox ? 'rotate-180' : ''
-                }`}
+                className={`w-4 h-4 text-slate-400 transition-transform ${showPasswordBox ? 'rotate-180' : ''
+                  }`}
               />
             </button>
 

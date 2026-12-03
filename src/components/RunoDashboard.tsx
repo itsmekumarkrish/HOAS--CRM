@@ -208,8 +208,8 @@ export default function RunoDashboard({
     { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
-    { key: 'site', label: 'Assessments', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
-    { key: 'closed', label: '₹9,999 Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
+    { key: 'site', label: 'Visits', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
+    { key: 'closed', label: 'Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
   ];
 
   const freshCount = scopedLeads.filter((l) => !l.disposition).length;
@@ -305,7 +305,7 @@ export default function RunoDashboard({
       onClick: () => onNavigate('calls', 'connected'),
     },
     {
-      label: 'Assessments',
+      label: 'Visits',
       value: me.siteVisitsScheduled,
       icon: <MapPin className="w-4 h-4" />,
       iconBg: unifiedIconBg,
@@ -314,7 +314,7 @@ export default function RunoDashboard({
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
       barPct: assessmentPct,
-      sub: 'Docs / Scheduled',
+      sub: 'Scheduled Visits',
       onClick: () => onNavigate('leads', 'site_visit'),
     },
   ];
@@ -712,11 +712,11 @@ export default function RunoDashboard({
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{me.siteVisitsScheduled}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Assessments</div>
+                  <div className="text-[10px] text-blue-300 font-semibold">Visits</div>
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{me.dealsClosed}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">₹9,999 Paid</div>
+                  <div className="text-[10px] text-blue-300 font-semibold">Paid</div>
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{progressPct}%</div>
@@ -1005,7 +1005,7 @@ export default function RunoDashboard({
                           <span>{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} assess</span>
+                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} visits</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
@@ -1165,7 +1165,7 @@ export default function RunoDashboard({
 
                 <div className="flex-1 grid grid-cols-1 gap-1.5">
                   <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                    <span className="text-[10px] text-blue-200">₹9,999 Paid</span>
+                    <span className="text-[10px] text-blue-200">Paid</span>
                     <span className="text-xs font-extrabold tabular-nums">{me.dealsClosed}</span>
                   </div>
                   <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
@@ -1389,7 +1389,7 @@ export default function RunoDashboard({
                           <span>{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} assess</span>
+                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} visits</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>

@@ -347,10 +347,10 @@ export default function RunoPostCallModal({
       recordedFile || (recordedDuration > 0 && (prefill?.durationSeconds ?? 0) === 0)
         ? Math.max(prefill?.durationSeconds ?? 0, recordedDuration)
         : prefill?.durationSeconds !== undefined
-        ? prefill.durationSeconds
-        : isNotConnected
-        ? 0
-        : recordedDuration;
+          ? prefill.durationSeconds
+          : isNotConnected
+            ? 0
+            : recordedDuration;
 
     let uploadedUrl =
       recordedUrl && !recordedUrl.startsWith('blob:') ? recordedUrl : undefined;
@@ -452,683 +452,665 @@ export default function RunoPostCallModal({
         {/* Navy Gradient Header */}
         <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
           <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
-                {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
-              </h2>
-              {prefill?.attemptNumber && prefill.attemptNumber > 0 && (
-                <span
-                  className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
-                    prefill.attemptNumber >= 2
-                      ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
-                      : 'bg-white/10 text-blue-200 border-white/15'
-                  }`}
-                >
-                  {getOrdinalLabel(prefill.attemptNumber)} Call
-                  {prefill.attemptNumber >= 2 ? ' Update' : ''}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
-              <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 text-blue-100 px-2 py-0.5 rounded-full font-mono text-[11px]">
-                {prefill?.callType === 'incoming' ? (
-                  <PhoneIncoming className="w-3 h-3 text-emerald-400 shrink-0" />
-                ) : (
-                  <PhoneOutgoing className="w-3 h-3 text-blue-300 shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
+                  {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
+                </h2>
+                {prefill?.attemptNumber && prefill.attemptNumber > 0 && (
+                  <span
+                    className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border ${prefill.attemptNumber >= 2
+                        ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
+                        : 'bg-white/10 text-blue-200 border-white/15'
+                      }`}
+                  >
+                    {getOrdinalLabel(prefill.attemptNumber)} Call
+                    {prefill.attemptNumber >= 2 ? ' Update' : ''}
+                  </span>
                 )}
-                <span className="truncate max-w-[140px]">
-                  {prefill?.callerNumber || callerNumber || 'New Call Log'}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
+                <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 text-blue-100 px-2 py-0.5 rounded-full font-mono text-[11px]">
+                  {prefill?.callType === 'incoming' ? (
+                    <PhoneIncoming className="w-3 h-3 text-emerald-400 shrink-0" />
+                  ) : (
+                    <PhoneOutgoing className="w-3 h-3 text-blue-300 shrink-0" />
+                  )}
+                  <span className="truncate max-w-[140px]">
+                    {prefill?.callerNumber || callerNumber || 'New Call Log'}
+                  </span>
                 </span>
-              </span>
-              {prefill?.durationSeconds !== undefined && (
-                <span className="inline-flex items-center gap-1 bg-blue-500/20 border border-blue-400/20 text-blue-100 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
-                  <Clock className="w-3 h-3 text-blue-300" />
-                  {prefill.durationSeconds === 0
-                    ? prefill.ringDurationSeconds
-                      ? `Rang ${prefill.ringDurationSeconds}s · 0s`
-                      : '0s · Missed'
-                    : `${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
-                </span>
-              )}
-              {prefill?.previousDisposition && (
-                <span className="text-[10px] font-semibold text-blue-200/90 bg-white/10 px-2 py-0.5 rounded-full">
-                  Prev: {RUNO_DISPOSITIONS[prefill.previousDisposition]?.label}
-                </span>
-              )}
-              {prefill?.previousTrustScore !== undefined && (
-                <span className="text-[10px] font-semibold text-emerald-200/95 bg-emerald-500/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
-                  Prev Trust: {prefill.previousTrustScore}%
-                </span>
-              )}
+                {prefill?.durationSeconds !== undefined && (
+                  <span className="inline-flex items-center gap-1 bg-blue-500/20 border border-blue-400/20 text-blue-100 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
+                    <Clock className="w-3 h-3 text-blue-300" />
+                    {prefill.durationSeconds === 0
+                      ? prefill.ringDurationSeconds
+                        ? `Rang ${prefill.ringDurationSeconds}s · 0s`
+                        : '0s · Missed'
+                      : `${Math.floor(prefill.durationSeconds / 60)}m ${prefill.durationSeconds % 60}s`}
+                  </span>
+                )}
+                {prefill?.previousDisposition && (
+                  <span className="text-[10px] font-semibold text-blue-200/90 bg-white/10 px-2 py-0.5 rounded-full">
+                    Prev: {RUNO_DISPOSITIONS[prefill.previousDisposition]?.label}
+                  </span>
+                )}
+                {prefill?.previousTrustScore !== undefined && (
+                  <span className="text-[10px] font-semibold text-emerald-200/95 bg-emerald-500/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
+                    Prev Trust: {prefill.previousTrustScore}%
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
         {/* Scrollable Card Body */}
         <div className="flex-1 overflow-y-auto no-scrollbar">
           <div className="w-full max-w-7xl mx-auto px-4 py-4 sm:p-6 space-y-3 lg:grid lg:grid-cols-12 lg:gap-5 lg:space-y-0 lg:items-start">
-          {/* Left Column (Desktop): Client Info + Call Recording */}
-          <div className="lg:col-span-6 space-y-3">
-          {/* Card 1: Client & Lead Details */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-blue-600" />
-                Client &amp; Lead Info
-              </p>
-              {leadSource && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-                  {leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                  Client / Caller Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="Enter client name…"
-                  value={callerName}
-                  onChange={(e) => setCallerName(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1">
-                  <Phone className="w-3 h-3 text-slate-400" />
-                  Phone Number
-                </label>
-                <input
-                  type="tel"
-                  placeholder="+91 98765…"
-                  value={callerNumber}
-                  onChange={(e) => setCallerNumber(e.target.value)}
-                  readOnly={Boolean(prefill?.callerNumber)}
-                  className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none transition-all ${
-                    prefill?.callerNumber
-                      ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
-                      : 'bg-slate-50/70 focus:bg-white text-slate-900 focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* Lead Type / Source Chips */}
-            <div className="pt-0.5">
-              <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1.5">
-                <Tag className="w-3 h-3 text-blue-600" />
-                Lead Source
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {LEAD_TYPE_CHIPS.map((src) => {
-                  const selected = leadSource === src;
-                  return (
-                    <button
-                      key={src}
-                      type="button"
-                      onClick={() => setLeadSource(src)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
-                        selected
-                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                      }`}
-                    >
-                      {src}
-                    </button>
-                  );
-                })}
-              </div>
-              {leadSource === 'Other' && (
-                <input
-                  type="text"
-                  placeholder="Enter custom source (e.g. Pamphlet, Walk-in, Broker…)"
-                  value={customLeadSource}
-                  onChange={(e) => setCustomLeadSource(e.target.value)}
-                  className="mt-2 w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/40 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
-                />
-              )}
-            </div>
-
-            {/* Expandable Extra Profile Fields */}
-            <div className="border-t border-slate-100 pt-2.5">
-              <button
-                type="button"
-                onClick={() => setShowProfileFields(!showProfileFields)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <span>More Lead Details (Email, Stay/Rent, Income)</span>
-                  {(email || propertyInterest || budget) && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+            {/* Left Column (Desktop): Client Info + Call Recording */}
+            <div className="lg:col-span-6 space-y-3">
+              {/* Card 1: Client & Lead Details */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-blue-600" />
+                    Client &amp; Lead Info
+                  </p>
+                  {leadSource && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+                      {leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource}
+                    </span>
                   )}
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                    showProfileFields ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {showProfileFields && (
-                <div className="mt-2.5 space-y-2.5">
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                      Email ID <span className="font-normal text-slate-400">(Optional)</span>
+                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                      Client / Caller Name
                     </label>
                     <input
-                      type="email"
-                      placeholder="e.g. client@example.com"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (emailError) validateEmail(e.target.value);
-                      }}
-                      onBlur={() => validateEmail(email)}
-                      className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${
-                        emailError
-                          ? 'border-rose-400 bg-rose-50/30'
-                          : 'border-slate-200 focus:border-blue-500'
-                      }`}
+                      type="text"
+                      placeholder="Enter client name…"
+                      value={callerName}
+                      onChange={(e) => setCallerName(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
                     />
-                    {emailError && (
-                      <p className="text-[11px] text-rose-500 font-semibold mt-1">{emailError}</p>
-                    )}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="min-w-0">
-                      <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                        Current Stay &amp; Rent
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Rented · ₹20k/mo"
-                        value={propertyInterest}
-                        onChange={(e) => setPropertyInterest(e.target.value)}
-                        className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                        Family Income / Mo
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. ₹85,000/mo"
-                        value={budget}
-                        onChange={(e) => setBudget(e.target.value)}
-                        className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
-                      />
-                    </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1">
+                      <Phone className="w-3 h-3 text-slate-400" />
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="+91 98765…"
+                      value={callerNumber}
+                      onChange={(e) => setCallerNumber(e.target.value)}
+                      readOnly={Boolean(prefill?.callerNumber)}
+                      className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none transition-all ${prefill?.callerNumber
+                          ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                          : 'bg-slate-50/70 focus:bg-white text-slate-900 focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500'
+                        }`}
+                    />
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* Card 2: Call Recording & Script */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                  hasRealAudio
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : isUnansweredPrefill || isNotConnected
-                    ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    hasRealAudio
-                      ? 'bg-emerald-500 animate-pulse'
-                      : isUnansweredPrefill || isNotConnected
-                      ? 'bg-slate-400'
-                      : 'bg-amber-500'
-                  }`}
-                />
-                {hasRealAudio
-                  ? 'Call Audio Synced'
-                  : isUnansweredPrefill || isNotConnected
-                  ? 'Unanswered (0s)'
-                  : 'Call Recording'}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac"
-                  onChange={handleAttachAudioFile}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition-colors cursor-pointer"
-                  title="Attach SIM call recording file from phone"
-                >
-                  <Upload className="w-3 h-3" />
-                  Attach
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleMicRecording}
-                  className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
-                    isRecordingMic
-                      ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {isRecordingMic ? (
-                    <>
-                      <Square className="w-3 h-3 fill-current" />
-                      Stop
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="w-3 h-3 text-rose-500" />
-                      {recordedUrl ? 'Re-record' : 'Record Mic'}
-                    </>
+                {/* Lead Type / Source Chips */}
+                <div className="pt-0.5">
+                  <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1.5">
+                    <Tag className="w-3 h-3 text-blue-600" />
+                    Lead Source
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {LEAD_TYPE_CHIPS.map((src) => {
+                      const selected = leadSource === src;
+                      return (
+                        <button
+                          key={src}
+                          type="button"
+                          onClick={() => setLeadSource(src)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${selected
+                              ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {src}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {leadSource === 'Other' && (
+                    <input
+                      type="text"
+                      placeholder="Enter custom source (e.g. Pamphlet, Walk-in, Broker…)"
+                      value={customLeadSource}
+                      onChange={(e) => setCustomLeadSource(e.target.value)}
+                      className="mt-2 w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/40 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
+                    />
                   )}
-                </button>
-              </div>
-            </div>
-
-            {hasRealAudio ? (
-              <div className="space-y-1.5">
-                <CallAudioPlayer
-                  recordingUrl={recordedUrl}
-                  fileName={
-                    recordedFile?.name ??
-                    prefill?.recordingFileName ??
-                    `REC_${(callerName || 'Call').replace(/\s+/g, '_')}.m4a`
-                  }
-                  durationSeconds={
-                    prefill?.durationSeconds && prefill.durationSeconds > 0
-                      ? prefill.durationSeconds
-                      : recordedDuration
-                  }
-                  compact={false}
-                />
-                {prefill?.recordingUrl &&
-                  !prefill.recordingUrl.startsWith('blob:') &&
-                  !recordedFile && (
-                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5 bg-emerald-50/70 border border-emerald-100 rounded-xl px-2.5 py-1.5">
-                    <CheckCircle className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-                    Saved automatically to cloud — update details below anytime.
-                  </p>
-                )}
-              </div>
-            ) : isUnansweredPrefill || isNotConnected ? (
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2.5 text-xs text-slate-600 font-medium">
-                {prefill?.ringDurationSeconds
-                  ? `Rang for ${prefill.ringDurationSeconds}s without answer (Android only records audio after pickup).`
-                  : 'No call recording — call was not answered (0s).'}
-              </div>
-            ) : (
-              <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 text-[11px] text-amber-800 leading-relaxed">
-                {willAttachRecording
-                  ? 'No live audio attached yet. Tap Attach to pick a phone recording, or Record Mic.'
-                  : 'Call ended without a synced audio file. Ensure Auto Call Recording is enabled in your Dialer settings, or attach manually.'}
-              </div>
-            )}
-
-            {/* Collapsible HOAS Calling Script inside Audio/Call Card */}
-            <div className="border-t border-slate-100 pt-2.5">
-              <button
-                type="button"
-                onClick={() => setShowScriptGuide(!showScriptGuide)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                  HOAS Calling Script &amp; FAQs
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform ${
-                    showScriptGuide ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {showScriptGuide && (
-                <div className="mt-2 p-3 bg-slate-50/80 rounded-xl text-[11px] text-slate-600 space-y-2 border border-slate-200/70 leading-relaxed">
-                  <p>
-                    <strong className="text-slate-900">1. Hook:</strong> Help families move from{' '}
-                    <em>rented home → own home</em> without extra money.
-                  </p>
-                  <p>
-                    <strong className="text-slate-900">2. Rent vs Own (₹20k/mo @ 10% hike):</strong>{' '}
-                    5 yrs = <strong>₹14.65L</strong> · 10 yrs = <strong>₹38.25L</strong> spent with zero ownership.
-                  </p>
-                  <p>
-                    <strong className="text-slate-900">3. Process:</strong> Full Family Financial Assessment + 3-mo verification → Report in <strong>15 working days</strong> → <strong>20+ banks</strong> evaluated (up to 10 offers) + Dedicated RM.
-                  </p>
-                  <p>
-                    <strong className="text-slate-900">4. Plan:</strong> <strong>₹9,999 + GST</strong> (one-time, non-refundable). No bank guarantee, no forced property purchase.
-                  </p>
                 </div>
-              )}
-            </div>
-          </div>
-          </div>
 
-          {/* Right Column (Desktop): Outcome, Notes & WhatsApp */}
-          <div className="lg:col-span-6 space-y-3">
-          {/* Card 3: Call Outcome + Follow-up */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Select Outcome
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {DISPOSITION_ORDER.map((d) => {
-                const cfg = RUNO_DISPOSITIONS[d];
-                const isActive = selectedDisp === d;
-                const style = DISPOSITION_STYLES[d];
-                return (
+                {/* Expandable Extra Profile Fields */}
+                <div className="border-t border-slate-100 pt-2.5">
                   <button
-                    key={d}
                     type="button"
-                    onClick={() => {
-                      const next = isActive ? null : d;
-                      setSelectedDisp(next);
-                      if (next === 'closed_won' && (trustScore === null || trustScore === 0)) {
-                        setTrustScore(100);
-                        if (trustError) setTrustError('');
-                      }
-                    }}
-                    className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${
-                      isActive
-                        ? `${style.active} border-transparent shadow-sm`
-                        : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
-                    }`}
+                    onClick={() => setShowProfileFields(!showProfileFields)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span>More Lead Details (Email, Stay/Rent, Income)</span>
+                      {(email || propertyInterest || budget) && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${showProfileFields ? 'rotate-180' : ''
+                        }`}
+                    />
+                  </button>
+                  {showProfileFields && (
+                    <div className="mt-2.5 space-y-2.5">
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                          Email ID <span className="font-normal text-slate-400">(Optional)</span>
+                        </label>
+                        <input
+                          type="email"
+                          placeholder="e.g. client@example.com"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (emailError) validateEmail(e.target.value);
+                          }}
+                          onBlur={() => validateEmail(email)}
+                          className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${emailError
+                              ? 'border-rose-400 bg-rose-50/30'
+                              : 'border-slate-200 focus:border-blue-500'
+                            }`}
+                        />
+                        {emailError && (
+                          <p className="text-[11px] text-rose-500 font-semibold mt-1">{emailError}</p>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="min-w-0">
+                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                            Current Stay &amp; Rent
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Rented · ₹20k/mo"
+                            value={propertyInterest}
+                            onChange={(e) => setPropertyInterest(e.target.value)}
+                            className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                            Family Income / Mo
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. ₹85,000/mo"
+                            value={budget}
+                            onChange={(e) => setBudget(e.target.value)}
+                            className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 2: Call Recording & Script */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${hasRealAudio
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : isUnansweredPrefill || isNotConnected
+                          ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
                   >
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : style.dot
-                      }`}
+                      className={`w-1.5 h-1.5 rounded-full ${hasRealAudio
+                          ? 'bg-emerald-500 animate-pulse'
+                          : isUnansweredPrefill || isNotConnected
+                            ? 'bg-slate-400'
+                            : 'bg-amber-500'
+                        }`}
                     />
-                    <span className="leading-snug flex-1">{cfg.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {needsFollowUpDate && (
-              <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-xl p-3 space-y-2.5">
-                <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  Schedule Follow-up
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="min-w-0">
-                    <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
-                      <Calendar className="w-3 h-3 shrink-0" />
-                      <span>Date</span>
-                    </label>
+                    {hasRealAudio
+                      ? 'Call Audio Synced'
+                      : isUnansweredPrefill || isNotConnected
+                        ? 'Unanswered (0s)'
+                        : 'Call Recording'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
                     <input
-                      type="date"
-                      value={followUpDate}
-                      onChange={(e) => setFollowUpDate(e.target.value)}
-                      className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
+                      ref={fileInputRef}
+                      type="file"
+                      accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac"
+                      onChange={handleAttachAudioFile}
+                      className="hidden"
                     />
-                  </div>
-                  <div className="min-w-0">
-                    <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span>Time</span>
-                    </label>
-                    <input
-                      type="time"
-                      value={followUpTime}
-                      onChange={(e) => setFollowUpTime(e.target.value)}
-                      className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition-colors cursor-pointer"
+                      title="Attach SIM call recording file from phone"
+                    >
+                      <Upload className="w-3 h-3" />
+                      Attach
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleMicRecording}
+                      className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${isRecordingMic
+                          ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                    >
+                      {isRecordingMic ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current" />
+                          Stop
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3 h-3 text-rose-500" />
+                          {recordedUrl ? 'Re-record' : 'Record Mic'}
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
 
-          {/* Card 3.5: Employee Satisfaction / Customer Trust Score Bar */}
-          <div
-            className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-2.5 transition-colors ${
-              trustError ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200/80'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck
-                  className={`w-4 h-4 ${
-                    trustScore !== null ? trustMeta.textClass : 'text-blue-600'
-                  }`}
-                />
-                <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                  Trust Score Bar
-                </p>
-                {isTrustScoreRequired ? (
-                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
-                    Required
-                  </span>
+                {hasRealAudio ? (
+                  <div className="space-y-1.5">
+                    <CallAudioPlayer
+                      recordingUrl={recordedUrl}
+                      fileName={
+                        recordedFile?.name ??
+                        prefill?.recordingFileName ??
+                        `REC_${(callerName || 'Call').replace(/\s+/g, '_')}.m4a`
+                      }
+                      durationSeconds={
+                        prefill?.durationSeconds && prefill.durationSeconds > 0
+                          ? prefill.durationSeconds
+                          : recordedDuration
+                      }
+                      compact={false}
+                    />
+                    {prefill?.recordingUrl &&
+                      !prefill.recordingUrl.startsWith('blob:') &&
+                      !recordedFile && (
+                        <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5 bg-emerald-50/70 border border-emerald-100 rounded-xl px-2.5 py-1.5">
+                          <CheckCircle className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                          Saved automatically to cloud — update details below anytime.
+                        </p>
+                      )}
+                  </div>
+                ) : isUnansweredPrefill || isNotConnected ? (
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2.5 text-xs text-slate-600 font-medium">
+                    {prefill?.ringDurationSeconds
+                      ? `Rang for ${prefill.ringDurationSeconds}s without answer (Android only records audio after pickup).`
+                      : 'No call recording — call was not answered (0s).'}
+                  </div>
                 ) : (
-                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-                    Optional
-                  </span>
+                  <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 text-[11px] text-amber-800 leading-relaxed">
+                    {willAttachRecording
+                      ? 'No live audio attached yet. Tap Attach to pick a phone recording, or Record Mic.'
+                      : 'Call ended without a synced audio file. Ensure Auto Call Recording is enabled in your Dialer settings, or attach manually.'}
+                  </div>
+                )}
+
+                {/* Collapsible HOAS Calling Script inside Audio/Call Card */}
+                <div className="border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptGuide(!showScriptGuide)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                      Calling Checklist &amp; Key Points
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-400 transition-transform ${showScriptGuide ? 'rotate-180' : ''
+                        }`}
+                    />
+                  </button>
+                  {showScriptGuide && (
+                    <div className="mt-2 p-3 bg-slate-50/80 rounded-xl text-[11px] text-slate-600 space-y-2 border border-slate-200/70 leading-relaxed">
+                      <p>
+                        <strong className="text-slate-900">1. Requirement:</strong> Understand preferred locality, configuration (plot / villa / flat), purpose, and timeline.
+                      </p>
+                      <p>
+                        <strong className="text-slate-900">2. Budget &amp; Eligibility:</strong> Confirm budget range, down-payment readiness, and home-loan / CIBIL / income requirements if applicable.
+                      </p>
+                      <p>
+                        <strong className="text-slate-900">3. Next Step:</strong> Lock a clear <strong>Site Visit</strong> slot or <strong>Follow-up</strong> date &amp; time before disconnecting.
+                      </p>
+                      <p>
+                        <strong className="text-slate-900">4. Closure:</strong> Capture payment/booking proof and reference number to request an accounts invoice.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column (Desktop): Outcome, Notes & WhatsApp */}
+            <div className="lg:col-span-6 space-y-3">
+              {/* Card 3: Call Outcome + Follow-up */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Select Outcome
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {DISPOSITION_ORDER.map((d) => {
+                    const cfg = RUNO_DISPOSITIONS[d];
+                    const isActive = selectedDisp === d;
+                    const style = DISPOSITION_STYLES[d];
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => {
+                          const next = isActive ? null : d;
+                          setSelectedDisp(next);
+                          if (next === 'closed_won' && (trustScore === null || trustScore === 0)) {
+                            setTrustScore(100);
+                            if (trustError) setTrustError('');
+                          }
+                        }}
+                        className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${isActive
+                            ? `${style.active} border-transparent shadow-sm`
+                            : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
+                          }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : style.dot
+                            }`}
+                        />
+                        <span className="leading-snug flex-1">{cfg.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {needsFollowUpDate && (
+                  <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-xl p-3 space-y-2.5">
+                    <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5" />
+                      Schedule Follow-up
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="min-w-0">
+                        <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          <span>Date</span>
+                        </label>
+                        <input
+                          type="date"
+                          value={followUpDate}
+                          onChange={(e) => setFollowUpDate(e.target.value)}
+                          className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>Time</span>
+                        </label>
+                        <input
+                          type="time"
+                          value={followUpTime}
+                          onChange={(e) => setFollowUpTime(e.target.value)}
+                          className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${trustMeta.badgeClass}`}
-                >
-                  {trustScore !== null ? trustMeta.label : 'Not marked'}
-                </span>
-                <span
-                  className={`text-xs font-extrabold tabular-nums ${
-                    trustScore !== null ? trustMeta.textClass : 'text-slate-400'
+
+              {/* Card 3.5: Employee Satisfaction / Customer Trust Score Bar */}
+              <div
+                className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-2.5 transition-colors ${trustError ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200/80'
                   }`}
-                >
-                  {trustScore !== null ? `${trustScore}%` : '—'}
-                </span>
-              </div>
-            </div>
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <ShieldCheck
+                      className={`w-4 h-4 ${trustScore !== null ? trustMeta.textClass : 'text-blue-600'
+                        }`}
+                    />
+                    <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                      Trust Score Bar
+                    </p>
+                    {isTrustScoreRequired ? (
+                      <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                        Required
+                      </span>
+                    ) : (
+                      <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                        Optional
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${trustMeta.badgeClass}`}
+                    >
+                      {trustScore !== null ? trustMeta.label : 'Not marked'}
+                    </span>
+                    <span
+                      className={`text-xs font-extrabold tabular-nums ${trustScore !== null ? trustMeta.textClass : 'text-slate-400'
+                        }`}
+                    >
+                      {trustScore !== null ? `${trustScore}%` : '—'}
+                    </span>
+                  </div>
+                </div>
 
-            <p className="text-[11px] text-slate-500 leading-snug">
-              Rate customer trust &amp; call satisfaction after this call (0% low – 100% ready to pay).
-            </p>
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  Rate customer trust &amp; call satisfaction after this call (0% low – 100% ready to pay).
+                </p>
 
-            {/* Visual Gradient Progress + Interactive Range Slider */}
-            <div className="space-y-1.5">
-              <div className="relative w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-200 ${
-                    trustScore !== null ? trustMeta.barClass : 'bg-slate-300/60'
-                  }`}
-                  style={{
-                    width: `${trustScore !== null ? Math.max(trustScore, trustScore > 0 ? 4 : 0) : 0}%`,
-                  }}
-                />
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={trustScore ?? 0}
-                aria-label="Customer Trust Score Percentage"
-                onChange={(e) => {
-                  setTrustScore(Number(e.target.value));
-                  if (trustError) setTrustError('');
-                }}
-                className="w-full accent-[#0B1B3D] cursor-pointer h-2"
-              />
-              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
-                <span>0% Low</span>
-                <span>50% Neutral</span>
-                <span>100% Ready</span>
-              </div>
-            </div>
-
-            {/* Quick Tap Presets */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              {[0, 20, 40, 60, 80, 100].map((val) => {
-                const isSelected = trustScore === val;
-                return (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => {
-                      setTrustScore(val);
+                {/* Visual Gradient Progress + Interactive Range Slider */}
+                <div className="space-y-1.5">
+                  <div className="relative w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-200 ${trustScore !== null ? trustMeta.barClass : 'bg-slate-300/60'
+                        }`}
+                      style={{
+                        width: `${trustScore !== null ? Math.max(trustScore, trustScore > 0 ? 4 : 0) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={trustScore ?? 0}
+                    aria-label="Customer Trust Score Percentage"
+                    onChange={(e) => {
+                      setTrustScore(Number(e.target.value));
                       if (trustError) setTrustError('');
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {val}%
-                  </button>
-                );
-              })}
-              {prefill?.previousTrustScore !== undefined && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrustScore(prefill.previousTrustScore ?? 50);
-                    if (trustError) setTrustError('');
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
-                >
-                  Same as Prev ({prefill.previousTrustScore}%)
-                </button>
-              )}
-              {trustScore !== null && !isTrustScoreRequired && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrustScore(null);
-                    setTrustError('');
-                  }}
-                  className="ml-auto px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  Skip
-                </button>
-              )}
+                    className="w-full accent-[#0B1B3D] cursor-pointer h-2"
+                  />
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                    <span>0% Low</span>
+                    <span>50% Neutral</span>
+                    <span>100% Ready</span>
+                  </div>
+                </div>
+
+                {/* Quick Tap Presets */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                  {[0, 20, 40, 60, 80, 100].map((val) => {
+                    const isSelected = trustScore === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => {
+                          setTrustScore(val);
+                          if (trustError) setTrustError('');
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${isSelected
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                      >
+                        {val}%
+                      </button>
+                    );
+                  })}
+                  {prefill?.previousTrustScore !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrustScore(prefill.previousTrustScore ?? 50);
+                        if (trustError) setTrustError('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+                    >
+                      Same as Prev ({prefill.previousTrustScore}%)
+                    </button>
+                  )}
+                  {trustScore !== null && !isTrustScoreRequired && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrustScore(null);
+                        setTrustError('');
+                      }}
+                      className="ml-auto px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      Skip
+                    </button>
+                  )}
+                </div>
+
+                {trustError && (
+                  <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                    {trustError}
+                  </p>
+                )}
+              </div>
+
+              {/* Card 4: Call Notes */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                  Call Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="What did you discuss? Key objections, next steps…"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 resize-none transition-all"
+                />
+              </div>
+
+              {/* Card 5: WhatsApp Quick Send (Compact 3-Col Action Bar) */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-emerald-600" />
+                  WhatsApp Quick Send
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {WHATSAPP_TEMPLATES.map((tpl) => {
+                    const IconComp =
+                      tpl.id === 'brochure' ? FileText : tpl.id === 'location' ? MapPin : IndianRupee;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          const number = (callerNumber || prefill?.callerNumber || '').replace(/\D/g, '');
+                          const url = `https://wa.me/${number}?text=${encodeURIComponent(tpl.text)}`;
+                          window.open(url, '_blank');
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 px-2 py-2.5 rounded-xl bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/90 text-emerald-800 text-[11px] font-bold transition-all text-center cursor-pointer"
+                      >
+                        <IconComp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="leading-tight">{tpl.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-
-            {trustError && (
-              <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                {trustError}
-              </p>
-            )}
           </div>
-
-          {/* Card 4: Call Notes */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
-              Call Notes
-            </label>
-            <textarea
-              rows={3}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="What did you discuss? Key objections, next steps…"
-              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 resize-none transition-all"
-            />
-          </div>
-
-          {/* Card 5: WhatsApp Quick Send (Compact 3-Col Action Bar) */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-              <Send className="w-3.5 h-3.5 text-emerald-600" />
-              WhatsApp Quick Send
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {WHATSAPP_TEMPLATES.map((tpl) => {
-                const IconComp =
-                  tpl.id === 'brochure' ? FileText : tpl.id === 'location' ? MapPin : IndianRupee;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => {
-                      const number = (callerNumber || prefill?.callerNumber || '').replace(/\D/g, '');
-                      const url = `https://wa.me/${number}?text=${encodeURIComponent(tpl.text)}`;
-                      window.open(url, '_blank');
-                    }}
-                    className="flex flex-col items-center justify-center gap-1 px-2 py-2.5 rounded-xl bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/90 text-emerald-800 text-[11px] font-bold transition-all text-center cursor-pointer"
-                  >
-                    <IconComp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="leading-tight">{tpl.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          </div>
-        </div>
         </div>
 
         {/* Sticky Footer */}
         <div className="bg-white border-t border-slate-200/80 shrink-0">
           <div className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-3.5 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
-          {(trustError || recordingUploadError) && (
-            <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap lg:flex-1">
-              <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left">
-                {trustError || recordingUploadError}
-              </p>
-              {recordingUploadError && recordedFile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRecordedFile(null);
-                    setRecordedUrl(
-                      prefill?.recordingUrl && !prefill.recordingUrl.startsWith('blob:')
-                        ? prefill.recordingUrl
-                        : undefined
-                    );
-                    setRecordingUploadError('');
-                  }}
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
-                >
-                  Clear Attachment
-                </button>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSaving || Boolean(emailError)}
-            className="w-full lg:w-auto lg:px-7 bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
-          >
-            <CheckCircle className="w-4 h-4 text-blue-400" />
-            {isSaving
-              ? 'SAVING & SYNCING…'
-              : prefill?.isEdit
-              ? 'UPDATE CALL & LEAD DETAILS'
-              : prefill?.recordingUrl && !recordedFile
-              ? 'SAVE OUTCOME & NOTES'
-              : 'SAVE AND EXIT'}
-          </button>
+            {(trustError || recordingUploadError) && (
+              <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap lg:flex-1">
+                <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left">
+                  {trustError || recordingUploadError}
+                </p>
+                {recordingUploadError && recordedFile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecordedFile(null);
+                      setRecordedUrl(
+                        prefill?.recordingUrl && !prefill.recordingUrl.startsWith('blob:')
+                          ? prefill.recordingUrl
+                          : undefined
+                      );
+                      setRecordingUploadError('');
+                    }}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                  >
+                    Clear Attachment
+                  </button>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving || Boolean(emailError)}
+              className="w-full lg:w-auto lg:px-7 bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+            >
+              <CheckCircle className="w-4 h-4 text-blue-400" />
+              {isSaving
+                ? 'SAVING & SYNCING…'
+                : prefill?.isEdit
+                  ? 'UPDATE CALL & LEAD DETAILS'
+                  : prefill?.recordingUrl && !recordedFile
+                    ? 'SAVE OUTCOME & NOTES'
+                    : 'SAVE AND EXIT'}
+            </button>
           </div>
         </div>
       </div>

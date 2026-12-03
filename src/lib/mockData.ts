@@ -19,12 +19,12 @@ export const RUNO_DISPOSITIONS: Record<
   { label: string; color: string; badge: string }
 > = {
   interested_hot: {
-    label: 'Interested (₹9,999 Plan)',
+    label: 'Interested / Hot',
     color: 'bg-emerald-500 text-white',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   site_visit_scheduled: {
-    label: 'Assessment / Docs Scheduled',
+    label: 'Site Visit',
     color: 'bg-purple-600 text-white',
     badge: 'bg-purple-50 text-purple-700 border-purple-200',
   },
@@ -54,7 +54,7 @@ export const RUNO_DISPOSITIONS: Record<
     badge: 'bg-rose-50 text-rose-700 border-rose-200',
   },
   closed_won: {
-    label: '₹9,999 Subscription Paid',
+    label: 'Deal Paid / Closed',
     color: 'bg-teal-600 text-white',
     badge: 'bg-teal-50 text-teal-700 border-teal-200',
   },
@@ -64,10 +64,10 @@ export const INITIAL_TAGS: string[] = [
   'Staying on Rent',
   '₹20k+ Monthly Rent',
   '3-Mo Docs Ready',
-  'Assessment Scheduled',
+  'Site Visit Scheduled',
   'Bank Offer Comparison',
   'Existing EMIs',
-  '₹9,999 Paid',
+  'Deal Paid',
   'Early Loan Closure',
   '99acres Lead',
   'MagicBricks Lead',

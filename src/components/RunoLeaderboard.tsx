@@ -92,11 +92,10 @@ export default function RunoLeaderboard({
                   key={id}
                   type="button"
                   onClick={() => onChangeDateRange(id)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    dateRange === id
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${dateRange === id
                       ? 'bg-white text-[#0B1B3D]'
                       : 'text-blue-200 hover:text-white'
-                  }`}
+                    }`}
                 >
                   {label}
                 </button>
@@ -140,18 +139,17 @@ export default function RunoLeaderboard({
           const labels: Record<SortKey, string> = {
             calls: 'Calls',
             talktime: 'Talk Time',
-            sitevisits: 'Assessments',
+            sitevisits: 'Visits',
           };
           return (
             <button
               key={s}
               type="button"
               onClick={() => setSortBy(s)}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
-                sortBy === s
+              className={`flex-1 flex items-center justify-center gap-1 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${sortBy === s
                   ? 'bg-[#0B1B3D] text-white border-transparent shadow'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
+                }`}
             >
               {s === 'calls' && <Phone className="w-3 h-3" />}
               {s === 'talktime' && <Clock className="w-3 h-3" />}
@@ -179,9 +177,8 @@ export default function RunoLeaderboard({
                     sizeClass="w-10 h-10 text-xs"
                   />
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                      agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
-                    }`}
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${agent.totalCalls > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
                   />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -211,13 +208,12 @@ export default function RunoLeaderboard({
                 </div>
                 <div className="w-full bg-slate-100 rounded-full h-2">
                   <div
-                    className={`h-2 rounded-full transition-all ${
-                      agent.targetPct >= 80
+                    className={`h-2 rounded-full transition-all ${agent.targetPct >= 80
                         ? 'bg-emerald-500'
                         : agent.targetPct >= 50
-                        ? 'bg-blue-500'
-                        : 'bg-amber-400'
-                    }`}
+                          ? 'bg-blue-500'
+                          : 'bg-amber-400'
+                      }`}
                     style={{ width: `${agent.targetPct}%` }}
                   />
                 </div>
@@ -237,11 +233,11 @@ export default function RunoLeaderboard({
                 </div>
                 <div className="text-center">
                   <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.assessmentsCount}</div>
-                  <div className="text-[10px] text-slate-500 font-medium">Assessments</div>
+                  <div className="text-[10px] text-slate-500 font-medium">Visits</div>
                 </div>
                 <div className="text-center">
                   <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.paidCount}</div>
-                  <div className="text-[10px] text-slate-500 font-medium">₹9,999 Paid</div>
+                  <div className="text-[10px] text-slate-500 font-medium">Paid</div>
                 </div>
               </div>
             </div>
@@ -272,7 +268,7 @@ export default function RunoLeaderboard({
             <div className="text-xl font-extrabold tabular-nums text-slate-900">
               {agents.reduce((s, a) => s + a.assessmentsCount, 0)}
             </div>
-            <div className="text-[10px] text-slate-500 font-semibold mt-0.5">Assessments</div>
+            <div className="text-[10px] text-slate-500 font-semibold mt-0.5">Visits</div>
           </div>
         </div>
       </div>

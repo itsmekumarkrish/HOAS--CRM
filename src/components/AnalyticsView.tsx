@@ -90,8 +90,8 @@ export default function AnalyticsView({
       'Talk Time (sec)',
       'Ring Time (sec)',
       'Interested',
-      'Assessments',
-      'Paid (9999)',
+      'Visits',
+      'Paid',
     ];
     const rows = agentStats.map((a) => [
       `"${a.name.replace(/"/g, '""')}"`,
@@ -129,7 +129,7 @@ export default function AnalyticsView({
       '',
       ...agentStats.map(
         (a) =>
-          `• ${a.name}: ${a.totalCalls}/${a.targetCalls} calls · ${a.connectedCalls} connected · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} assess · ${a.paidCount} paid`
+          `• ${a.name}: ${a.totalCalls}/${a.targetCalls} calls · ${a.connectedCalls} connected · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} visits · ${a.paidCount} paid`
       ),
     ].join('\n');
     try {
@@ -375,11 +375,11 @@ export default function AnalyticsView({
                     </div>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2">
-                    <div className="text-[10px] font-semibold text-slate-500">Assessments</div>
+                    <div className="text-[10px] font-semibold text-slate-500">Visits</div>
                     <div className="text-sm font-extrabold text-purple-700 tabular-nums">{agent.assessmentsCount}</div>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2 col-span-2 sm:col-span-1">
-                    <div className="text-[10px] font-semibold text-slate-500">₹9,999 Paid</div>
+                    <div className="text-[10px] font-semibold text-slate-500">Paid</div>
                     <div className="text-sm font-extrabold text-teal-700 tabular-nums">{agent.paidCount}</div>
                   </div>
                 </div>

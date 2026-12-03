@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
     const nowIso = new Date().toISOString();
     const id = String(body.id || `inv-${Date.now()}`);
-    const amountLabel = String(body.amountLabel || '₹9,999 + GST');
+    const amountLabel = String(body.amountLabel || 'Booking / Payment');
     const customerEmail = body.customerEmail ? String(body.customerEmail) : null;
     const paymentRef = body.paymentRef ? String(body.paymentRef) : null;
     const paymentScreenshotUrl = body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null;

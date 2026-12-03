@@ -69,12 +69,12 @@ const BUCKETS: BucketConfig[] = [
   },
   {
     key: 'site_visit',
-    label: 'Assessments',
+    label: 'Visits',
     activeClass: 'bg-purple-600 text-white shadow-xs',
     inactiveClass: 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50/50',
     activeBadge: 'bg-white text-purple-600 border border-white/90 shadow-2xs font-black',
     inactiveBadge: 'bg-purple-50 text-purple-700 border border-purple-300 font-bold',
-    emptyMsg: 'No financial assessments scheduled.',
+    emptyMsg: 'No site visits scheduled yet.',
   },
   {
     key: 'hot',
@@ -87,12 +87,12 @@ const BUCKETS: BucketConfig[] = [
   },
   {
     key: 'closed',
-    label: '₹9,999 Paid',
+    label: 'Paid',
     activeClass: 'bg-teal-600 text-white shadow-xs',
     inactiveClass: 'bg-white text-teal-700 border border-teal-200 hover:bg-teal-50/50',
     activeBadge: 'bg-white text-teal-600 border border-white/90 shadow-2xs font-black',
     inactiveBadge: 'bg-teal-50 text-teal-700 border border-teal-300 font-bold',
-    emptyMsg: 'No ₹9,999 subscriptions completed yet.',
+    emptyMsg: 'No paid / closed deals yet.',
   },
   {
     key: 'junk',
@@ -489,11 +489,10 @@ function LeadCard({
                         setDraftTrust(null);
                         onTrustScoreChange(lead.id, val);
                       }}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                        active
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${active
                           ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {val}%
                     </button>
@@ -690,52 +689,52 @@ export default function RunoLeadBuckets({
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
       <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
-      {/* ── Search Bar ── */}
-      <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none flex items-center gap-2 px-3 py-2.5 lg:py-2">
-        <User className="w-4 h-4 text-slate-400 shrink-0" />
-        <input
-          type="text"
-          placeholder="Search leads by name or number…"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
-        />
-        {searchQuery && (
-          <button onClick={() => setSearchQuery('')} className="cursor-pointer">
-            <X className="w-4 h-4 text-slate-400" />
+        {/* ── Search Bar ── */}
+        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none flex items-center gap-2 px-3 py-2.5 lg:py-2">
+          <User className="w-4 h-4 text-slate-400 shrink-0" />
+          <input
+            type="text"
+            placeholder="Search leads by name or number…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+          />
+          {searchQuery && (
+            <button onClick={() => setSearchQuery('')} className="cursor-pointer">
+              <X className="w-4 h-4 text-slate-400" />
+            </button>
+          )}
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="shrink-0 flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Lead
           </button>
-        )}
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="shrink-0 flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add Lead
-        </button>
-      </div>
+        </div>
 
-      {/* ── Bucket Tabs (horizontal scroll) ── */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
-        {BUCKETS.map((b) => {
-          const isActive = activeBucket === b.key;
-          return (
-            <button
-              key={b.key}
-              onClick={() => setActiveBucket(b.key)}
-              className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
-                }`}
-            >
-              <span>{b.label}</span>
-              <span
-                className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
+        {/* ── Bucket Tabs (horizontal scroll) ── */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+          {BUCKETS.map((b) => {
+            const isActive = activeBucket === b.key;
+            return (
+              <button
+                key={b.key}
+                onClick={() => setActiveBucket(b.key)}
+                className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
                   }`}
               >
-                {bucketCounts[b.key] ?? 0}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span>{b.label}</span>
+                <span
+                  className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
+                    }`}
+                >
+                  {bucketCounts[b.key] ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ── Lead Cards ── */}
@@ -905,7 +904,7 @@ export default function RunoLeadBuckets({
                               <div className="space-y-1.5 w-fit">
                                 <div className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
                                   <CheckCircle2 className="w-3 h-3 text-teal-600 shrink-0" />
-                                  <span className="truncate">₹9,999 Subscription Paid</span>
+                                  <span className="truncate">Deal Paid / Closed</span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2 py-1">
                                   <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
@@ -956,9 +955,8 @@ export default function RunoLeadBuckets({
                                       const val = e.target.value as RunoDisposition;
                                       if (val) onDispositionChange(lead.id, val);
                                     }}
-                                    className={`max-w-[185px] appearance-none text-[10px] font-bold pl-2 pr-5 py-1 rounded-lg border outline-none cursor-pointer ${
-                                      disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
-                                    }`}
+                                    className={`max-w-[185px] appearance-none text-[10px] font-bold pl-2 pr-5 py-1 rounded-lg border outline-none cursor-pointer ${disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
+                                      }`}
                                   >
                                     {!lead.disposition && <option value="">Select Stage…</option>}
                                     {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
@@ -1151,11 +1149,10 @@ export default function RunoLeadBuckets({
                                   onClick={() =>
                                     setExpandedAudioLeadId(isAudioOpen ? null : lead.id)
                                   }
-                                  className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                    isAudioOpen
+                                  className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${isAudioOpen
                                       ? 'bg-blue-600 text-white border-blue-600'
                                       : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
-                                  }`}
+                                    }`}
                                   title="Play Latest Recording"
                                 >
                                   <Mic className="w-3.5 h-3.5" />

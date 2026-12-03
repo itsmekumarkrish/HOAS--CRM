@@ -33,7 +33,7 @@ export default function RequestInvoiceModal({
   onSavePaymentProof,
   onSubmit,
 }: RequestInvoiceModalProps) {
-  const [invAmount, setInvAmount] = useState('₹9,999 + GST');
+  const [invAmount, setInvAmount] = useState('');
   const [invPaymentRef, setInvPaymentRef] = useState('');
   const [invScreenshotFile, setInvScreenshotFile] = useState<File | null>(null);
   const [invNotes, setInvNotes] = useState('');
@@ -41,7 +41,7 @@ export default function RequestInvoiceModal({
 
   useEffect(() => {
     if (!lead) return;
-    setInvAmount('₹9,999 + GST');
+    setInvAmount('');
     setInvPaymentRef(lead.paymentRef || '');
     setInvScreenshotFile(null);
     setInvNotes('');
@@ -79,7 +79,7 @@ export default function RequestInvoiceModal({
         customerName: lead.name,
         customerPhone: lead.phone,
         customerEmail: lead.email,
-        amountLabel: invAmount.trim() || '₹9,999 + GST',
+        amountLabel: invAmount.trim() || 'Booking / Payment',
         paymentRef: trimmedRef || lead.paymentRef || undefined,
         paymentScreenshotUrl: screenshotUrl,
         paymentScreenshotName: screenshotName,
@@ -117,13 +117,13 @@ export default function RequestInvoiceModal({
 
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">
-              Subscription / Payment Amount *
+              Booking / Payment Amount *
             </label>
             <input
               type="text"
               value={invAmount}
               onChange={(e) => setInvAmount(e.target.value)}
-              placeholder="e.g. ₹9,999 + GST"
+              placeholder="e.g. ₹25,000 Booking Token"
               className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
           </div>

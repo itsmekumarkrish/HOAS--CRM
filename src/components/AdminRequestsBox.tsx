@@ -110,7 +110,7 @@ export default function AdminRequestsBox({
       {filtered.length === 0 ? (
         <div className="text-center py-6 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
           {requests.length === 0
-            ? 'No invoice requests yet. Employees can request an invoice from the ₹9,999 Paid tab.'
+            ? 'No invoice requests yet. Employees can request an invoice from the Paid tab.'
             : 'No requests in this filter.'}
         </div>
       ) : (
