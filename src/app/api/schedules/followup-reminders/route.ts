@@ -5,8 +5,10 @@ import {
   hasDatabaseConfigured,
   mapCallRow,
   mapLeadRow,
+  mapSiteVisitRow,
 } from '@/lib/db';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
+import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { sendWebPushToTargets } from '@/lib/webPush';
 
 /**
@@ -18,13 +20,15 @@ export const POST = handleSchedule(async () => {
 
   await ensureDbReady();
   const sql = getSql();
-  const [leadRows, callRows] = await Promise.all([
+  const [leadRows, callRows, visitRows] = await Promise.all([
     sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
     sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+    sql`SELECT * FROM crm_site_visits WHERE status IN ('scheduled', 'rescheduled') ORDER BY visit_date ASC, visit_time ASC`,
   ]);
 
   const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
   const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
+  const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
   const nowMs = Date.now();
   const items = computeIstFollowUps(leads, calls, nowMs);
   const existingDedupe = new Set(
@@ -85,6 +89,71 @@ export const POST = handleSchedule(async () => {
             body,
             url: '/?tab=followups',
             tag: `followup-${item.leadId}-${phase}`,
+          }
+        )
+      );
+    }
+
+    const results = await Promise.all(pushPromises);
+    const totalSent = results.reduce((sum, r) => sum + (r?.sent || 0), 0);
+    if (totalSent > 0) {
+      await sql`
+        INSERT INTO crm_followup_notifications (dedupe_key)
+        VALUES (${dedupeKey})
+        ON CONFLICT (dedupe_key) DO NOTHING
+      `;
+    }
+  }
+
+  for (const visit of visits) {
+    const { hours, minutes } = parseTimeTo24h(visit.visitTime || '11:00');
+    const hh = String(hours).padStart(2, '0');
+    const mm = String(minutes).padStart(2, '0');
+    const parsedMs = Date.parse(`${visit.visitDate}T${hh}:${mm}:00+05:30`);
+    if (!Number.isFinite(parsedMs)) continue;
+
+    let phase: 'due' | 'missed' | null = null;
+    if (nowMs >= parsedMs - 5 * 60 * 1000 && nowMs < parsedMs + 25 * 60 * 1000) {
+      phase = 'due';
+    } else if (nowMs >= parsedMs + 25 * 60 * 1000 && nowMs <= parsedMs + 12 * 3600 * 1000) {
+      phase = 'missed';
+    }
+    if (!phase) continue;
+
+    const dedupeKey = `visit|${visit.id}|${visit.visitDate}|${hh}:${mm}|${phase}`;
+    if (existingDedupe.has(dedupeKey)) continue;
+
+    const timeLabel = formatTimeDisplay(visit.visitTime);
+    const assigneeIsAdmin = adminNames.has(visit.assignedToName.trim().toLowerCase());
+    const title =
+      phase === 'due'
+        ? `Site Visit Due: ${visit.customerName}`
+        : `Visit Update Pending: ${visit.customerName}`;
+    const body =
+      phase === 'due'
+        ? `${timeLabel} (${visit.customerPhone}) · ${visit.propertyInterest || 'Property Visit'}`
+        : `Visit was at ${timeLabel} (${visit.assignedToName}) — tap to update completion status`;
+
+    const pushPromises = [
+      sendWebPushToTargets(
+        { role: 'admin' },
+        {
+          title: phase === 'missed' && !assigneeIsAdmin ? `[Admin] Visit Update Pending: ${visit.customerName}` : title,
+          body: assigneeIsAdmin ? body : `${visit.assignedToName} · ${body}`,
+          url: '/?tab=leads',
+          tag: `visit-admin-${visit.id}-${phase}`,
+        }
+      ),
+    ];
+    if (!assigneeIsAdmin) {
+      pushPromises.push(
+        sendWebPushToTargets(
+          { userId: visit.assignedToId, userName: visit.assignedToName },
+          {
+            title,
+            body,
+            url: '/?tab=leads',
+            tag: `visit-${visit.id}-${phase}`,
           }
         )
       );

@@ -171,8 +171,8 @@ export async function POST(request: Request) {
         ),
         trustScore:
           item.trustScore !== undefined &&
-          item.trustScore !== null &&
-          Number.isFinite(Number(item.trustScore))
+            item.trustScore !== null &&
+            Number.isFinite(Number(item.trustScore))
             ? Math.max(0, Math.min(100, Math.round(Number(item.trustScore))))
             : undefined,
       };

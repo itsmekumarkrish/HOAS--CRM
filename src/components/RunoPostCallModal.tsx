@@ -22,10 +22,12 @@ import {
   MapPin,
   IndianRupee,
   ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
 import { upload } from '@vercel/blob/client';
-import { LeadSource, RunoDisposition } from '@/types/crm';
+import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { toIstIsoDate } from '@/lib/dateFilter';
 import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import { getTrustScoreMeta } from '@/components/TrustScoreBar';
@@ -52,6 +54,9 @@ export interface PostCallSaveData {
   propertyInterest?: string;
   budget?: string;
   trustScore?: number | null;
+  visitAssignedToId?: string;
+  visitAssignedToName?: string;
+  visitLocationNotes?: string;
 }
 
 export interface PostCallPrefill {
@@ -86,6 +91,7 @@ interface RunoPostCallModalProps {
   autoRecordEnabled?: boolean;
   agentId?: string;
   agentName?: string;
+  users?: CRMUser[];
   onSave: (data: PostCallSaveData) => void;
   prefill?: PostCallPrefill;
 }
@@ -136,6 +142,7 @@ export default function RunoPostCallModal({
   autoRecordEnabled = true,
   agentId = 'admin-1',
   agentName = 'Relationship Manager',
+  users = [],
   onSave,
   prefill,
 }: RunoPostCallModalProps) {
@@ -144,6 +151,8 @@ export default function RunoPostCallModal({
   const [trustError, setTrustError] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpTime, setFollowUpTime] = useState('');
+  const [visitAssignedToId, setVisitAssignedToId] = useState(agentId);
+  const [visitLocationNotes, setVisitLocationNotes] = useState('');
   const [note, setNote] = useState('');
   const [callerNumber, setCallerNumber] = useState(prefill?.callerNumber ?? '');
   const [callerName, setCallerName] = useState(prefill?.callerName ?? '');
@@ -205,6 +214,8 @@ export default function RunoPostCallModal({
     setTrustError('');
     setFollowUpDate(prefill?.nextFollowUpDate ?? '');
     setFollowUpTime(prefill?.nextFollowUpTime ?? '');
+    setVisitAssignedToId(agentId || users.find((u) => u.isActive)?.id || '');
+    setVisitLocationNotes('');
     setNote(prefill?.note ?? '');
     setIsSaving(false);
 
@@ -418,6 +429,7 @@ export default function RunoPostCallModal({
       leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource
     ) as LeadSource;
 
+    const selectedVisitStaff = users.find((u) => u.id === visitAssignedToId);
     onSave({
       id: prefill?.id,
       callerNumber: callerNumber.trim() || '+91 00000 00000',
@@ -431,8 +443,11 @@ export default function RunoPostCallModal({
       note,
       tags: finalSource ? [finalSource] : [],
       disposition: selectedDisp ?? undefined,
-      nextFollowUpDate: followUpDate || undefined,
-      nextFollowUpTime: followUpTime || undefined,
+      nextFollowUpDate:
+        followUpDate ||
+        (selectedDisp === 'site_visit_scheduled' ? toIstIsoDate() : undefined),
+      nextFollowUpTime:
+        followUpTime || (selectedDisp === 'site_visit_scheduled' ? '11:00' : undefined),
       recordingUrl: finalUrl,
       hasRecording: Boolean(finalUrl),
       email: email.trim() || undefined,
@@ -440,6 +455,18 @@ export default function RunoPostCallModal({
       propertyInterest: propertyInterest.trim() || undefined,
       budget: budget.trim() || undefined,
       trustScore: trustScore ?? undefined,
+      visitAssignedToId:
+        selectedDisp === 'site_visit_scheduled'
+          ? selectedVisitStaff?.id || visitAssignedToId || agentId
+          : undefined,
+      visitAssignedToName:
+        selectedDisp === 'site_visit_scheduled'
+          ? selectedVisitStaff?.name || agentName
+          : undefined,
+      visitLocationNotes:
+        selectedDisp === 'site_visit_scheduled'
+          ? visitLocationNotes.trim() || undefined
+          : undefined,
     });
 
     setIsSaving(false);
@@ -855,7 +882,9 @@ export default function RunoPostCallModal({
                   <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-xl p-3 space-y-2.5">
                     <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5" />
-                      Schedule Follow-up
+                      {selectedDisp === 'site_visit_scheduled'
+                        ? 'Schedule & Assign Site Visit'
+                        : 'Schedule Follow-up'}
                     </p>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="min-w-0">
@@ -883,6 +912,37 @@ export default function RunoPostCallModal({
                         />
                       </div>
                     </div>
+
+                    {selectedDisp === 'site_visit_scheduled' && users.some((u) => u.isActive) && (
+                      <div className="space-y-2 pt-1 border-t border-blue-200/60">
+                        <div>
+                          <label className="text-[11px] text-purple-800 font-bold flex items-center gap-1 mb-1">
+                            <UserCheck className="w-3 h-3 shrink-0" />
+                            <span>Assign Visit To Employee</span>
+                          </label>
+                          <select
+                            value={visitAssignedToId}
+                            onChange={(e) => setVisitAssignedToId(e.target.value)}
+                            className="w-full h-9 border border-purple-200 rounded-xl px-2.5 text-xs font-semibold text-slate-800 bg-white outline-none focus:border-purple-500"
+                          >
+                            {users
+                              .filter((u) => u.isActive)
+                              .map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.name} {u.role === 'admin' ? '(Admin)' : u.designation ? `(${u.designation})` : ''}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        <input
+                          type="text"
+                          value={visitLocationNotes}
+                          onChange={(e) => setVisitLocationNotes(e.target.value)}
+                          placeholder="Visit location / project / pickup instructions..."
+                          className="w-full h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

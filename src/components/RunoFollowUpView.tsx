@@ -233,8 +233,8 @@ export default function RunoFollowUpView({
     return currentUser.role === 'admin'
       ? dynamicFollowUps
       : dynamicFollowUps.filter(
-          (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
-        );
+        (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
+      );
   }, [currentUser, dynamicFollowUps]);
 
   // Count follow-ups per date, matching how Today merges prior-day overdue alerts
@@ -382,454 +382,441 @@ export default function RunoFollowUpView({
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-5 lg:space-y-0 lg:items-start">
-      {/* ── Left Column (Desktop): Calendar + Quick Overview ── */}
-      <div className="lg:col-span-5 xl:col-span-4 space-y-4">
-      {/* ── Calendar Card ── */}
-      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg border border-white/10 space-y-4">
-        {/* Top Row: Month/Year + Navigation Controls */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center shrink-0">
-              <Calendar className="w-4 h-4 text-blue-300" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-extrabold text-white text-base tracking-tight truncate">
-                {monthLabel}
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {selectedDate !== todayStr && (
-              <button
-                type="button"
-                onClick={handleJumpToday}
-                className="px-2.5 h-8 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-[11px] font-bold text-blue-200 transition-colors cursor-pointer"
-              >
-                Today
-              </button>
-            )}
-
-            <div className="inline-flex items-center bg-white/[0.08] border border-white/10 rounded-xl overflow-hidden divide-x divide-white/10">
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-                title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
-              >
-                <ChevronLeft className="w-4 h-4 text-slate-200" />
-              </button>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-                title={viewMode === 'week' ? 'Next week' : 'Next month'}
-              >
-                <ChevronRight className="w-4 h-4 text-slate-200" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Sub-bar: Selected Date Summary + Week/Month Switch */}
-        <div className="flex items-center justify-between gap-2 pb-1 border-b border-white/10">
-          <p className="text-xs font-semibold text-blue-200/90 truncate">
-            {followUpsForDate.length} follow-up{followUpsForDate.length === 1 ? '' : 's'} ·{' '}
-            <span className="text-white font-bold">
-              {selectedDate === todayStr ? 'Today' : selectedDateDisplay}
-            </span>
-          </p>
-
-          <div className="inline-flex items-center bg-[#07132B] border border-white/10 rounded-xl p-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('week')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                viewMode === 'week'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <List className="w-3 h-3" />
-              Week
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('month')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                viewMode === 'month'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <CalendarDays className="w-3 h-3" />
-              Month
-            </button>
-          </div>
-        </div>
-
-        {/* Week Strip View */}
-        {viewMode === 'week' && (
-          <div className="grid grid-cols-7 gap-1.5">
-            {weekDays.map((d) => {
-              const isToday = d.iso === todayStr;
-              const isSelected = d.iso === selectedDate;
-              const count = countByDate[d.iso] || 0;
-              return (
-                <button
-                  key={d.iso}
-                  type="button"
-                  onClick={() => setSelectedDate(d.iso)}
-                  className={`h-[76px] flex flex-col items-center justify-between py-2.5 rounded-2xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-600 text-white border-blue-400/70 shadow-md'
-                      : isToday
-                      ? 'bg-white/12 text-white border-blue-400/50'
-                      : d.inMonth
-                      ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border-white/[0.07]'
-                      : 'bg-white/[0.025] hover:bg-white/[0.06] text-slate-400/60 border-white/[0.04]'
-                  }`}
-                >
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider leading-none ${
-                      isSelected ? 'text-blue-100' : d.inMonth ? 'text-slate-400' : 'text-slate-500'
-                    }`}
-                  >
-                    {d.dayName}
-                  </span>
-                  <span className="text-[15px] font-extrabold tabular-nums leading-none">
-                    {d.dayNum}
-                  </span>
-                  <div className="h-4 flex items-center justify-center">
-                    {count > 0 && (
-                      <span
-                        className={`min-w-4 h-4 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${
-                          isSelected
-                            ? 'bg-white text-blue-700'
-                            : 'bg-amber-400 text-[#0B1B3D]'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Full Month Grid View */}
-        {viewMode === 'month' && (
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-7 gap-1 text-center">
-              {WEEKDAY_HEADERS.map((wd) => (
-                <div
-                  key={wd}
-                  className="text-[10px] font-bold uppercase tracking-wider text-slate-400 py-1"
-                >
-                  {wd}
+        {/* ── Left Column (Desktop): Calendar + Quick Overview ── */}
+        <div className="lg:col-span-5 xl:col-span-4 space-y-4">
+          {/* ── Calendar Card ── */}
+          <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg border border-white/10 space-y-4">
+            {/* Top Row: Month/Year + Navigation Controls */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center shrink-0">
+                  <Calendar className="w-4 h-4 text-blue-300" />
                 </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-7 gap-1">
-              {monthCells.map((cell) => {
-                const isToday = cell.iso === todayStr;
-                const isSelected = cell.iso === selectedDate;
-                const count = countByDate[cell.iso] || 0;
-                return (
+                <div className="min-w-0">
+                  <h2 className="font-extrabold text-white text-base tracking-tight truncate">
+                    {monthLabel}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {selectedDate !== todayStr && (
                   <button
-                    key={cell.iso}
                     type="button"
-                    onClick={() => setSelectedDate(cell.iso)}
-                    className={`h-12 flex flex-col items-center justify-between py-1.5 rounded-xl border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-600 text-white border-blue-400/70 font-extrabold shadow-sm'
-                        : isToday
-                        ? 'bg-white/12 text-white border-blue-400/50 font-bold'
-                        : cell.inMonth
-                        ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-100 border-white/[0.06]'
-                        : 'bg-transparent text-slate-500/60 border-transparent hover:bg-white/[0.04]'
-                    }`}
+                    onClick={handleJumpToday}
+                    className="px-2.5 h-8 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-[11px] font-bold text-blue-200 transition-colors cursor-pointer"
                   >
-                    <span className="text-xs sm:text-[13px] tabular-nums leading-none">
-                      {cell.dayNum}
-                    </span>
-                    <div className="h-3.5 flex items-center justify-center">
-                      {count > 0 && (
-                        <span
-                          className={`min-w-3.5 h-3.5 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${
-                            isSelected
+                    Today
+                  </button>
+                )}
+
+                <div className="inline-flex items-center bg-white/[0.08] border border-white/10 rounded-xl overflow-hidden divide-x divide-white/10">
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                    title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
+                  >
+                    <ChevronLeft className="w-4 h-4 text-slate-200" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                    title={viewMode === 'week' ? 'Next week' : 'Next month'}
+                  >
+                    <ChevronRight className="w-4 h-4 text-slate-200" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Sub-bar: Selected Date Summary + Week/Month Switch */}
+            <div className="flex items-center justify-between gap-2 pb-1 border-b border-white/10">
+              <p className="text-xs font-semibold text-blue-200/90 truncate">
+                {followUpsForDate.length} follow-up{followUpsForDate.length === 1 ? '' : 's'} ·{' '}
+                <span className="text-white font-bold">
+                  {selectedDate === todayStr ? 'Today' : selectedDateDisplay}
+                </span>
+              </p>
+
+              <div className="inline-flex items-center bg-[#07132B] border border-white/10 rounded-xl p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${viewMode === 'week'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                    }`}
+                >
+                  <List className="w-3 h-3" />
+                  Week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('month')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${viewMode === 'month'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                    }`}
+                >
+                  <CalendarDays className="w-3 h-3" />
+                  Month
+                </button>
+              </div>
+            </div>
+
+            {/* Week Strip View */}
+            {viewMode === 'week' && (
+              <div className="grid grid-cols-7 gap-1.5">
+                {weekDays.map((d) => {
+                  const isToday = d.iso === todayStr;
+                  const isSelected = d.iso === selectedDate;
+                  const count = countByDate[d.iso] || 0;
+                  return (
+                    <button
+                      key={d.iso}
+                      type="button"
+                      onClick={() => setSelectedDate(d.iso)}
+                      className={`h-[76px] flex flex-col items-center justify-between py-2.5 rounded-2xl border transition-all cursor-pointer ${isSelected
+                        ? 'bg-blue-600 text-white border-blue-400/70 shadow-md'
+                        : isToday
+                          ? 'bg-white/12 text-white border-blue-400/50'
+                          : d.inMonth
+                            ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border-white/[0.07]'
+                            : 'bg-white/[0.025] hover:bg-white/[0.06] text-slate-400/60 border-white/[0.04]'
+                        }`}
+                    >
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider leading-none ${isSelected ? 'text-blue-100' : d.inMonth ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                      >
+                        {d.dayName}
+                      </span>
+                      <span className="text-[15px] font-extrabold tabular-nums leading-none">
+                        {d.dayNum}
+                      </span>
+                      <div className="h-4 flex items-center justify-center">
+                        {count > 0 && (
+                          <span
+                            className={`min-w-4 h-4 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${isSelected
                               ? 'bg-white text-blue-700'
                               : 'bg-amber-400 text-[#0B1B3D]'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      )}
+                              }`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Full Month Grid View */}
+            {viewMode === 'month' && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {WEEKDAY_HEADERS.map((wd) => (
+                    <div
+                      key={wd}
+                      className="text-[10px] font-bold uppercase tracking-wider text-slate-400 py-1"
+                    >
+                      {wd}
                     </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {monthCells.map((cell) => {
+                    const isToday = cell.iso === todayStr;
+                    const isSelected = cell.iso === selectedDate;
+                    const count = countByDate[cell.iso] || 0;
+                    return (
+                      <button
+                        key={cell.iso}
+                        type="button"
+                        onClick={() => setSelectedDate(cell.iso)}
+                        className={`h-12 flex flex-col items-center justify-between py-1.5 rounded-xl border transition-all cursor-pointer ${isSelected
+                          ? 'bg-blue-600 text-white border-blue-400/70 font-extrabold shadow-sm'
+                          : isToday
+                            ? 'bg-white/12 text-white border-blue-400/50 font-bold'
+                            : cell.inMonth
+                              ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-100 border-white/[0.06]'
+                              : 'bg-transparent text-slate-500/60 border-transparent hover:bg-white/[0.04]'
+                          }`}
+                      >
+                        <span className="text-xs sm:text-[13px] tabular-nums leading-none">
+                          {cell.dayNum}
+                        </span>
+                        <div className="h-3.5 flex items-center justify-center">
+                          {count > 0 && (
+                            <span
+                              className={`min-w-3.5 h-3.5 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${isSelected
+                                ? 'bg-white text-blue-700'
+                                : 'bg-amber-400 text-[#0B1B3D]'
+                                }`}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop-Only: Schedule Summary */}
+          <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+                Schedule Summary
+              </h3>
+              <span className="text-[11px] font-semibold text-slate-400">
+                {scopedFollowUps.length} total alerts
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-2.5 text-center">
+                <div className="text-base font-extrabold text-blue-700 tabular-nums">{summaryCounts.upcoming}</div>
+                <div className="text-[10px] font-bold text-blue-600 mt-0.5">Upcoming</div>
+              </div>
+              <div className="bg-rose-50/70 border border-rose-100 rounded-xl p-2.5 text-center">
+                <div className="text-base font-extrabold text-rose-700 tabular-nums">{summaryCounts.overdue}</div>
+                <div className="text-[10px] font-bold text-rose-600 mt-0.5">Missed</div>
+              </div>
+              <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-center">
+                <div className="text-base font-extrabold text-emerald-700 tabular-nums">{summaryCounts.completed}</div>
+                <div className="text-[10px] font-bold text-emerald-600 mt-0.5">Called</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Right Column (Desktop): Follow-up Schedule List ── */}
+        <div className="lg:col-span-7 xl:col-span-8 space-y-3.5">
+          {/* ── Section Heading + Status Filter Bar ── */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
+              </h3>
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
+                {followUpsForDate.length}
+              </span>
+              {overdueForDateCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold">
+                  <AlertTriangle className="w-2.5 h-2.5" />
+                  {overdueForDateCount} Missed
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl self-start sm:self-auto overflow-x-auto max-w-full">
+              {(
+                [
+                  { key: 'all', label: 'All', count: dateStatusCounts.all },
+                  { key: 'overdue', label: 'Missed', count: dateStatusCounts.overdue },
+                  { key: 'upcoming', label: 'Upcoming', count: dateStatusCounts.upcoming },
+                  { key: 'completed', label: 'Called', count: dateStatusCounts.completed },
+                ] as const
+              ).map((tab) => {
+                const active = statusFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${active
+                      ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    {tab.label} ({tab.count})
                   </button>
                 );
               })}
             </div>
           </div>
-        )}
-      </div>
 
-      {/* Desktop-Only: Schedule Summary */}
-      <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-            Schedule Summary
-          </h3>
-          <span className="text-[11px] font-semibold text-slate-400">
-            {scopedFollowUps.length} total alerts
-          </span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-2.5 text-center">
-            <div className="text-base font-extrabold text-blue-700 tabular-nums">{summaryCounts.upcoming}</div>
-            <div className="text-[10px] font-bold text-blue-600 mt-0.5">Upcoming</div>
-          </div>
-          <div className="bg-rose-50/70 border border-rose-100 rounded-xl p-2.5 text-center">
-            <div className="text-base font-extrabold text-rose-700 tabular-nums">{summaryCounts.overdue}</div>
-            <div className="text-[10px] font-bold text-rose-600 mt-0.5">Missed</div>
-          </div>
-          <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-center">
-            <div className="text-base font-extrabold text-emerald-700 tabular-nums">{summaryCounts.completed}</div>
-            <div className="text-[10px] font-bold text-emerald-600 mt-0.5">Called</div>
-          </div>
-        </div>
-      </div>
-      </div>
-
-      {/* ── Right Column (Desktop): Follow-up Schedule List ── */}
-      <div className="lg:col-span-7 xl:col-span-8 space-y-3.5">
-      {/* ── Section Heading + Status Filter Bar ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="text-sm font-extrabold text-slate-900">
-            {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
-          </h3>
-          <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
-            {followUpsForDate.length}
-          </span>
-          {overdueForDateCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold">
-              <AlertTriangle className="w-2.5 h-2.5" />
-              {overdueForDateCount} Missed
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl self-start sm:self-auto overflow-x-auto max-w-full">
-          {(
-            [
-              { key: 'all', label: 'All', count: dateStatusCounts.all },
-              { key: 'overdue', label: 'Missed', count: dateStatusCounts.overdue },
-              { key: 'upcoming', label: 'Upcoming', count: dateStatusCounts.upcoming },
-              { key: 'completed', label: 'Called', count: dateStatusCounts.completed },
-            ] as const
-          ).map((tab) => {
-            const active = statusFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setStatusFilter(tab.key)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#0B1B3D] text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.label} ({tab.count})
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── Follow-up Cards ── */}
-      {filteredFollowUps.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-10 text-center text-slate-400 text-sm">
-          <Calendar className="w-8 h-8 text-slate-200 mx-auto mb-3" />
-          {followUpsForDate.length === 0
-            ? `No follow-ups scheduled for ${selectedDate === todayStr ? 'today' : selectedDateDisplay}.`
-            : 'No follow-ups match the selected filter.'}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredFollowUps.map((f) => {
-            const isOverdue = f.status === 'overdue';
-            const isDone = f.status === 'completed';
-            return (
-              <div
-                key={f.id}
-                className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-colors ${
-                  isOverdue
-                    ? 'border-rose-200/90'
-                    : isDone
-                    ? 'border-emerald-200/90'
-                    : 'border-slate-200/90'
-                }`}
-              >
-                {/* Status Accent Bar */}
-                <div
-                  className={`absolute left-0 top-0 bottom-0 w-1 ${
-                    isOverdue
-                      ? 'bg-rose-500'
+          {/* ── Follow-up Cards ── */}
+          {filteredFollowUps.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-10 text-center text-slate-400 text-sm">
+              <Calendar className="w-8 h-8 text-slate-200 mx-auto mb-3" />
+              {followUpsForDate.length === 0
+                ? `No follow-ups scheduled for ${selectedDate === todayStr ? 'today' : selectedDateDisplay}.`
+                : 'No follow-ups match the selected filter.'}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredFollowUps.map((f) => {
+                const isOverdue = f.status === 'overdue';
+                const isDone = f.status === 'completed';
+                return (
+                  <div
+                    key={f.id}
+                    className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-colors ${isOverdue
+                      ? 'border-rose-200/90'
                       : isDone
-                      ? 'bg-emerald-500'
-                      : 'bg-blue-600'
-                  }`}
-                />
+                        ? 'border-emerald-200/90'
+                        : 'border-slate-200/90'
+                      }`}
+                  >
+                    {/* Status Accent Bar */}
+                    <div
+                      className={`absolute left-0 top-0 bottom-0 w-1 ${isOverdue
+                        ? 'bg-rose-500'
+                        : isDone
+                          ? 'bg-emerald-500'
+                          : 'bg-blue-600'
+                        }`}
+                    />
 
-                <div className="p-4 pl-5 space-y-3">
-                  {/* Top Row: Lead Name, Status Pill & Scheduled Time */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="p-4 pl-5 space-y-3">
+                      {/* Top Row: Lead Name, Status Pill & Scheduled Time */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                              className="font-extrabold text-slate-900 hover:text-blue-600 text-sm sm:text-[15px] truncate cursor-pointer transition-colors text-left"
+                              title="View Customer Call History"
+                            >
+                              {f.leadName}
+                            </button>
+                            {f.hot && (
+                              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                            )}
+                            {isOverdue && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                                Missed · {f.overdueLabel}
+                              </span>
+                            )}
+                            {!isOverdue && !isDone && (
+                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                                Scheduled
+                              </span>
+                            )}
+                            {isDone && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                <CheckCircle className="w-2.5 h-2.5" />
+                                {f.lastSyncedCallAt
+                                  ? `Called ${new Date(f.lastSyncedCallAt).toLocaleTimeString('en-IN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true,
+                                    timeZone: 'Asia/Kolkata',
+                                  })}${f.lastSyncedCallDurationSec ? ` (${f.lastSyncedCallDurationSec}s)` : ''}`
+                                  : 'Called'}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Metadata Row: Phone + Assigned Agent + Trust Score */}
+                          <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
+                            <span className="font-mono font-medium text-slate-600">{f.phone}</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                              <User className="w-3 h-3 text-slate-400" />
+                              {f.agent.split(' ')[0]}
+                            </span>
+                            <TrustScoreBar score={f.trustScore} compact />
+                          </div>
+                        </div>
+
+                        {/* Time Badge */}
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-extrabold border px-2.5 py-1.5 rounded-xl whitespace-nowrap ${isOverdue
+                            ? 'text-rose-700 bg-rose-50 border-rose-200'
+                            : isDone
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                            }`}
+                        >
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          {f.time}
+                        </span>
+                      </div>
+
+                      {/* Note Box */}
+                      <div className="bg-slate-50/90 border border-slate-100 rounded-xl px-3 py-2 text-xs text-slate-700 leading-relaxed">
+                        {f.note}
+                      </div>
+
+                      {/* Inline Reschedule Panel */}
+                      {renderReschedulePanel(f)}
+
+                      {/* Footer Action Bar */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
                         <button
                           type="button"
-                          onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
-                          className="font-extrabold text-slate-900 hover:text-blue-600 text-sm sm:text-[15px] truncate cursor-pointer transition-colors text-left"
-                          title="View Customer Call History"
+                          onClick={() => {
+                            if (onCallLead) {
+                              onCallLead({ name: f.leadName, phone: f.phone });
+                            } else {
+                              window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                            }
+                          }}
+                          className={`h-9 flex items-center justify-center gap-1.5 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
+                            ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
+                            : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
+                            }`}
                         >
-                          {f.leadName}
+                          <Phone className="w-3.5 h-3.5" />
+                          Call Now
                         </button>
-                        {f.hot && (
-                          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                        )}
-                        {isOverdue && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
-                            Missed · {f.overdueLabel}
-                          </span>
-                        )}
-                        {!isOverdue && !isDone && (
-                          <span className="inline-flex items-center text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                            Scheduled
-                          </span>
-                        )}
-                        {isDone && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
-                            <CheckCircle className="w-2.5 h-2.5" />
-                            {f.lastSyncedCallAt
-                              ? `Called ${new Date(f.lastSyncedCallAt).toLocaleTimeString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                  hour12: true,
-                                  timeZone: 'Asia/Kolkata',
-                                })}${f.lastSyncedCallDurationSec ? ` (${f.lastSyncedCallDurationSec}s)` : ''}`
-                              : 'Called'}
-                          </span>
-                        )}
-                      </div>
 
-                      {/* Metadata Row: Phone + Assigned Agent + Trust Score */}
-                      <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
-                        <span className="font-mono font-medium text-slate-600">{f.phone}</span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-                          <User className="w-3 h-3 text-slate-400" />
-                          {f.agent.split(' ')[0]}
-                        </span>
-                        <TrustScoreBar score={f.trustScore} compact />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const msg = encodeURIComponent(
+                              `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
+                            );
+                            window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                          }}
+                          className="h-9 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          WhatsApp
+                        </button>
+
+                        {onRescheduleFollowUp && (
+                          <button
+                            type="button"
+                            onClick={() => openReschedule(f)}
+                            className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${editingId === f.id
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
+                              }`}
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                            Reschedule
+                          </button>
+                        )}
+
+                        {onViewHistory && (
+                          <button
+                            type="button"
+                            onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                            className="h-9 flex items-center justify-center gap-1.5 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                            title="View 1st, 2nd, 3rd Call History"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                            History
+                          </button>
+                        )}
                       </div>
                     </div>
-
-                    {/* Time Badge */}
-                    <span
-                      className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-extrabold border px-2.5 py-1.5 rounded-xl whitespace-nowrap ${
-                        isOverdue
-                          ? 'text-rose-700 bg-rose-50 border-rose-200'
-                          : isDone
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : 'text-blue-700 bg-blue-50 border-blue-200'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      {f.time}
-                    </span>
                   </div>
-
-                  {/* Note Box */}
-                  <div className="bg-slate-50/90 border border-slate-100 rounded-xl px-3 py-2 text-xs text-slate-700 leading-relaxed">
-                    {f.note}
-                  </div>
-
-                  {/* Inline Reschedule Panel */}
-                  {renderReschedulePanel(f)}
-
-                  {/* Footer Action Bar */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onCallLead) {
-                          onCallLead({ name: f.leadName, phone: f.phone });
-                        } else {
-                          window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
-                        }
-                      }}
-                      className={`h-9 flex items-center justify-center gap-1.5 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                        isOverdue
-                          ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
-                          : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
-                      }`}
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      Call Now
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const msg = encodeURIComponent(
-                          `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
-                        );
-                        window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
-                      }}
-                      className="h-9 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      WhatsApp
-                    </button>
-
-                    {onRescheduleFollowUp && (
-                      <button
-                        type="button"
-                        onClick={() => openReschedule(f)}
-                        className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                          editingId === f.id
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-                        }`}
-                      >
-                        <CalendarClock className="w-3.5 h-3.5" />
-                        Reschedule
-                      </button>
-                    )}
-
-                    {onViewHistory && (
-                      <button
-                        type="button"
-                        onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
-                        className="h-9 flex items-center justify-center gap-1.5 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                        title="View 1st, 2nd, 3rd Call History"
-                      >
-                        <History className="w-3.5 h-3.5" />
-                        History
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
-      </div>
       </div>
     </div>
   );

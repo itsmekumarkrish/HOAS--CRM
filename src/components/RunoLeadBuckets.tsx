@@ -18,14 +18,17 @@ import {
   FileText,
   ExternalLink,
   CheckCircle2,
+  MapPin,
+  UserCheck,
 } from 'lucide-react';
-import { CallLog, InvoiceRequest, Lead, RunoDisposition } from '@/types/crm';
+import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
 import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
+import AssignedVisitsPanel from '@/components/AssignedVisitsPanel';
 
 export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
 
@@ -165,6 +168,7 @@ interface LeadCardProps {
   lead: Lead;
   leadCalls: CallLog[];
   leadInvoice?: InvoiceRequest;
+  leadVisit?: SiteVisit;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
   onTrustScoreChange?: (leadId: string, score: number) => void;
   onSavePaymentProof?: (
@@ -173,6 +177,8 @@ interface LeadCardProps {
     file?: File
   ) => Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null>;
   onOpenInvoiceModal?: (lead: Lead) => void;
+  onOpenAssignVisit?: (lead: Lead, visit?: SiteVisit) => void;
+  onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -181,10 +187,13 @@ function LeadCard({
   lead,
   leadCalls,
   leadInvoice,
+  leadVisit,
   onDispositionChange,
   onTrustScoreChange,
   onSavePaymentProof,
   onOpenInvoiceModal,
+  onOpenAssignVisit,
+  onOpenUpdateVisit,
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
@@ -318,8 +327,48 @@ function LeadCard({
         </div>
       )}
 
-      {/* Row 3: Next follow-up */}
-      {lead.nextFollowUp && !isPaidLead && (
+      {/* Row 3: Next follow-up & Assigned Visit status */}
+      {leadVisit && (
+        <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-200 rounded-xl px-2.5 py-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-purple-900 flex items-center gap-1 truncate">
+              <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+              <span>Visit → {leadVisit.assignedToName}</span>
+            </div>
+            <div className="text-[10px] text-purple-700 font-medium">
+              {leadVisit.visitDate} · {formatTimeDisplay(leadVisit.visitTime)}
+              {leadVisit.status === 'completed'
+                ? ' · Completed ✓'
+                : leadVisit.status === 'no_show'
+                ? ' · No-Show'
+                : ''}
+            </div>
+          </div>
+          {(leadVisit.status === 'scheduled' || leadVisit.status === 'rescheduled') &&
+            onOpenUpdateVisit && (
+              <button
+                type="button"
+                onClick={() => onOpenUpdateVisit(leadVisit)}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+              >
+                Update Done
+              </button>
+            )}
+        </div>
+      )}
+
+      {!leadVisit && lead.disposition === 'site_visit_scheduled' && onOpenAssignVisit && (
+        <button
+          type="button"
+          onClick={() => onOpenAssignVisit(lead)}
+          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-[11px] font-bold cursor-pointer"
+        >
+          <MapPin className="w-3.5 h-3.5" />
+          Assign Site Visit to Employee
+        </button>
+      )}
+
+      {lead.nextFollowUp && !isPaidLead && !leadVisit && (
         <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-1.5">
           <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
           <span className="text-[11px] text-blue-700 font-semibold">
@@ -430,6 +479,9 @@ function LeadCard({
                   onClick={() => {
                     onDispositionChange(lead.id, d);
                     setShowDisp(false);
+                    if (d === 'site_visit_scheduled' && onOpenAssignVisit) {
+                      onOpenAssignVisit(lead, leadVisit);
+                    }
                   }}
                   className={`text-[10px] font-bold px-2 py-1.5 rounded-xl border text-left truncate ${RUNO_DISPOSITIONS[d].badge}`}
                 >
@@ -577,6 +629,8 @@ function LeadCard({
 interface RunoLeadBucketsProps {
   leads: Lead[];
   calls?: CallLog[];
+  currentUser?: CRMUser;
+  siteVisits?: SiteVisit[];
   initialBucket?: BucketKey;
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
@@ -588,6 +642,8 @@ interface RunoLeadBucketsProps {
   ) => Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null>;
   invoiceRequests?: InvoiceRequest[];
   onRequestInvoice?: (payload: RequestInvoiceModalPayload) => void;
+  onOpenAssignVisit?: (lead: Lead, visit?: SiteVisit) => void;
+  onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -595,6 +651,8 @@ interface RunoLeadBucketsProps {
 export default function RunoLeadBuckets({
   leads,
   calls = [],
+  currentUser,
+  siteVisits = [],
   initialBucket = 'fresh',
   onAddLead,
   onDispositionChange,
@@ -602,6 +660,8 @@ export default function RunoLeadBuckets({
   onSavePaymentProof,
   invoiceRequests = [],
   onRequestInvoice,
+  onOpenAssignVisit,
+  onOpenUpdateVisit,
   onCallLead,
   onViewHistory,
 }: RunoLeadBucketsProps) {
@@ -737,6 +797,25 @@ export default function RunoLeadBuckets({
         </div>
       </div>
 
+      {/* Assigned Visits Queue inside Visits Bucket */}
+      {activeBucket === 'site_visit' && currentUser && onOpenUpdateVisit && siteVisits.length > 0 && (
+        <AssignedVisitsPanel
+          visits={siteVisits}
+          currentUser={currentUser}
+          onCallLead={onCallLead}
+          onViewHistory={onViewHistory}
+          onOpenUpdateVisit={onOpenUpdateVisit}
+          onOpenReassignVisit={
+            onOpenAssignVisit
+              ? (v) => {
+                  const matchedLead = leads.find((l) => l.id === v.leadId);
+                  if (matchedLead) onOpenAssignVisit(matchedLead, v);
+                }
+              : undefined
+          }
+        />
+      )}
+
       {/* ── Lead Cards ── */}
       {filteredLeads.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
@@ -765,16 +844,20 @@ export default function RunoLeadBuckets({
                 ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
                 : [];
               const leadInvoice = getLeadInvoiceRequest(lead, invoiceRequests);
+              const leadVisit = siteVisits.find((v) => v.leadId === lead.id && v.status !== 'cancelled');
               return (
                 <LeadCard
                   key={lead.id}
                   lead={lead}
                   leadCalls={leadCalls}
                   leadInvoice={leadInvoice}
+                  leadVisit={leadVisit}
                   onDispositionChange={onDispositionChange}
                   onTrustScoreChange={onTrustScoreChange}
                   onSavePaymentProof={onSavePaymentProof}
                   onOpenInvoiceModal={onRequestInvoice ? openInvoiceModal : undefined}
+                  onOpenAssignVisit={onOpenAssignVisit}
+                  onOpenUpdateVisit={onOpenUpdateVisit}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
                 />
@@ -835,6 +918,9 @@ export default function RunoLeadBuckets({
                         ? 100
                         : rawEffectiveTrustScore;
                     const leadInvoice = getLeadInvoiceRequest(lead, invoiceRequests);
+                    const leadVisit = siteVisits.find(
+                      (v) => v.leadId === lead.id && v.status !== 'cancelled'
+                    );
                     const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
                     const isAudioOpen = expandedAudioLeadId === lead.id;
 
@@ -953,7 +1039,12 @@ export default function RunoLeadBuckets({
                                     value={lead.disposition ?? ''}
                                     onChange={(e) => {
                                       const val = e.target.value as RunoDisposition;
-                                      if (val) onDispositionChange(lead.id, val);
+                                      if (val) {
+                                        onDispositionChange(lead.id, val);
+                                        if (val === 'site_visit_scheduled' && onOpenAssignVisit) {
+                                          onOpenAssignVisit(lead, leadVisit);
+                                        }
+                                      }
                                     }}
                                     className={`max-w-[185px] appearance-none text-[10px] font-bold pl-2 pr-5 py-1 rounded-lg border outline-none cursor-pointer ${disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
                                       }`}
@@ -1084,7 +1175,40 @@ export default function RunoLeadBuckets({
                                     </span>
                                   )}
                                 </button>
-                                {activeFollowUpDate && lead.nextFollowUp && (
+                                {leadVisit && (
+                                  <div className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 mt-0.5">
+                                    <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+                                    <span>
+                                      {leadVisit.assignedToName} · {leadVisit.visitDate}
+                                    </span>
+                                  </div>
+                                )}
+                                {activeBucket === 'site_visit' && (
+                                  <div className="flex items-center gap-1 mt-1">
+                                    {leadVisit &&
+                                    (leadVisit.status === 'scheduled' ||
+                                      leadVisit.status === 'rescheduled') &&
+                                    onOpenUpdateVisit ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenUpdateVisit(leadVisit)}
+                                        className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                                      >
+                                        Update Visit Done
+                                      </button>
+                                    ) : null}
+                                    {onOpenAssignVisit && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenAssignVisit(lead, leadVisit)}
+                                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-bold cursor-pointer"
+                                      >
+                                        {leadVisit ? 'Reassign' : 'Assign Visit'}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                {!leadVisit && activeFollowUpDate && lead.nextFollowUp && (
                                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-medium">
                                     <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
                                     {(() => {

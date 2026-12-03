@@ -170,3 +170,27 @@ export interface InvoiceRequest {
   createdAt: string;
   updatedAt: string;
 }
+
+export type SiteVisitStatus = 'scheduled' | 'completed' | 'rescheduled' | 'no_show' | 'cancelled';
+
+export interface SiteVisit {
+  id: string;
+  leadId: string;
+  customerName: string;
+  customerPhone: string;
+  propertyInterest?: string;
+  visitDate: string; // YYYY-MM-DD (IST)
+  visitTime: string; // HH:mm
+  locationNotes?: string;
+  assignedToId: string;
+  assignedToName: string;
+  assignedById: string;
+  assignedByName: string;
+  status: SiteVisitStatus;
+  completionOutcome?: RunoDisposition;
+  feedbackNotes?: string;
+  completedByName?: string;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}

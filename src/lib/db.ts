@@ -9,6 +9,8 @@ import {
   Lead,
   PresenceStatus,
   RunoDisposition,
+  SiteVisit,
+  SiteVisitStatus,
   UserRole,
 } from '@/types/crm';
 import { INITIAL_USERS } from '@/lib/mockData';
@@ -241,17 +243,43 @@ export async function ensureDbReady(): Promise<void> {
     `;
 
     await sql`
+      CREATE TABLE IF NOT EXISTS crm_site_visits (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        property_interest TEXT,
+        visit_date TEXT NOT NULL,
+        visit_time TEXT NOT NULL,
+        location_notes TEXT,
+        assigned_to_id TEXT NOT NULL,
+        assigned_to_name TEXT NOT NULL,
+        assigned_by_id TEXT NOT NULL,
+        assigned_by_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'scheduled',
+        completion_outcome TEXT,
+        feedback_notes TEXT,
+        completed_by_name TEXT,
+        completed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
       INSERT INTO crm_sync_meta (key, version_ms)
       VALUES ('data', (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
       ON CONFLICT (key) DO NOTHING
     `;
 
-    // Indexes for common timestamp, lead, and phone10 lookups
+    // Indexes for common timestamp, lead, visit, and phone10 lookups
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_timestamp ON crm_calls (timestamp DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_lead_id ON crm_calls (lead_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_phone10 ON crm_calls (RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10))`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_leads_phone10 ON crm_leads (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10))`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_invoices_lead_id ON crm_invoice_requests (lead_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_visits_assigned_to ON crm_site_visits (assigned_to_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_visits_lead_id ON crm_site_visits (lead_id)`;
 
     // Upgrade any legacy plaintext passwords in Postgres to salted scrypt hashes
     const legacyUsers = (await sql`
@@ -416,6 +444,40 @@ export function mapInvoiceRequestRow(row: Record<string, unknown>): InvoiceReque
     uploadedBy: row.uploaded_by ? String(row.uploaded_by) : undefined,
     sentBy: row.sent_by ? String(row.sent_by) : undefined,
     sentAt: row.sent_at ? new Date(String(row.sent_at)).toISOString() : undefined,
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    updatedAt: new Date(String(row.updated_at)).toISOString(),
+  };
+}
+
+export function mapSiteVisitRow(row: Record<string, unknown>): SiteVisit {
+  const rawStatus = String(row.status || 'scheduled');
+  const status: SiteVisitStatus =
+    rawStatus === 'completed' ||
+    rawStatus === 'rescheduled' ||
+    rawStatus === 'no_show' ||
+    rawStatus === 'cancelled'
+      ? rawStatus
+      : 'scheduled';
+  return {
+    id: String(row.id),
+    leadId: String(row.lead_id),
+    customerName: String(row.customer_name),
+    customerPhone: String(row.customer_phone),
+    propertyInterest: row.property_interest ? String(row.property_interest) : undefined,
+    visitDate: String(row.visit_date),
+    visitTime: String(row.visit_time),
+    locationNotes: row.location_notes ? String(row.location_notes) : undefined,
+    assignedToId: String(row.assigned_to_id),
+    assignedToName: String(row.assigned_to_name),
+    assignedById: String(row.assigned_by_id),
+    assignedByName: String(row.assigned_by_name),
+    status,
+    completionOutcome: row.completion_outcome
+      ? (String(row.completion_outcome) as RunoDisposition)
+      : undefined,
+    feedbackNotes: row.feedback_notes ? String(row.feedback_notes) : undefined,
+    completedByName: row.completed_by_name ? String(row.completed_by_name) : undefined,
+    completedAt: row.completed_at ? new Date(String(row.completed_at)).toISOString() : undefined,
     createdAt: new Date(String(row.created_at)).toISOString(),
     updatedAt: new Date(String(row.updated_at)).toISOString(),
   };

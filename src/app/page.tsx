@@ -17,13 +17,14 @@ import RunoAttendanceView from '@/components/RunoAttendanceView';
 import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import ProfileDrawer from '@/components/ProfileDrawer';
+import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '@/components/SiteVisitModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange, getIstNowParts, toIstIsoDate } from '@/lib/dateFilter';
 import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { getWebPushStatus, isAndroidCompanionWrapper, subscribeToWebPush } from '@/lib/pushClient';
 import { getCustomerCalls } from '@/lib/callSequence';
-import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -32,6 +33,7 @@ const LEADS_STORAGE_KEY = 'hoas_crm_leads_v2';
 const SYNC_QUEUE_STORAGE_KEY = 'hoas_crm_sync_queue_v1';
 const ATTENDANCE_STORAGE_KEY = 'hoas_crm_attendance_v1';
 const INVOICE_REQUESTS_STORAGE_KEY = 'hoas_crm_invoices_v1';
+const SITE_VISITS_STORAGE_KEY = 'hoas_crm_site_visits_v1';
 const CURRENT_APP_BUILD = process.env.NEXT_PUBLIC_APP_BUILD || '';
 
 export default function HomePage() {
@@ -54,6 +56,12 @@ export default function HomePage() {
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [invoiceRequests, setInvoiceRequests] = useState<InvoiceRequest[]>([]);
+  const [siteVisits, setSiteVisits] = useState<SiteVisit[]>([]);
+  const [siteVisitModalState, setSiteVisitModalState] = useState<{
+    mode: 'assign' | 'complete';
+    lead?: Lead | null;
+    visit?: SiteVisit | null;
+  } | null>(null);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
@@ -192,6 +200,14 @@ export default function HomePage() {
         // ignore
       }
     }
+    if (Array.isArray(data.siteVisits)) {
+      setSiteVisits(data.siteVisits as SiteVisit[]);
+      try {
+        localStorage.setItem(SITE_VISITS_STORAGE_KEY, JSON.stringify(data.siteVisits));
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const refreshFromCloud = async (activeSessionId?: string | null, forceReload = false) => {
@@ -323,6 +339,9 @@ export default function HomePage() {
 
       const savedInvoices = localStorage.getItem(INVOICE_REQUESTS_STORAGE_KEY);
       if (savedInvoices) setInvoiceRequests(JSON.parse(savedInvoices));
+
+      const savedVisits = localStorage.getItem(SITE_VISITS_STORAGE_KEY);
+      if (savedVisits) setSiteVisits(JSON.parse(savedVisits));
 
       setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -945,10 +964,20 @@ export default function HomePage() {
 
   const isAdmin = currentUser.role === 'admin';
 
-  // Scope leads & calls to logged-in employee (Admin sees all)
+  // Scope leads & calls to logged-in employee (Admin sees all; employees also see leads with assigned site visits)
   const visibleLeads = isAdmin
     ? leads
-    : leads.filter((l) => l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase());
+    : leads.filter(
+        (l) =>
+          l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase() ||
+          siteVisits.some(
+            (v) =>
+              v.leadId === l.id &&
+              v.status !== 'cancelled' &&
+              (v.assignedToId === currentUser.id ||
+                v.assignedToName.toLowerCase() === currentUser.name.toLowerCase())
+          )
+      );
 
   const visibleCalls = isAdmin
     ? calls
@@ -1061,6 +1090,7 @@ export default function HomePage() {
       getCustomerCalls(updatedCallList, callData.callerNumber).length
     );
 
+    let savedLeadForVisit: Lead | null = null;
     if (matchedIdx !== -1) {
       let updatedLeadRecord: Lead | null = null;
       const updatedLeads = leads.map((l, idx) => {
@@ -1092,6 +1122,7 @@ export default function HomePage() {
       });
       persistLeads(updatedLeads);
       if (updatedLeadRecord) {
+        savedLeadForVisit = updatedLeadRecord;
         apiSyncJson('/api/leads', 'POST', updatedLeadRecord);
       }
     } else if (callData.disposition || callData.callerName || callData.leadSource) {
@@ -1119,8 +1150,27 @@ export default function HomePage() {
           }
           : undefined,
       };
+      savedLeadForVisit = createdLead;
       persistLeads([createdLead, ...leads]);
       apiSyncJson('/api/leads', 'POST', createdLead);
+    }
+
+    if (
+      callData.disposition === 'site_visit_scheduled' &&
+      callData.visitAssignedToId &&
+      savedLeadForVisit
+    ) {
+      void handleAssignSiteVisit({
+        leadId: savedLeadForVisit.id,
+        customerName: savedLeadForVisit.name,
+        customerPhone: savedLeadForVisit.phone,
+        propertyInterest: savedLeadForVisit.propertyInterest || undefined,
+        visitDate: callData.nextFollowUpDate || toIstIsoDate(),
+        visitTime: callData.nextFollowUpTime || '11:00',
+        locationNotes: callData.visitLocationNotes || callData.note || undefined,
+        assignedToId: callData.visitAssignedToId,
+        assignedToName: callData.visitAssignedToName || currentUser.name,
+      });
     }
 
     showToast(
@@ -1274,6 +1324,134 @@ export default function HomePage() {
       }
     } catch {
       // optimistic state kept
+    }
+  };
+
+  const persistSiteVisits = (next: SiteVisit[]) => {
+    setSiteVisits(next);
+    try {
+      localStorage.setItem(SITE_VISITS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAssignSiteVisit = async (payload: SiteVisitAssignPayload) => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    lastLocalMutationAtRef.current = Date.now();
+    const isReassign = Boolean(payload.existingVisitId);
+
+    try {
+      const endpoint = '/api/visits';
+      const method = isReassign ? 'PATCH' : 'POST';
+      const bodyPayload = isReassign
+        ? {
+            id: payload.existingVisitId,
+            status: 'scheduled',
+            visitDate: payload.visitDate,
+            visitTime: payload.visitTime,
+            locationNotes: payload.locationNotes,
+            assignedToId: payload.assignedToId,
+          }
+        : {
+            id: `visit-${Date.now()}`,
+            leadId: payload.leadId,
+            customerName: payload.customerName,
+            customerPhone: payload.customerPhone,
+            propertyInterest: payload.propertyInterest,
+            visitDate: payload.visitDate,
+            visitTime: payload.visitTime,
+            locationNotes: payload.locationNotes,
+            assignedToId: payload.assignedToId,
+            assignedToName: payload.assignedToName,
+          };
+
+      const res = await fetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
+      const json = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !json?.success || !json.data) {
+        showToast(json?.error || 'Failed to assign site visit.');
+        return;
+      }
+
+      const savedVisit = json.data as SiteVisit;
+      persistSiteVisits([savedVisit, ...siteVisits.filter((v) => v.id !== savedVisit.id)]);
+
+      if (json.lead) {
+        const syncedLead = json.lead as Lead;
+        persistLeads(leads.map((l) => (l.id === syncedLead.id ? syncedLead : l)));
+      } else {
+        persistLeads(
+          leads.map((l) =>
+            l.id === payload.leadId
+              ? {
+                  ...l,
+                  disposition: l.disposition === 'closed_won' ? l.disposition : 'site_visit_scheduled',
+                  propertyInterest: payload.propertyInterest || l.propertyInterest,
+                  nextFollowUp: {
+                    date: payload.visitDate,
+                    time: payload.visitTime,
+                    note: payload.locationNotes || `Site Visit (${payload.assignedToName})`,
+                  },
+                }
+              : l
+          )
+        );
+      }
+
+      showToast(
+        isReassign
+          ? `Visit updated & assigned to ${savedVisit.assignedToName}.`
+          : `Site Visit assigned to ${savedVisit.assignedToName}.`
+      );
+    } catch {
+      showToast('Network error while assigning site visit.');
+    }
+  };
+
+  const handleUpdateSiteVisit = async (payload: SiteVisitUpdatePayload) => {
+    lastLocalMutationAtRef.current = Date.now();
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: payload.visitId,
+          status: payload.status,
+          visitDate: payload.visitDate,
+          visitTime: payload.visitTime,
+          assignedToId: payload.assignedToId,
+          locationNotes: payload.locationNotes,
+          completionOutcome: payload.completionOutcome,
+          feedbackNotes: payload.feedbackNotes,
+          nextFollowUpDate: payload.nextFollowUpDate,
+          nextFollowUpTime: payload.nextFollowUpTime,
+        }),
+      });
+      const json = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !json?.success || !json.data) {
+        showToast(json?.error || 'Failed to update site visit.');
+        return;
+      }
+      const updatedVisit = json.data as SiteVisit;
+      persistSiteVisits([updatedVisit, ...siteVisits.filter((v) => v.id !== updatedVisit.id)]);
+      if (json.lead) {
+        const syncedLead = json.lead as Lead;
+        persistLeads(leads.map((l) => (l.id === syncedLead.id ? syncedLead : l)));
+      }
+      showToast(
+        updatedVisit.status === 'completed'
+          ? 'Visit completion feedback saved & Admin notified.'
+          : updatedVisit.status === 'no_show'
+          ? 'Marked visit as No-Show & notified team.'
+          : `Site Visit rescheduled to ${updatedVisit.visitDate}.`
+      );
+    } catch {
+      showToast('Network error while updating site visit.');
     }
   };
 
@@ -1949,12 +2127,22 @@ export default function HomePage() {
             invoiceRequests={invoiceRequests}
             onUploadInvoice={handleUploadInvoice}
             onMarkInvoiceSent={handleMarkInvoiceSent}
+            siteVisits={siteVisits}
+            onOpenUpdateVisit={(visit) =>
+              setSiteVisitModalState({ mode: 'complete', visit })
+            }
+            onOpenReassignVisit={(visit) => {
+              const matchedLead = leads.find((l) => l.id === visit.leadId);
+              setSiteVisitModalState({ mode: 'assign', lead: matchedLead, visit });
+            }}
           />
         )}
         {activeTab === 'leads' && (
           <RunoLeadBuckets
             leads={visibleLeads}
             calls={calls}
+            currentUser={currentUser}
+            siteVisits={siteVisits}
             initialBucket={leadBucket}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
@@ -1964,6 +2152,12 @@ export default function HomePage() {
             invoiceRequests={invoiceRequests}
             onRequestInvoice={handleRequestInvoice}
             onSavePaymentProof={handleSavePaymentProof}
+            onOpenAssignVisit={(lead, visit) =>
+              setSiteVisitModalState({ mode: 'assign', lead, visit })
+            }
+            onOpenUpdateVisit={(visit) =>
+              setSiteVisitModalState({ mode: 'complete', visit })
+            }
           />
         )}
         {activeTab === 'calls' && (
@@ -2078,6 +2272,14 @@ export default function HomePage() {
               invoiceRequests={invoiceRequests}
               onUploadInvoice={handleUploadInvoice}
               onMarkInvoiceSent={handleMarkInvoiceSent}
+              siteVisits={siteVisits}
+              onOpenUpdateVisit={(visit) =>
+                setSiteVisitModalState({ mode: 'complete', visit })
+              }
+              onOpenReassignVisit={(visit) => {
+                const matchedLead = leads.find((l) => l.id === visit.leadId);
+                setSiteVisitModalState({ mode: 'assign', lead: matchedLead, visit });
+              }}
             />
           )}
       </main>
@@ -2088,6 +2290,7 @@ export default function HomePage() {
         autoRecordEnabled={true}
         agentId={currentUser.id}
         agentName={currentUser.name}
+        users={users}
         prefill={postCallPrefill}
         onClose={() => {
           setIsPostCallModalOpen(false);
@@ -2155,6 +2358,19 @@ export default function HomePage() {
         }}
         onLogout={handleLogout}
       />
+
+      {siteVisitModalState && (
+        <SiteVisitModal
+          mode={siteVisitModalState.mode}
+          lead={siteVisitModalState.lead}
+          visit={siteVisitModalState.visit}
+          users={users}
+          currentUser={currentUser}
+          onClose={() => setSiteVisitModalState(null)}
+          onAssignVisit={handleAssignSiteVisit}
+          onUpdateVisit={handleUpdateSiteVisit}
+        />
+      )}
     </div>
   );
 }

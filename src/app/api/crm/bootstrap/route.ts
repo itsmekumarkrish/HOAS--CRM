@@ -9,6 +9,7 @@ import {
   mapCallRow,
   mapInvoiceRequestRow,
   mapLeadRow,
+  mapSiteVisitRow,
   mapUserRow,
 } from '@/lib/db';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
@@ -32,19 +33,21 @@ export async function GET(request: Request) {
         calls: INITIAL_CALL_LOGS,
         attendance: [],
         invoiceRequests: [],
+        siteVisits: [],
       });
     }
 
     await ensureDbReady();
     const sql = getSql();
 
-    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, dataVersion] =
+    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows, dataVersion] =
       await Promise.all([
         sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
         sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
         sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
         sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
         sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
+        sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
         getDataSyncVersion(sql),
       ]);
 
@@ -59,6 +62,7 @@ export async function GET(request: Request) {
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
       attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
+      siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Bootstrap failed';

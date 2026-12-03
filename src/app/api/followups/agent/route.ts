@@ -7,8 +7,10 @@ import {
   mapCallRow,
   mapInvoiceRequestRow,
   mapLeadRow,
+  mapSiteVisitRow,
 } from '@/lib/db';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
+import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,25 +41,59 @@ export async function GET(request: Request) {
         return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
       }
     }
-    const [leadRows, callRows, invoiceRows] = await Promise.all([
+    const [leadRows, callRows, invoiceRows, visitRows] = await Promise.all([
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
       sql`SELECT * FROM crm_invoice_requests ORDER BY updated_at DESC LIMIT 30`,
+      sql`SELECT * FROM crm_site_visits ORDER BY updated_at DESC LIMIT 60`,
     ]);
 
     const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
     const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
     const invoices = (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
+    const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
     const nowMs = Date.now();
     const all = computeIstFollowUps(leads, calls, nowMs);
 
-    const reminders = all.filter((item) => {
+    const leadReminders = all.filter((item) => {
       if (item.completed) return false;
       // Keep future reminders + overdue items from the last 12 hours
       if (item.scheduledAtMs < nowMs - 12 * 3600 * 1000) return false;
       if (role === 'admin' || !agentName) return true;
       return item.agentName.trim().toLowerCase() === agentName.toLowerCase();
     });
+
+    // Include scheduled / rescheduled site visits in Android AlarmManager reminders
+    const visitReminders = visits
+      .filter((v) => v.status === 'scheduled' || v.status === 'rescheduled')
+      .map((v) => {
+        const { hours, minutes } = parseTimeTo24h(v.visitTime || '11:00');
+        const hh = String(hours).padStart(2, '0');
+        const mm = String(minutes).padStart(2, '0');
+        const parsedMs = Date.parse(`${v.visitDate}T${hh}:${mm}:00+05:30`);
+        const scheduledAtMs = Number.isFinite(parsedMs) ? parsedMs : nowMs;
+        return {
+          leadId: `visit-${v.id}`,
+          leadName: `Site Visit: ${v.customerName}`,
+          phone: v.customerPhone,
+          agentName: v.assignedToName,
+          date: v.visitDate,
+          time24: `${hh}:${mm}`,
+          timeLabel: formatTimeDisplay(v.visitTime),
+          note: `${v.propertyInterest || 'Property Visit'}${v.locationNotes ? ` • ${v.locationNotes}` : ''} (Assigned by ${v.assignedByName})`,
+          scheduledAtMs,
+          completed: false,
+        };
+      })
+      .filter((vr) => {
+        if (vr.scheduledAtMs < nowMs - 12 * 3600 * 1000) return false;
+        if (!agentName) return true;
+        return vr.agentName.trim().toLowerCase() === agentName.toLowerCase();
+      });
+
+    const reminders = [...leadReminders, ...visitReminders].sort(
+      (a, b) => a.scheduledAtMs - b.scheduledAtMs
+    );
 
     const cutoffMs = nowMs - 12 * 3600 * 1000;
     const invoiceAlerts = invoices
@@ -90,11 +126,54 @@ export async function GET(request: Request) {
             : `${inv.sentBy || 'Admin'} marked this invoice as Sent.`,
       }));
 
+    // Instant Android notifications for newly assigned visits & completed visit feedback
+    const visitAlerts = visits
+      .filter((v) => {
+        const updatedMs = new Date(v.updatedAt).getTime();
+        if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs || !agentName) return false;
+        const me = agentName.toLowerCase();
+        if (v.status === 'scheduled' || v.status === 'rescheduled') {
+          return (
+            v.assignedToName.trim().toLowerCase() === me &&
+            v.assignedByName.trim().toLowerCase() !== me
+          );
+        }
+        if (v.status === 'completed' || v.status === 'no_show') {
+          const isRecipient =
+            role === 'admin' || v.assignedByName.trim().toLowerCase() === me;
+          return isRecipient && (v.completedByName || '').trim().toLowerCase() !== me;
+        }
+        return false;
+      })
+      .map((v) => {
+        const stamp = new Date(v.updatedAt).getTime();
+        if (v.status === 'scheduled' || v.status === 'rescheduled') {
+          return {
+            id: `visit_${v.id}`,
+            status: `${v.status}_${stamp}`,
+            title:
+              v.status === 'rescheduled'
+                ? `Visit Rescheduled: ${v.customerName}`
+                : `Site Visit Assigned: ${v.customerName}`,
+            body: `${v.visitDate} at ${formatTimeDisplay(v.visitTime)} • ${v.propertyInterest || v.customerPhone} (by ${v.assignedByName})`,
+          };
+        }
+        return {
+          id: `visit_${v.id}`,
+          status: `${v.status}_${stamp}`,
+          title:
+            v.status === 'no_show'
+              ? `Visit No-Show: ${v.customerName}`
+              : `Visit Completed: ${v.customerName}`,
+          body: `Updated by ${v.completedByName || v.assignedToName}${v.feedbackNotes ? ` — ${v.feedbackNotes}` : ''}`,
+        };
+      });
+
     return NextResponse.json({
       success: true,
       serverNowMs: nowMs,
       reminders,
-      invoiceAlerts,
+      invoiceAlerts: [...invoiceAlerts, ...visitAlerts],
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load agent follow-ups';

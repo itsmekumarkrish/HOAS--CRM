@@ -21,13 +21,14 @@ import {
   Calendar,
   AlertTriangle,
 } from 'lucide-react';
-import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, TelecallerStats } from '@/types/crm';
+import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import { computeFollowUpItems, toIsoDate } from '@/lib/followUps';
 import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import AdminRequestsBox from '@/components/AdminRequestsBox';
+import AssignedVisitsPanel from '@/components/AssignedVisitsPanel';
 import UserAvatar from '@/components/UserAvatar';
 
 interface RunoDashboardProps {
@@ -52,6 +53,9 @@ interface RunoDashboardProps {
   invoiceRequests?: InvoiceRequest[];
   onUploadInvoice?: (requestId: string, file: File, markSent?: boolean) => Promise<void> | void;
   onMarkInvoiceSent?: (requestId: string) => Promise<void> | void;
+  siteVisits?: SiteVisit[];
+  onOpenUpdateVisit?: (visit: SiteVisit) => void;
+  onOpenReassignVisit?: (visit: SiteVisit) => void;
 }
 
 export default function RunoDashboard({
@@ -76,6 +80,9 @@ export default function RunoDashboard({
   invoiceRequests = [],
   onUploadInvoice,
   onMarkInvoiceSent,
+  siteVisits = [],
+  onOpenUpdateVisit,
+  onOpenReassignVisit,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
@@ -1031,6 +1038,19 @@ export default function RunoDashboard({
           )}
         </div>
 
+        {/* ── Assigned Site Visits (Mobile) ── */}
+        {onOpenUpdateVisit && siteVisits.length > 0 && (
+          <AssignedVisitsPanel
+            visits={siteVisits}
+            currentUser={currentUser}
+            onCallLead={onCallLead}
+            onViewHistory={onViewHistory}
+            onOpenUpdateVisit={onOpenUpdateVisit}
+            onOpenReassignVisit={onOpenReassignVisit}
+            compact
+          />
+        )}
+
         {/* ── Invoice Requests Box (Admin Only, Mobile) ── */}
         {isAdmin && (
           <AdminRequestsBox
@@ -1414,6 +1434,18 @@ export default function RunoDashboard({
             </div>
           )}
         </div>
+
+        {/* Desktop Assigned Site Visits */}
+        {onOpenUpdateVisit && siteVisits.length > 0 && (
+          <AssignedVisitsPanel
+            visits={siteVisits}
+            currentUser={currentUser}
+            onCallLead={onCallLead}
+            onViewHistory={onViewHistory}
+            onOpenUpdateVisit={onOpenUpdateVisit}
+            onOpenReassignVisit={onOpenReassignVisit}
+          />
+        )}
 
         {/* Desktop Admin Invoice Requests Box */}
         {isAdmin && (
