@@ -127,49 +127,55 @@ class RecordingSyncWorker(
 
         var tempCopyFile: File? = null
         try {
-            var audioFileToUpload: File? = null
-            var audioFileName = "call.m4a"
-            var audioMime = "audio/mp4"
-
             val recording = matchedRecording
-            if (recording != null) {
-                audioFileName = recording.fileName
-                audioMime = recording.mimeType
+            val audioFileName = recording?.fileName ?: "call.m4a"
+            val audioMime = recording?.mimeType ?: "audio/mp4"
+            val audioFile: File? = if (recording == null) {
+                null
+            } else {
                 val directFile = recording.directFile
                 val recUri = recording.uri
                 if (directFile != null && directFile.exists() && directFile.canRead()) {
-                    audioFileToUpload = directFile
+                    directFile
                 } else if (recUri != null) {
+                    val tmp = File(applicationContext.cacheDir, recording.fileName)
                     applicationContext.contentResolver.openInputStream(recUri)?.use { input ->
-                        val tmp = File(applicationContext.cacheDir, recording.fileName)
                         tmp.outputStream().use { output -> input.copyTo(output) }
-                        tempCopyFile = tmp
-                        audioFileToUpload = tmp
                     }
+                    if (tmp.exists() && tmp.length() > 0L) {
+                        tempCopyFile = tmp
+                        tmp
+                    } else {
+                        null
+                    }
+                } else {
+                    null
                 }
             }
 
             // Try direct Vercel Blob streaming upload first (supports 10-20+ min / up to 100MB recordings)
-            var directBlobUrl: String? = null
-            if (audioFileToUpload != null && audioFileToUpload.exists() && audioFileToUpload.length() > 0L) {
-                directBlobUrl = uploadAudioDirectToVercelBlob(
-                    file = audioFileToUpload,
-                    fileName = audioFileName,
-                    mimeType = audioMime,
-                    agentId = agentId,
-                    callerNumber = number
-                )
-            }
+            val directBlobUrl: String? =
+                if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
+                    uploadAudioDirectToVercelBlob(
+                        file = audioFile,
+                        fileName = audioFileName,
+                        mimeType = audioMime,
+                        agentId = agentId,
+                        callerNumber = number
+                    )
+                } else {
+                    null
+                }
 
-            if (audioFileToUpload != null &&
-                audioFileToUpload.length() > 3_500_000L &&
+            if (audioFile != null &&
+                audioFile.length() > 3_500_000L &&
                 directBlobUrl == null &&
                 runAttemptCount < 2
             ) {
                 return@withContext Result.retry()
             }
 
-            val response = if (directBlobUrl != null || audioFileToUpload == null || audioFileToUpload.length() > 3_500_000L) {
+            val response = if (directBlobUrl != null || audioFile == null || audioFile.length() > 3_500_000L) {
                 // Send compact JSON payload (no 4.5MB serverless bottleneck)
                 val itemJson = JSONObject().apply {
                     put("id", callId)
@@ -211,7 +217,7 @@ class RecordingSyncWorker(
                     .addFormDataPart(
                         "file",
                         audioFileName,
-                        audioFileToUpload.asRequestBody(audioMime.toMediaTypeOrNull())
+                        audioFile.asRequestBody(audioMime.toMediaTypeOrNull())
                     )
                     .build()
 
