@@ -614,14 +614,14 @@ function LeadCard({
               window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
             }
           }}
-          className="flex-1 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200 text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
         >
           <Phone className="w-3.5 h-3.5" />
           Call
         </button>
         <button
           onClick={handleWhatsApp}
-          className="flex-1 flex items-center justify-center gap-1 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-emerald-700 border border-emerald-200 text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
         >
           <MessageCircle className="w-3.5 h-3.5" />
           WhatsApp
@@ -1429,7 +1429,7 @@ export default function RunoLeadBuckets({
                                     window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Phone className="w-3 h-3" />
                                 Call
@@ -1445,7 +1445,7 @@ export default function RunoLeadBuckets({
                                     '_blank'
                                   );
                                 }}
-                                className="inline-flex items-center justify-center bg-[#25D366] hover:bg-[#20BD5A] text-white p-1.5 rounded-lg transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 p-1.5 rounded-lg transition-colors cursor-pointer"
                                 title="WhatsApp"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />

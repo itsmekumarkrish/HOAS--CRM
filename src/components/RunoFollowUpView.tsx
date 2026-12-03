@@ -761,9 +761,9 @@ export default function RunoFollowUpView({
                               window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
                             }
                           }}
-                          className={`h-9 flex items-center justify-center gap-1.5 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
-                            ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
-                            : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
+                          className={`h-9 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
+                            ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white'
+                            : 'bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200'
                             }`}
                         >
                           <Phone className="w-3.5 h-3.5" />
@@ -778,7 +778,7 @@ export default function RunoFollowUpView({
                             );
                             window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
                           }}
-                          className="h-9 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                          className="h-9 flex items-center justify-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                           WhatsApp

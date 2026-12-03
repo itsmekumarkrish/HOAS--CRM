@@ -284,7 +284,7 @@ export default function AssignedVisitsPanel({
                         window.location.href = `tel:${visit.customerPhone.replace(/[^\d+]/g, '')}`;
                       }
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold cursor-pointer"
                   >
                     <Phone className="w-3 h-3" />
                     Call
