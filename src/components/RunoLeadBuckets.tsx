@@ -10,6 +10,8 @@ import {
   Clock,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   X,
   Check,
   User,
@@ -25,6 +27,7 @@ import {
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
+import { toIstIsoDate } from '@/lib/dateFilter';
 import { buildVisitMapHref } from '@/lib/visitLocation';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
@@ -723,6 +726,28 @@ export default function RunoLeadBuckets({
   const [customSource, setCustomSource] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedAudioLeadId, setExpandedAudioLeadId] = useState<string | null>(null);
+  const [followUpDateFilter, setFollowUpDateFilter] = useState<string>('all');
+  const [calendarOffsetDays, setCalendarOffsetDays] = useState<number>(0);
+
+  const todayIstIso = toIstIsoDate();
+  const sevenDays = Array.from({ length: 7 }, (_, i) => {
+    const dt = new Date(`${todayIstIso}T12:00:00+05:30`);
+    dt.setDate(dt.getDate() + calendarOffsetDays + i);
+    const iso = toIstIsoDate(dt);
+    const weekday = dt
+      .toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' })
+      .toUpperCase();
+    const dayNum = dt.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+    });
+    const monthYear = dt.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      month: 'long',
+      year: 'numeric',
+    });
+    return { iso, weekday, dayNum, monthYear, isToday: iso === todayIstIso };
+  });
 
   // Validate optional email format
   const validateEmail = (val: string): boolean => {
@@ -746,6 +771,13 @@ export default function RunoLeadBuckets({
     return acc;
   }, {} as Record<BucketKey, number>);
 
+  const followUpCountByDate = leads.reduce((acc, l) => {
+    if (dispositionToBucket(l.disposition) !== 'followup') return acc;
+    const d = l.nextFollowUp?.date;
+    if (d) acc[d] = (acc[d] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
   const filteredLeads = leads.filter((l) => {
     const bucket = dispositionToBucket(l.disposition);
     const matchesBucket = bucket === activeBucket;
@@ -753,7 +785,11 @@ export default function RunoLeadBuckets({
       !searchQuery ||
       l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       l.phone.includes(searchQuery);
-    return matchesBucket && matchesSearch;
+    const matchesFollowUpDate =
+      activeBucket !== 'followup' ||
+      followUpDateFilter === 'all' ||
+      l.nextFollowUp?.date === followUpDateFilter;
+    return matchesBucket && matchesSearch && matchesFollowUpDate;
   });
 
   const handleAddLead = () => {
@@ -835,14 +871,126 @@ export default function RunoLeadBuckets({
         </div>
       </div>
 
+      {/* ── 7-Day Calendar Bar (Only inside Follow-ups bucket) ── */}
+      {activeBucket === 'followup' && (
+        <div className="bg-[#0B1B3D] text-white rounded-2xl p-3 sm:p-3.5 shadow-sm border border-blue-900/40 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar className="w-4 h-4 text-blue-300 shrink-0" />
+              <span className="text-xs font-bold truncate">
+                {sevenDays[0]?.monthYear}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setFollowUpDateFilter('all')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                  followUpDateFilter === 'all'
+                    ? 'bg-blue-500 text-white shadow-xs'
+                    : 'bg-white/10 text-blue-100 hover:bg-white/20'
+                }`}
+              >
+                All ({bucketCounts.followup ?? 0})
+              </button>
+              {calendarOffsetDays !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCalendarOffsetDays(0);
+                    setFollowUpDateFilter(todayIstIso);
+                  }}
+                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/10 text-blue-100 hover:bg-white/20 cursor-pointer"
+                >
+                  Today
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCalendarOffsetDays((d) => d - 7)}
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-100 cursor-pointer"
+                aria-label="Previous 7 days"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalendarOffsetDays((d) => d + 7)}
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-100 cursor-pointer"
+                aria-label="Next 7 days"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {sevenDays.map((day) => {
+              const count = followUpCountByDate[day.iso] || 0;
+              const isSelected = followUpDateFilter === day.iso;
+              return (
+                <button
+                  key={day.iso}
+                  type="button"
+                  onClick={() =>
+                    setFollowUpDateFilter((prev) => (prev === day.iso ? 'all' : day.iso))
+                  }
+                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all cursor-pointer relative ${
+                    isSelected
+                      ? 'bg-blue-500 text-white ring-2 ring-blue-300 shadow-md'
+                      : day.isToday
+                      ? 'bg-white/15 text-white border border-blue-400/50 hover:bg-white/20'
+                      : 'bg-white/5 text-blue-100 hover:bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`text-[9px] font-bold tracking-wider ${
+                      isSelected ? 'text-blue-100' : 'text-blue-300'
+                    }`}
+                  >
+                    {day.weekday}
+                  </span>
+                  <span className="text-sm font-extrabold tabular-nums leading-tight mt-0.5">
+                    {day.dayNum}
+                  </span>
+                  <span
+                    className={`mt-1 min-w-[16px] h-3.5 px-1 rounded-full text-[9px] font-extrabold leading-none flex items-center justify-center tabular-nums ${
+                      count > 0
+                        ? isSelected
+                          ? 'bg-white text-blue-700'
+                          : 'bg-amber-400 text-slate-900'
+                        : 'opacity-0'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ── Lead Cards ── */}
       {filteredLeads.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
           <p className="text-slate-500 text-sm">
-            {activeBucket === 'fresh' && leads.length === 0
+            {activeBucket === 'followup' && followUpDateFilter !== 'all'
+              ? `No follow-ups scheduled for ${followUpDateFilter}.`
+              : activeBucket === 'fresh' && leads.length === 0
               ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
               : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
           </p>
+          {activeBucket === 'followup' && followUpDateFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFollowUpDateFilter('all')}
+              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+            >
+              Show All Follow-ups
+            </button>
+          )}
           {activeBucket === 'fresh' && (
             <button
               onClick={() => setShowAddModal(true)}
