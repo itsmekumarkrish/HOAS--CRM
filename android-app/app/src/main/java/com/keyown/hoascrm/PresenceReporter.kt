@@ -24,8 +24,8 @@ object PresenceReporter {
 
     fun report(context: Context, status: String) {
         val prefs = PrefsManager(context)
+        if (!prefs.hasValidAgentSession()) return
         val agentId = prefs.getAgentId()
-        if (agentId.isBlank()) return
 
         executor.execute {
             try {

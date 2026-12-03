@@ -714,7 +714,14 @@ export default function RunoFollowUpView({
                         {isDone && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
                             <CheckCircle className="w-2.5 h-2.5" />
-                            Called
+                            {f.lastSyncedCallAt
+                              ? `Called ${new Date(f.lastSyncedCallAt).toLocaleTimeString('en-IN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                  timeZone: 'Asia/Kolkata',
+                                })}${f.lastSyncedCallDurationSec ? ` (${f.lastSyncedCallDurationSec}s)` : ''}`
+                              : 'Called'}
                           </span>
                         )}
                       </div>

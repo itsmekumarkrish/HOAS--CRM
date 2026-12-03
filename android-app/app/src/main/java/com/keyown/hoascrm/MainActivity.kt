@@ -183,8 +183,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.clearCache(true)
-        RecordingSyncWorker.enqueueCatchUpSync(this)
-        FollowUpReminderScheduler.triggerImmediateSync(this)
+        if (PrefsManager(this).hasValidAgentSession()) {
+            RecordingSyncWorker.enqueueCatchUpSync(this)
+            FollowUpReminderScheduler.triggerImmediateSync(this)
+        }
         deliverPendingPostCallIfReady()
         if (isPageLoaded) {
             webView.post {
@@ -294,7 +296,12 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setAgentSession(agentId: String, agentName: String) {
-            PrefsManager(context).setAgentSession(agentId, agentName)
+            val prefs = PrefsManager(context)
+            prefs.setAgentSession(agentId, agentName)
+            if (prefs.hasValidAgentSession()) {
+                RecordingSyncWorker.enqueueCatchUpSync(context)
+                FollowUpReminderScheduler.triggerImmediateSync(context)
+            }
         }
 
         @JavascriptInterface

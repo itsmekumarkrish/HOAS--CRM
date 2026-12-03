@@ -12,8 +12,17 @@ class PrefsManager(context: Context) {
             .apply()
     }
 
-    fun getAgentId(): String = prefs.getString("agent_id", "agent-1") ?: "agent-1"
-    fun getAgentName(): String = prefs.getString("agent_name", "Telecaller") ?: "Telecaller"
+    fun getAgentId(): String = prefs.getString("agent_id", "") ?: ""
+    fun getAgentName(): String = prefs.getString("agent_name", "") ?: ""
+
+    fun hasValidAgentSession(): Boolean {
+        val id = getAgentId().trim()
+        val name = getAgentName().trim()
+        return id.isNotBlank() &&
+            name.isNotBlank() &&
+            id != "agent-1" &&
+            !name.equals("Telecaller", ignoreCase = true)
+    }
 
     fun setAgentRole(role: String) {
         prefs.edit().putString("agent_role", role).apply()

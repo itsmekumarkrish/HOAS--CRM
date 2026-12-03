@@ -214,8 +214,9 @@ export default function RunoDashboard({
   // Derive Today's & Overdue Follow-ups dynamically by comparing schedule time against synced calls
   const todayStr = toIsoDate(new Date(nowMs));
   const allFollowUpItems = computeFollowUpItems(scopedLeads, scopedCalls, nowMs);
+  // Only show actionable follow-ups (Missed + Today's Upcoming) in Dashboard work queue
   const todayFollowUps = allFollowUpItems.filter(
-    (f) => f.status === 'overdue' || f.date === todayStr
+    (f) => f.status === 'overdue' || (f.status === 'upcoming' && f.date === todayStr)
   );
   const overdueFollowUps = todayFollowUps.filter((f) => f.status === 'overdue');
 

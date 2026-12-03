@@ -660,7 +660,7 @@ export default function ProfileDrawer({
                   rel="noopener noreferrer"
                   className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
                 >
-                  Download Latest APK (v1.5.1)
+                  Download Latest APK (v1.5.2)
                 </a>
               )}
               {pushStatus === 'android_app' && !androidHasNotifyPerm && (

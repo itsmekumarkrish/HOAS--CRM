@@ -60,10 +60,10 @@ export function computeEmployeeReports(
         ))
   );
 
-  // Also capture any agent names present in rangeCalls that aren't in users yet
+  // Also capture any real agent names present in rangeCalls that aren't in users yet (never show anonymous 'Telecaller')
   for (const c of rangeCalls) {
     const key = (c.agentName || '').trim().toLowerCase();
-    if (!key) continue;
+    if (!key || key === 'telecaller' || c.agentId === 'agent-1') continue;
     const exists = candidateUsers.some(
       (u) => u.id === c.agentId || u.name.toLowerCase() === key
     );

@@ -61,6 +61,10 @@ class RecordingSyncWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val prefs = PrefsManager(applicationContext)
+        if (!prefs.hasValidAgentSession()) {
+            // Wait until logged-in staff identity is synced from WebView (never upload as "Telecaller")
+            return@withContext Result.retry()
+        }
         val hasCallLogPerm = ContextCompat.checkSelfPermission(
             applicationContext,
             Manifest.permission.READ_CALL_LOG

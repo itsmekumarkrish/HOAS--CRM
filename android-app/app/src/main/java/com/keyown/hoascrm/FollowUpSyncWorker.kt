@@ -20,10 +20,13 @@ class FollowUpSyncWorker(
         .build()
 
     override suspend fun doWork(): Result {
+        val prefs = PrefsManager(applicationContext)
+        if (!prefs.hasValidAgentSession()) {
+            return Result.success()
+        }
         // Always catch up any calls missed due to back-to-back dialing or OEM battery restrictions
         RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
 
-        val prefs = PrefsManager(applicationContext)
         val agentName = prefs.getAgentName().trim()
         val agentRole = prefs.getAgentRole().trim()
         if (agentName.isBlank()) return Result.success()

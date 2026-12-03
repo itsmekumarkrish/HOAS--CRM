@@ -170,6 +170,65 @@ export async function POST(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
+
+    // Prevent anonymous "Telecaller" / "agent-1" calls from polluting Employee Report if an older APK uploads before session sync
+    if (
+      !agentName ||
+      agentName.trim().toLowerCase() === 'telecaller' ||
+      agentId === 'agent-1'
+    ) {
+      let resolved: { id: string; name: string } | null = null;
+      const samplePhone10 = normalized[0]?.callerNumber.replace(/\D/g, '').slice(-10) || '';
+      if (samplePhone10.length >= 7) {
+        const leadOwnerRows = (await sql`
+          SELECT u.id, u.name
+          FROM crm_leads l
+          JOIN crm_users u ON LOWER(u.name) = LOWER(l.assigned_agent)
+          WHERE RIGHT(REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g'), 10) = ${samplePhone10}
+            AND u.is_active = TRUE
+          ORDER BY l.created_at DESC
+          LIMIT 1
+        `) as Record<string, unknown>[];
+        if (leadOwnerRows[0]) {
+          resolved = {
+            id: String(leadOwnerRows[0].id),
+            name: String(leadOwnerRows[0].name),
+          };
+        }
+      }
+      if (!resolved && deviceId && deviceId !== 'android-device' && deviceId !== 'web-browser') {
+        const deviceOwnerRows = (await sql`
+          SELECT agent_id, agent_name
+          FROM crm_calls
+          WHERE device_id = ${deviceId}
+            AND agent_id <> 'agent-1'
+            AND LOWER(agent_name) <> 'telecaller'
+          ORDER BY timestamp DESC
+          LIMIT 1
+        `) as Record<string, unknown>[];
+        if (deviceOwnerRows[0]) {
+          resolved = {
+            id: String(deviceOwnerRows[0].agent_id),
+            name: String(deviceOwnerRows[0].agent_name),
+          };
+        }
+      }
+      if (resolved) {
+        agentId = resolved.id;
+        agentName = resolved.name;
+        for (const item of normalized) {
+          item.agentId = resolved.id;
+          item.agentName = resolved.name;
+          item.calleeName = resolved.name;
+        }
+      } else {
+        return NextResponse.json(
+          { success: false, error: 'Agent session not initialized on device yet' },
+          { status: 409 }
+        );
+      }
+    }
+
     const saved: CallLog[] = [];
     const updatedLeadsMap = new Map<string, Lead>();
 

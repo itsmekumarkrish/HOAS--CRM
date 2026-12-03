@@ -16,6 +16,7 @@ export interface FollowUpAlertItem {
   overdueMinutes: number;
   overdueLabel: string;
   lastSyncedCallAt?: string;
+  lastSyncedCallDurationSec?: number;
   trustScore?: number;
 }
 
@@ -115,10 +116,14 @@ export function computeFollowUpItems(
 
       const phoneKey = normalizePhone10(l.phone);
       const matchingCalls = phoneKey ? callsByPhone.get(phoneKey) ?? [] : [];
-      // A call synced at/after (scheduledAt - 15m) satisfies the follow-up
+      // Only a real connected call (durationSeconds > 0) synced at/after (scheduledAt - 15m) marks follow-up CALLED
       const followUpThresholdMs = scheduledAtMs - 15 * 60 * 1000;
       const completedCall = matchingCalls
-        .filter((c) => new Date(c.timestamp).getTime() >= followUpThresholdMs)
+        .filter(
+          (c) =>
+            (c.durationSeconds || 0) > 0 &&
+            new Date(c.timestamp).getTime() >= followUpThresholdMs
+        )
         .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
       const latestTrustCall = [...matchingCalls]
         .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
@@ -150,6 +155,7 @@ export function computeFollowUpItems(
         overdueMinutes,
         overdueLabel,
         lastSyncedCallAt: completedCall?.timestamp,
+        lastSyncedCallDurationSec: completedCall?.durationSeconds,
         trustScore: latestTrustCall?.trustScore ?? l.trustScore,
       };
     })
