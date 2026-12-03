@@ -537,6 +537,7 @@ export default function HomePage() {
             tags: c.tags,
             recordingUrl: c.recordingUrl,
             hasRecording: c.hasRecording,
+            trustScore: c.trustScore,
           })),
         }),
       });
@@ -1200,7 +1201,37 @@ export default function HomePage() {
 
   const handleTrustScoreChange = (leadId: string, trustScore: number) => {
     const safe = Math.max(0, Math.min(100, Math.round(trustScore)));
-    persistLeads(leads.map((l) => (l.id === leadId ? { ...l, trustScore: safe } : l)));
+    const targetLead = leadsRef.current.find((l) => l.id === leadId);
+    const targetPhone10 = normalizePhone10(targetLead?.phone || '');
+    setLeads((prev) => {
+      const next = prev.map((l) => (l.id === leadId ? { ...l, trustScore: safe } : l));
+      try {
+        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    const latestMatchingCall = [...callsRef.current]
+      .filter(
+        (c) =>
+          c.leadId === leadId ||
+          (targetPhone10 && normalizePhone10(c.callerNumber) === targetPhone10)
+      )
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+    if (latestMatchingCall) {
+      setCalls((prev) => {
+        const next = prev.map((c) =>
+          c.id === latestMatchingCall.id ? { ...c, trustScore: safe } : c
+        );
+        try {
+          localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
     apiSyncJson('/api/leads', 'PATCH', { id: leadId, trustScore: safe });
     showToast(`Trust Score (${safe}%) saved & synced.`);
   };
@@ -1659,6 +1690,7 @@ export default function HomePage() {
         invoiceRequests={invoiceRequests}
         onSavePaymentProof={handleSavePaymentProof}
         onRequestInvoice={handleRequestInvoice}
+        onTrustScoreChange={handleTrustScoreChange}
         onClose={() => setHistoryTarget(null)}
         onCallLead={handleStartSimCall}
         onEditCall={(call) => {

@@ -907,7 +907,7 @@ export default function RunoPostCallModal({
 
             {/* Quick Tap Presets */}
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              {[20, 40, 60, 80, 100].map((val) => {
+              {[0, 20, 40, 60, 80, 100].map((val) => {
                 const isSelected = trustScore === val;
                 return (
                   <button

@@ -184,11 +184,31 @@ export async function PATCH(request: Request) {
         body.trustScore === null
           ? null
           : Math.max(0, Math.min(100, Math.round(Number(body.trustScore))));
-      await sql`
+      const safeTrust =
+        clampedTrustScore !== null && Number.isFinite(clampedTrustScore) ? clampedTrustScore : null;
+      const updatedRows = (await sql`
         UPDATE crm_leads
-        SET trust_score = ${Number.isFinite(clampedTrustScore) ? clampedTrustScore : null}
+        SET trust_score = ${safeTrust}
         WHERE id = ${id}
-      `;
+        RETURNING phone
+      `) as Record<string, unknown>[];
+      const leadPhone10 = String(updatedRows[0]?.phone || '')
+        .replace(/\D/g, '')
+        .slice(-10);
+      if (safeTrust !== null) {
+        await sql`
+          UPDATE crm_calls
+          SET trust_score = ${safeTrust}
+          WHERE id = (
+            SELECT id
+            FROM crm_calls
+            WHERE lead_id = ${id}
+               OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
+            ORDER BY timestamp DESC
+            LIMIT 1
+          )
+        `;
+      }
     }
     if (body.paymentRef !== undefined) {
       await sql`

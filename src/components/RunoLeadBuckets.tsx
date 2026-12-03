@@ -190,6 +190,7 @@ function LeadCard({
 }: LeadCardProps) {
   const [showAudio, setShowAudio] = useState(false);
   const [showDisp, setShowDisp] = useState(false);
+  const [draftTrust, setDraftTrust] = useState<number | null>(null);
   const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
   const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
   const sortedCallsDesc = [...leadCalls].sort(
@@ -218,34 +219,44 @@ function LeadCard({
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 space-y-3">
       {/* Row 1: Name + source + disposition */}
       <div className="flex items-start justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
-          className="flex-1 min-w-0 text-left group cursor-pointer"
-          title="View 1st, 2nd, 3rd call history"
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="font-bold text-slate-900 group-hover:text-blue-600 text-sm truncate transition-colors">
-              {lead.name}
-            </span>
-            {lead.disposition === 'interested_hot' && (
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-            {sourceBadge(lead.source)}
-            {disp && (
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${disp.badge}`}>
-                {disp.label}
+        <div className="flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
+            className="w-full text-left group cursor-pointer"
+            title="View 1st, 2nd, 3rd call history"
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold text-slate-900 group-hover:text-blue-600 text-sm truncate transition-colors">
+                {lead.name}
               </span>
-            )}
-          </div>
+              {lead.disposition === 'interested_hot' && (
+                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+              {sourceBadge(lead.source)}
+              {disp && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${disp.badge}`}>
+                  {disp.label}
+                </span>
+              )}
+            </div>
+          </button>
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-            <TrustScoreBar
-              score={effectiveTrustScore}
-              compact
-              showUnmarked
-            />
+            {!isPaidLead && onTrustScoreChange ? (
+              <button
+                type="button"
+                onClick={() => setShowDisp((s) => !s)}
+                title="Tap to mark or update Trust Score"
+                className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+                <span className="text-[10px] font-bold text-blue-600">Rate</span>
+              </button>
+            ) : (
+              <TrustScoreBar score={effectiveTrustScore} compact showUnmarked />
+            )}
             {isPaidLead && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <CheckCircle2 className="w-2.5 h-2.5" />
@@ -253,7 +264,7 @@ function LeadCard({
               </span>
             )}
           </div>
-        </button>
+        </div>
         <div className="shrink-0 text-right">
           <div className="text-xs font-semibold text-slate-700">
             {lead.assignedAgent?.split(' ')[0]}
@@ -431,25 +442,53 @@ function LeadCard({
 
           {onTrustScoreChange && (
             <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2">
-              <TrustScoreBar score={effectiveTrustScore} label="Mark Trust Score" showUnmarked />
+              <TrustScoreBar
+                score={draftTrust ?? effectiveTrustScore}
+                label="Mark Trust Score"
+                showUnmarked
+              />
               <input
                 type="range"
                 min={0}
                 max={100}
                 step={5}
-                value={effectiveTrustScore ?? 0}
+                value={draftTrust ?? effectiveTrustScore ?? 0}
                 aria-label={`Trust Score for ${lead.name}`}
-                onChange={(e) => onTrustScoreChange(lead.id, Number(e.target.value))}
+                onChange={(e) => setDraftTrust(Number(e.target.value))}
+                onPointerUp={() => {
+                  if (draftTrust !== null) {
+                    const committed = draftTrust;
+                    setDraftTrust(null);
+                    onTrustScoreChange(lead.id, committed);
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (draftTrust !== null) {
+                    const committed = draftTrust;
+                    setDraftTrust(null);
+                    onTrustScoreChange(lead.id, committed);
+                  }
+                }}
+                onMouseUp={() => {
+                  if (draftTrust !== null) {
+                    const committed = draftTrust;
+                    setDraftTrust(null);
+                    onTrustScoreChange(lead.id, committed);
+                  }
+                }}
                 className="w-full accent-[#0B1B3D] cursor-pointer h-1.5"
               />
               <div className="flex items-center gap-1 flex-wrap">
-                {[20, 40, 60, 80, 100].map((val) => {
-                  const active = effectiveTrustScore === val;
+                {[0, 20, 40, 60, 80, 100].map((val) => {
+                  const active = (draftTrust ?? effectiveTrustScore) === val;
                   return (
                     <button
                       key={val}
                       type="button"
-                      onClick={() => onTrustScoreChange(lead.id, val)}
+                      onClick={() => {
+                        setDraftTrust(null);
+                        onTrustScoreChange(lead.id, val);
+                      }}
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'

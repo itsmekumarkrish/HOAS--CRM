@@ -47,6 +47,7 @@ interface CustomerHistoryModalProps {
     file?: File
   ) => Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null>;
   onRequestInvoice?: (payload: RequestInvoiceModalPayload) => void;
+  onTrustScoreChange?: (leadId: string, score: number) => void;
   onClose: () => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onEditCall?: (call: CallLog) => void;
@@ -98,6 +99,7 @@ export default function CustomerHistoryModal({
   invoiceRequests = [],
   onSavePaymentProof,
   onRequestInvoice,
+  onTrustScoreChange,
   onClose,
   onCallLead,
   onEditCall,
@@ -424,12 +426,36 @@ export default function CustomerHistoryModal({
                     : undefined;
                   return (
                     <>
-                      <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3">
+                      <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3 space-y-2.5">
                         <TrustScoreBar
                           score={latestTrustScore}
                           label={isPaid ? 'Paid Client Trust (Verified)' : 'Latest Trust Score'}
                           showUnmarked
                         />
+                        {matchedLead && !isPaid && onTrustScoreChange && (
+                          <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-slate-200/70">
+                            <span className="text-[10px] font-bold text-slate-400 mr-1">
+                              Rate:
+                            </span>
+                            {[0, 20, 40, 60, 80, 100].map((val) => {
+                              const active = latestTrustScore === val;
+                              return (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() => onTrustScoreChange(matchedLead.id, val)}
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {val}%
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       {isPaid && matchedLead && (
