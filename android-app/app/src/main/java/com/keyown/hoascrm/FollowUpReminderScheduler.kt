@@ -22,7 +22,6 @@ import androidx.work.WorkManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 object FollowUpReminderScheduler {
     const val CHANNEL_ID = "hoas_followup_reminders"
@@ -92,7 +91,7 @@ object FollowUpReminderScheduler {
         prefs.setPendingRemindersJson(nextArray.toString())
 
         val now = System.currentTimeMillis()
-        val limit = minOf(nextArray.length(), 25)
+        val limit = minOf(nextArray.length(), 100)
         for (i in 0 until limit) {
             val item = nextArray.optJSONObject(i) ?: continue
             val leadId = item.optString("leadId", "")
@@ -256,11 +255,11 @@ object FollowUpReminderScheduler {
     }
 
     private fun requestCodeFor(leadId: String, kind: String): Int {
-        return abs(("$leadId:$kind").hashCode()) % 1_000_000 + 2000
+        return (("$leadId:$kind").hashCode() and 0x7FFFFFFF) % 1_000_000 + 2000
     }
 
     private fun notificationIdForLead(leadId: String): Int {
-        return abs(leadId.hashCode()) % 100_000 + 3000
+        return (leadId.hashCode() and 0x7FFFFFFF) % 100_000 + 3000
     }
 
     fun showReminderNotification(
@@ -359,7 +358,7 @@ object FollowUpReminderScheduler {
         }
         val openPending = PendingIntent.getActivity(
             context,
-            abs(alertId.hashCode()) % 100_000 + 6000,
+            (alertId.hashCode() and 0x7FFFFFFF) % 100_000 + 6000,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -374,7 +373,7 @@ object FollowUpReminderScheduler {
             .setContentIntent(openPending)
             .build()
 
-        manager.notify(abs(alertId.hashCode()) % 100_000 + 6000, notification)
+        manager.notify((alertId.hashCode() and 0x7FFFFFFF) % 100_000 + 6000, notification)
     }
 
     fun showTestNotification(context: Context) {

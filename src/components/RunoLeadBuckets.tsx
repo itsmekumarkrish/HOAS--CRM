@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { CallLog, InvoiceRequest, Lead, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
-import { normalizePhone10 } from '@/lib/followUps';
+import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
@@ -323,7 +323,7 @@ function LeadCard({
         <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-1.5">
           <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
           <span className="text-[11px] text-blue-700 font-semibold">
-            Follow-up: {lead.nextFollowUp.date} at {lead.nextFollowUp.time}
+            Follow-up: {lead.nextFollowUp.date} at {formatTimeDisplay(lead.nextFollowUp.time)}
           </span>
         </div>
       )}
@@ -1094,7 +1094,7 @@ export default function RunoLeadBuckets({
                                       const dateText = Number.isNaN(dt.getTime())
                                         ? activeFollowUpDate
                                         : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-                                      return `${dateText} · ${lead.nextFollowUp.time}`;
+                                      return `${dateText} · ${formatTimeDisplay(lead.nextFollowUp.time)}`;
                                     })()}
                                   </span>
                                 )}

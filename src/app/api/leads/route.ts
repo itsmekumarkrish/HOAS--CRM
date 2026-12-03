@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_LEADS } from '@/lib/mockData';
 import { Lead } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     if (!hasDatabaseConfigured()) {
       return NextResponse.json({ success: true, data: INITIAL_LEADS });
     }
@@ -25,6 +29,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || `lead-${Date.now()}`);
     const name = String(body.name || 'New Inquirer').trim();
@@ -35,13 +42,17 @@ export async function POST(request: Request) {
     const disposition = body.disposition ? String(body.disposition) : null;
     const status = String(body.status || 'new');
     const source = String(body.source || 'Direct Call');
-    const assignedAgent = String(body.assignedAgent || 'Admin Manager');
+    const assignedAgent =
+      auth.user.role === 'admin'
+        ? String(body.assignedAgent || auth.user.name)
+        : String(body.assignedAgent || auth.user.name);
     const tags = Array.isArray(body.tags) ? body.tags : ['New Leads'];
     const createdAt = body.createdAt || new Date().toISOString();
     const lastCallTimestamp = body.lastCallTimestamp || null;
     const nextFollowUp = body.nextFollowUp || null;
     const hasRecording = Boolean(body.hasRecording);
-    const totalCallsCount = Number(body.totalCallsCount ?? 0);
+    const rawCount = Number(body.totalCallsCount ?? 0);
+    const totalCallsCount = Number.isFinite(rawCount) ? Math.max(0, Math.round(rawCount)) : 0;
     const rawTrust = body.trustScore;
     let trustScore =
       rawTrust !== null && rawTrust !== undefined && rawTrust !== '' && Number.isFinite(Number(rawTrust))
@@ -99,8 +110,8 @@ export async function POST(request: Request) {
         ${nextFollowUp ? JSON.stringify(nextFollowUp) : null}::jsonb, ${hasRecording}, ${totalCallsCount}, ${trustScore}
       )
       ON CONFLICT (id) DO UPDATE SET
-        name = EXCLUDED.name,
-        phone = EXCLUDED.phone,
+        name = COALESCE(NULLIF(EXCLUDED.name, ''), crm_leads.name),
+        phone = COALESCE(NULLIF(EXCLUDED.phone, ''), crm_leads.phone),
         email = COALESCE(EXCLUDED.email, crm_leads.email),
         property_interest = COALESCE(NULLIF(EXCLUDED.property_interest, ''), crm_leads.property_interest),
         budget = COALESCE(NULLIF(EXCLUDED.budget, ''), crm_leads.budget),
@@ -109,12 +120,16 @@ export async function POST(request: Request) {
           WHEN jsonb_array_length(EXCLUDED.tags) > 0 THEN EXCLUDED.tags
           ELSE crm_leads.tags
         END,
-        disposition = EXCLUDED.disposition,
-        last_call_timestamp = EXCLUDED.last_call_timestamp,
-        next_follow_up = EXCLUDED.next_follow_up,
-        has_recording = EXCLUDED.has_recording,
-        total_calls_count = EXCLUDED.total_calls_count,
-        trust_score = COALESCE(EXCLUDED.trust_score, crm_leads.trust_score)
+        disposition = COALESCE(EXCLUDED.disposition, crm_leads.disposition),
+        last_call_timestamp = COALESCE(EXCLUDED.last_call_timestamp, crm_leads.last_call_timestamp),
+        next_follow_up = COALESCE(EXCLUDED.next_follow_up, crm_leads.next_follow_up),
+        has_recording = crm_leads.has_recording OR EXCLUDED.has_recording,
+        total_calls_count = GREATEST(crm_leads.total_calls_count, EXCLUDED.total_calls_count),
+        trust_score = CASE
+          WHEN COALESCE(EXCLUDED.disposition, crm_leads.disposition) = 'closed_won'
+            AND COALESCE(EXCLUDED.trust_score, crm_leads.trust_score, 0) = 0 THEN 100
+          ELSE COALESCE(EXCLUDED.trust_score, crm_leads.trust_score)
+        END
       RETURNING *
     `) as Record<string, unknown>[];
 
@@ -132,6 +147,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || '');
     if (!id) {
@@ -145,96 +163,105 @@ export async function PATCH(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    if (body.disposition !== undefined) {
-      const nextDisp = body.disposition ? String(body.disposition) : null;
-      await sql`
-        UPDATE crm_leads
-        SET
-          disposition = ${nextDisp},
-          trust_score = CASE
-            WHEN ${nextDisp} = 'closed_won' AND (trust_score IS NULL OR trust_score = 0) THEN 100
-            ELSE trust_score
-          END
-        WHERE id = ${id}
-      `;
+    const existingRows = (await sql`SELECT * FROM crm_leads WHERE id = ${id} LIMIT 1`) as Record<
+      string,
+      unknown
+    >[];
+    if (!existingRows[0]) {
+      return NextResponse.json({ success: false, error: 'Lead not found.' }, { status: 404 });
     }
-    if (body.lastCallTimestamp !== undefined) {
-      await sql`
-        UPDATE crm_leads
-        SET last_call_timestamp = ${String(body.lastCallTimestamp)}
-        WHERE id = ${id}
-      `;
-    }
-    if (body.nextFollowUp !== undefined) {
-      await sql`
-        UPDATE crm_leads
-        SET next_follow_up = ${body.nextFollowUp ? JSON.stringify(body.nextFollowUp) : null}::jsonb
-        WHERE id = ${id}
-      `;
-    }
-    if (body.totalCallsCount !== undefined) {
-      await sql`
-        UPDATE crm_leads
-        SET total_calls_count = ${Number(body.totalCallsCount)}
-        WHERE id = ${id}
-      `;
-    }
-    if (body.trustScore !== undefined) {
-      const clampedTrustScore =
-        body.trustScore === null
-          ? null
-          : Math.max(0, Math.min(100, Math.round(Number(body.trustScore))));
-      const safeTrust =
-        clampedTrustScore !== null && Number.isFinite(clampedTrustScore) ? clampedTrustScore : null;
-      const updatedRows = (await sql`
-        UPDATE crm_leads
-        SET trust_score = ${safeTrust}
-        WHERE id = ${id}
-        RETURNING phone
-      `) as Record<string, unknown>[];
-      const leadPhone10 = String(updatedRows[0]?.phone || '')
-        .replace(/\D/g, '')
-        .slice(-10);
-      if (safeTrust !== null) {
-        await sql`
-          UPDATE crm_calls
-          SET trust_score = ${safeTrust}
-          WHERE id = (
-            SELECT id
-            FROM crm_calls
-            WHERE lead_id = ${id}
-               OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
-            ORDER BY timestamp DESC
-            LIMIT 1
-          )
-        `;
+
+    const hasDisp = body.disposition !== undefined;
+    const nextDisp = hasDisp ? (body.disposition ? String(body.disposition) : null) : null;
+    const hasLastTs = body.lastCallTimestamp !== undefined && body.lastCallTimestamp !== null;
+    let nextLastTs: string | null = null;
+    if (hasLastTs) {
+      const d = new Date(String(body.lastCallTimestamp));
+      if (!Number.isFinite(d.getTime())) {
+        return NextResponse.json({ success: false, error: 'Invalid lastCallTimestamp.' }, { status: 400 });
       }
+      nextLastTs = d.toISOString();
     }
-    if (body.paymentRef !== undefined) {
+    const hasFu = body.nextFollowUp !== undefined;
+    const nextFuJson = hasFu && body.nextFollowUp ? JSON.stringify(body.nextFollowUp) : null;
+    const hasCount = body.totalCallsCount !== undefined;
+    const rawCount = hasCount ? Number(body.totalCallsCount) : NaN;
+    const nextCount = hasCount && Number.isFinite(rawCount) ? Math.max(0, Math.round(rawCount)) : null;
+
+    const hasTrust = body.trustScore !== undefined;
+    const clampedTrustScore =
+      !hasTrust || body.trustScore === null
+        ? null
+        : Math.max(0, Math.min(100, Math.round(Number(body.trustScore))));
+    const safeTrust =
+      clampedTrustScore !== null && Number.isFinite(clampedTrustScore) ? clampedTrustScore : null;
+
+    const hasPayRef = body.paymentRef !== undefined;
+    const nextPayRef = hasPayRef ? (body.paymentRef ? String(body.paymentRef) : null) : null;
+    const hasPayUrl = body.paymentScreenshotUrl !== undefined;
+    const nextPayUrl = hasPayUrl
+      ? body.paymentScreenshotUrl
+        ? String(body.paymentScreenshotUrl)
+        : null
+      : null;
+    const nextPayName = hasPayUrl
+      ? body.paymentScreenshotName
+        ? String(body.paymentScreenshotName)
+        : null
+      : null;
+
+    const rows = (await sql`
+      UPDATE crm_leads
+      SET
+        disposition = CASE WHEN ${hasDisp} THEN ${nextDisp} ELSE disposition END,
+        last_call_timestamp = CASE WHEN ${hasLastTs} THEN ${nextLastTs}::timestamptz ELSE last_call_timestamp END,
+        next_follow_up = CASE WHEN ${hasFu} THEN ${nextFuJson}::jsonb ELSE next_follow_up END,
+        total_calls_count = CASE WHEN ${hasCount && nextCount !== null} THEN ${nextCount} ELSE total_calls_count END,
+        trust_score = CASE
+          WHEN ${hasTrust} THEN ${safeTrust}
+          WHEN ${hasDisp} AND ${nextDisp} = 'closed_won' AND (trust_score IS NULL OR trust_score = 0) THEN 100
+          ELSE trust_score
+        END,
+        payment_ref = CASE WHEN ${hasPayRef} THEN ${nextPayRef} ELSE payment_ref END,
+        payment_screenshot_url = CASE WHEN ${hasPayUrl} THEN ${nextPayUrl} ELSE payment_screenshot_url END,
+        payment_screenshot_name = CASE WHEN ${hasPayUrl} THEN ${nextPayName} ELSE payment_screenshot_name END
+      WHERE id = ${id}
+      RETURNING *
+    `) as Record<string, unknown>[];
+
+    const updatedLead = rows[0] ? mapLeadRow(rows[0]) : null;
+    if (updatedLead && safeTrust !== null && hasTrust) {
+      const leadPhone10 = updatedLead.phone.replace(/\D/g, '').slice(-10);
       await sql`
-        UPDATE crm_leads
-        SET payment_ref = ${body.paymentRef ? String(body.paymentRef) : null}
-        WHERE id = ${id}
+        UPDATE crm_calls
+        SET trust_score = ${safeTrust}
+        WHERE id = (
+          SELECT id
+          FROM crm_calls
+          WHERE lead_id = ${id}
+             OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
+          ORDER BY timestamp DESC
+          LIMIT 1
+        )
       `;
     }
-    if (body.paymentScreenshotUrl !== undefined) {
+
+    if (hasPayRef || hasPayUrl) {
       await sql`
-        UPDATE crm_leads
+        UPDATE crm_invoice_requests
         SET
-          payment_screenshot_url = ${body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null},
-          payment_screenshot_name = ${body.paymentScreenshotName ? String(body.paymentScreenshotName) : null}
-        WHERE id = ${id}
+          payment_ref = CASE WHEN ${hasPayRef} THEN ${nextPayRef} ELSE payment_ref END,
+          payment_screenshot_url = CASE WHEN ${hasPayUrl} THEN ${nextPayUrl} ELSE payment_screenshot_url END,
+          payment_screenshot_name = CASE WHEN ${hasPayUrl} THEN ${nextPayName} ELSE payment_screenshot_name END,
+          updated_at = NOW()
+        WHERE lead_id = ${id}
       `;
     }
 
     await touchDataSyncVersion(sql);
-    const rows = (await sql`SELECT * FROM crm_leads WHERE id = ${id}`) as Record<
-      string,
-      unknown
-    >[];
     return NextResponse.json({
       success: true,
-      data: rows[0] ? mapLeadRow(rows[0]) : null,
+      data: updatedLead,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update lead';

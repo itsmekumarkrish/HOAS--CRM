@@ -37,8 +37,10 @@ export default function PaymentProofControl({
     if (!onSavePaymentProof || isSavingRef) return;
     setIsSavingRef(true);
     try {
-      await onSavePaymentProof(lead.id, refInput.trim());
-      setIsEditingRef(false);
+      const updated = await onSavePaymentProof(lead.id, refInput.trim());
+      if (updated) {
+        setIsEditingRef(false);
+      }
     } finally {
       setIsSavingRef(false);
     }

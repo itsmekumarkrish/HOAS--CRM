@@ -207,6 +207,18 @@ export default function RunoPostCallModal({
     setFollowUpTime(prefill?.nextFollowUpTime ?? '');
     setNote(prefill?.note ?? '');
     setIsSaving(false);
+
+    return () => {
+      const rec = mediaRecorderRef.current;
+      if (rec) {
+        if (rec.state !== 'inactive') {
+          rec.stop();
+        }
+        rec.stream?.getTracks().forEach((track) => track.stop());
+        mediaRecorderRef.current = null;
+      }
+      setIsRecordingMic(false);
+    };
   }, [isOpen, prefill]);
 
   if (!isOpen) return null;
@@ -244,6 +256,7 @@ export default function RunoPostCallModal({
       setIsRecordingMic(false);
       return;
     }
+    setRecordingUploadError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -257,8 +270,11 @@ export default function RunoPostCallModal({
         const cleanName = (callerName || 'Call').replace(/\s+/g, '_');
         const file = new File([blob], `REC_${cleanName}_${Date.now()}.webm`, { type: 'audio/webm' });
         const url = URL.createObjectURL(blob);
+        setRecordedUrl((prev) => {
+          if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return url;
+        });
         setRecordedFile(file);
-        setRecordedUrl(url);
         const elapsed = Math.max(1, Math.round((Date.now() - recordStartRef.current) / 1000));
         setRecordedDuration(elapsed);
         stream.getTracks().forEach((t) => t.stop());
@@ -267,17 +283,25 @@ export default function RunoPostCallModal({
       recorder.start();
       setIsRecordingMic(true);
     } catch {
-      // Mic permission denied or unavailable
+      setRecordingUploadError('Microphone access was blocked or unavailable.');
     }
   };
 
   const handleAttachAudioFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.name.toLowerCase().endsWith('.amr') || file.type.includes('amr')) {
+      setRecordingUploadError('AMR audio cannot play in web browsers. Please pick M4A, MP3, or WAV.');
+      e.target.value = '';
+      return;
+    }
     setRecordingUploadError('');
     const url = URL.createObjectURL(file);
+    setRecordedUrl((prev) => {
+      if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return url;
+    });
     setRecordedFile(file);
-    setRecordedUrl(url);
 
     const tempAudio = new Audio(url);
     tempAudio.addEventListener('loadedmetadata', () => {
@@ -290,7 +314,8 @@ export default function RunoPostCallModal({
   const needsFollowUpDate =
     selectedDisp === 'follow_up' || selectedDisp === 'site_visit_scheduled';
 
-  const effectiveDuration = prefill?.durationSeconds ?? recordedDuration;
+  const effectiveDuration =
+    recordedDuration > 0 ? recordedDuration : prefill?.durationSeconds ?? 0;
   const connectedOutcomes: RunoDisposition[] = [
     'interested_hot',
     'site_visit_scheduled',
@@ -319,7 +344,9 @@ export default function RunoPostCallModal({
     setIsSaving(true);
 
     const finalDuration =
-      prefill?.durationSeconds !== undefined
+      recordedFile || (recordedDuration > 0 && (prefill?.durationSeconds ?? 0) === 0)
+        ? Math.max(prefill?.durationSeconds ?? 0, recordedDuration)
+        : prefill?.durationSeconds !== undefined
         ? prefill.durationSeconds
         : isNotConnected
         ? 0
@@ -681,7 +708,7 @@ export default function RunoPostCallModal({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="audio/*,.m4a,.mp3,.amr,.wav,.ogg"
+                  accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac"
                   onChange={handleAttachAudioFile}
                   className="hidden"
                 />

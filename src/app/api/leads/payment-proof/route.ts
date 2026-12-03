@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
+import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import {
   ensureDbReady,
   getSql,
@@ -10,6 +11,9 @@ import {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const formData = await request.formData();
     const leadId = formData.get('leadId')?.toString() || '';
     const paymentRefRaw = formData.get('paymentRef')?.toString();
@@ -26,14 +30,18 @@ export async function POST(request: Request) {
     let paymentScreenshotName: string | undefined;
 
     if (file instanceof File && file.size > 0) {
-      paymentScreenshotName = file.name || 'payment-screenshot.png';
+      const check = validateUploadFile(file, 'image_or_pdf');
+      if (!check.ok) {
+        return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+      }
+      paymentScreenshotName = file.name || `payment-proof.${check.ext}`;
       if (process.env.BLOB_READ_WRITE_TOKEN) {
-        const safeName = paymentScreenshotName.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const pathname = `payment-proofs/${leadId}/${Date.now()}_${safeName}`;
+        const safeLeadId = sanitizePathSegment(leadId, 'lead');
+        const pathname = `payment-proofs/${safeLeadId}/${Date.now()}_proof.${check.ext}`;
         const blob = await put(pathname, file, {
           access: 'public',
           addRandomSuffix: true,
-          contentType: file.type || 'image/png',
+          contentType: check.contentType,
         });
         paymentScreenshotUrl = blob.url;
       } else {
@@ -44,8 +52,7 @@ export async function POST(request: Request) {
           );
         }
         const buf = Buffer.from(await file.arrayBuffer());
-        const mime = file.type || 'image/png';
-        paymentScreenshotUrl = `data:${mime};base64,${buf.toString('base64')}`;
+        paymentScreenshotUrl = `data:${check.contentType};base64,${buf.toString('base64')}`;
       }
     }
 

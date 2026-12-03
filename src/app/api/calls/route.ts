@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
@@ -7,6 +8,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const { searchParams } = new URL(request.url);
     const filter = searchParams.get('filter');
     const agentId = searchParams.get('agentId');
@@ -54,6 +58,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || `call-${Date.now()}`);
     const callerNumber = String(body.callerNumber || 'Unknown');
@@ -163,6 +170,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || '');
     if (!id) {
@@ -181,11 +191,17 @@ export async function PATCH(request: Request) {
       `;
     }
     if (body.recordingUrl !== undefined) {
-      await sql`
+      const rawUrl = body.recordingUrl ? String(body.recordingUrl).trim() : '';
+      const safeRecUrl = rawUrl && !rawUrl.startsWith('blob:') ? rawUrl : null;
+      const rowsRec = (await sql`
         UPDATE crm_calls
-        SET recording_url = ${String(body.recordingUrl)}, has_recording = true
+        SET recording_url = ${safeRecUrl}, has_recording = ${Boolean(safeRecUrl)}
         WHERE id = ${id}
-      `;
+        RETURNING *
+      `) as Record<string, unknown>[];
+      if (rowsRec[0]) {
+        await syncLeadAndCallLink(sql, mapCallRow(rowsRec[0]));
+      }
     }
 
     await touchDataSyncVersion(sql);

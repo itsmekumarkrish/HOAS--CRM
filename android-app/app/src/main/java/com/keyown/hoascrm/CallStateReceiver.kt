@@ -36,7 +36,13 @@ class CallStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (previousState != TelephonyManager.EXTRA_STATE_OFFHOOK) {
                     prefs.setCallState("OFFHOOK", System.currentTimeMillis())
-                    PresenceReporter.report(context, "calling")
+                    val pending = goAsync()
+                    PresenceReporter.report(context, "calling") {
+                        try {
+                            pending.finish()
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
 
@@ -48,10 +54,6 @@ class CallStateReceiver : BroadcastReceiver() {
                     }
                     prefs.setCallState("IDLE")
                     prefs.clearActiveCallStart()
-                    PresenceReporter.report(
-                        context,
-                        if (prefs.isAppForeground()) "online" else "offline"
-                    )
 
                     val constraints = Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -72,10 +74,21 @@ class CallStateReceiver : BroadcastReceiver() {
                         .build()
 
                     WorkManager.getInstance(context).enqueueUniqueWork(
-                        "hoas_call_sync_${callEndMs}",
-                        ExistingWorkPolicy.KEEP,
+                        "hoas_call_sync",
+                        ExistingWorkPolicy.APPEND_OR_REPLACE,
                         syncRequest
                     )
+
+                    val pending = goAsync()
+                    PresenceReporter.report(
+                        context,
+                        if (prefs.isAppForeground()) "online" else "offline"
+                    ) {
+                        try {
+                            pending.finish()
+                        } catch (_: Exception) {
+                        }
+                    }
                 } else {
                     prefs.setCallState("IDLE")
                 }

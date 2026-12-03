@@ -88,19 +88,33 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(HoasAndroidBridge(this), "HoasAndroidBridge")
 
+        val appHost = Uri.parse(BuildConfig.CRM_BASE_URL).host
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
+                val uri = request?.url ?: return false
+                val url = uri.toString()
+                val scheme = uri.scheme?.lowercase() ?: ""
+                val isAppHost = (scheme == "https" || scheme == "http") &&
+                    (uri.host.isNullOrBlank() || uri.host.equals(appHost, ignoreCase = true))
+                if (isAppHost) {
+                    return false
+                }
                 if (
                     url.startsWith("tel:") ||
                     url.startsWith("sms:") ||
                     url.startsWith("mailto:") ||
-                    url.contains("wa.me")
+                    url.contains("wa.me") ||
+                    scheme == "https" ||
+                    scheme == "http"
                 ) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: Exception) {
+                        // Ignore when no handler app exists on device
+                    }
                     return true
                 }
                 return false
@@ -121,21 +135,37 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileUploadCallback?.onReceiveValue(null)
                 fileUploadCallback = filePathCallback
-                val acceptTypes = fileChooserParams?.acceptTypes
-                    ?.filter { it.isNotBlank() }
-                    ?: emptyList()
-                val mimeType = if (acceptTypes.size == 1) acceptTypes[0] else "image/*"
+                val normalizedMimes = (fileChooserParams?.acceptTypes ?: emptyArray())
+                    .flatMap { it.split(',') }
+                    .map { it.trim().lowercase() }
+                    .filter { it.isNotBlank() }
+                    .map { token ->
+                        when {
+                            token == ".pdf" || token == "application/pdf" -> "application/pdf"
+                            token.startsWith("image/") -> token
+                            token == ".jpg" || token == ".jpeg" -> "image/jpeg"
+                            token == ".png" -> "image/png"
+                            token == ".webp" -> "image/webp"
+                            token.startsWith("audio/") -> token
+                            token == ".mp3" || token == ".m4a" || token == ".wav" || token == ".ogg" || token == ".aac" -> "audio/*"
+                            token.contains('/') -> token
+                            else -> "*/*"
+                        }
+                    }
+                    .distinct()
                 val baseIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = mimeType
-                }
-                val intent = try {
-                    fileChooserParams?.createIntent() ?: baseIntent
-                } catch (_: Exception) {
-                    baseIntent
+                    if (normalizedMimes.size == 1 && normalizedMimes[0] != "*/*") {
+                        type = normalizedMimes[0]
+                    } else if (normalizedMimes.size > 1 && !normalizedMimes.contains("*/*")) {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, normalizedMimes.toTypedArray())
+                    } else {
+                        type = "*/*"
+                    }
                 }
                 return try {
-                    fileChooserLauncher.launch(Intent.createChooser(intent, "Select Photo"))
+                    fileChooserLauncher.launch(Intent.createChooser(baseIntent, "Select File"))
                     true
                 } catch (_: Exception) {
                     try {
@@ -225,9 +255,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun deliverPendingPostCallIfReady() {
         if (!isPageLoaded) return
-        val payload = PrefsManager(this).consumePendingPostCallJson() ?: return
-        val js = "window.onHoasNativeCallEnded && window.onHoasNativeCallEnded($payload);"
-        webView.post { webView.evaluateJavascript(js, null) }
+        val prefs = PrefsManager(this)
+        val payload = prefs.getPendingPostCallJson() ?: return
+        val js = "(function(){ if (typeof window.onHoasNativeCallEnded === 'function') { window.onHoasNativeCallEnded($payload); return 'delivered'; } return 'pending'; })();"
+        webView.post {
+            webView.evaluateJavascript(js) { result ->
+                if (result?.contains("delivered") == true) {
+                    prefs.clearPendingPostCallJson()
+                }
+            }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -286,7 +323,11 @@ class MainActivity : AppCompatActivity() {
                 putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // Ignore if device lacks settings handler
+            }
         }
 
         @JavascriptInterface
@@ -298,6 +339,16 @@ class MainActivity : AppCompatActivity() {
         fun setAgentSession(agentId: String, agentName: String) {
             val prefs = PrefsManager(context)
             prefs.setAgentSession(agentId, agentName)
+            if (prefs.hasValidAgentSession()) {
+                RecordingSyncWorker.enqueueCatchUpSync(context)
+                FollowUpReminderScheduler.triggerImmediateSync(context)
+            }
+        }
+
+        @JavascriptInterface
+        fun setAgentSessionWithToken(agentId: String, agentName: String, token: String) {
+            val prefs = PrefsManager(context)
+            prefs.setAgentSessionWithToken(agentId, agentName, token)
             if (prefs.hasValidAgentSession()) {
                 RecordingSyncWorker.enqueueCatchUpSync(context)
                 FollowUpReminderScheduler.triggerImmediateSync(context)
@@ -323,8 +374,15 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun dialNumber(phone: String) {
             val clean = phone.replace(Regex("[^0-9+]"), "")
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
-            context.startActivity(intent)
+            if (clean.isBlank()) return
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // Ignore when no dialer app exists
+            }
         }
     }
 }

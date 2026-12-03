@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
+import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import {
   ensureDbReady,
   getSql,
@@ -7,32 +8,41 @@ import {
   mapInvoiceRequestRow,
   touchDataSyncVersion,
 } from '@/lib/db';
+import { sendWebPushToTargets } from '@/lib/webPush';
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request, { adminOnly: true });
+    if (auth.error) return auth.error;
+
     const formData = await request.formData();
     const file = formData.get('file');
     const requestId = formData.get('requestId')?.toString();
-    const uploadedBy = formData.get('uploadedBy')?.toString() || 'Admin / Accounts';
+    const uploadedBy = formData.get('uploadedBy')?.toString() || auth.user.name;
     const markSent = formData.get('markSent')?.toString() === 'true';
 
-    if (!(file instanceof File)) {
+    if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json(
-        { success: false, error: 'Invoice file is required.' },
+        { success: false, error: 'Non-empty invoice file is required.' },
         { status: 400 }
       );
     }
 
+    const check = validateUploadFile(file, 'image_or_pdf');
+    if (!check.ok) {
+      return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+    }
+
     let invoiceUrl = '';
-    const originalName = file.name || 'invoice.pdf';
+    const originalName = file.name || `invoice.${check.ext}`;
 
     if (process.env.BLOB_READ_WRITE_TOKEN) {
-      const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const pathname = `invoices/${requestId || 'general'}/${Date.now()}_${safeName}`;
+      const safeReq = sanitizePathSegment(requestId || 'general', 'general');
+      const pathname = `invoices/${safeReq}/${Date.now()}_invoice.${check.ext}`;
       const blob = await put(pathname, file, {
         access: 'public',
         addRandomSuffix: true,
-        contentType: file.type || 'application/pdf',
+        contentType: check.contentType,
       });
       invoiceUrl = blob.url;
     } else {
@@ -43,8 +53,7 @@ export async function POST(request: Request) {
         );
       }
       const buf = Buffer.from(await file.arrayBuffer());
-      const mime = file.type || 'application/pdf';
-      invoiceUrl = `data:${mime};base64,${buf.toString('base64')}`;
+      invoiceUrl = `data:${check.contentType};base64,${buf.toString('base64')}`;
     }
 
     let updatedRecord = null;
@@ -69,6 +78,17 @@ export async function POST(request: Request) {
       await touchDataSyncVersion(sql);
       if (rows[0]) {
         updatedRecord = mapInvoiceRequestRow(rows[0]);
+        await sendWebPushToTargets(
+          { userId: updatedRecord.requestedById, userName: updatedRecord.requestedByName },
+          {
+            title: markSent
+              ? `Invoice Sent: ${updatedRecord.customerName}`
+              : `Invoice Uploaded: ${updatedRecord.customerName}`,
+            body: `${updatedRecord.amountLabel} invoice is now ${updatedRecord.status} by Accounts.`,
+            url: '/?tab=leads',
+            tag: `invoice-upd-${updatedRecord.id}-${updatedRecord.status}`,
+          }
+        ).catch(() => {});
       }
     }
 

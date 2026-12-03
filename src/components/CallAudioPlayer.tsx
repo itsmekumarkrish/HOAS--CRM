@@ -38,7 +38,12 @@ export default function CallAudioPlayer({
     setCurrentTime(0);
     setIsPlaying(false);
     setAudioError(false);
-  }, [durationSeconds, recordingUrl]);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [durationSeconds, recordingUrl, playbackRate]);
 
   const progressPercent =
     totalDuration > 0 ? Math.min((currentTime / totalDuration) * 100, 100) : 0;
@@ -81,14 +86,26 @@ export default function CallAudioPlayer({
     setPlaybackRate(speeds[nextIdx]);
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!isPlayableAudio || !recordingUrl) return;
-    const element = document.createElement('a');
-    element.setAttribute('href', recordingUrl);
-    element.setAttribute('download', fileName);
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
+    try {
+      const res = await fetch(recordingUrl);
+      if (res.ok) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const element = document.createElement('a');
+        element.href = blobUrl;
+        element.download = fileName;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+        return;
+      }
+    } catch {
+      // fallback to opening URL
+    }
+    window.open(recordingUrl, '_blank', 'noopener,noreferrer');
   };
 
   const formatSeconds = (sec: number) => {

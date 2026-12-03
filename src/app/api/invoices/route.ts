@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import {
   ensureDbReady,
   getSql,
@@ -11,8 +12,11 @@ import { sendWebPushToTargets } from '@/lib/webPush';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     if (!hasDatabaseConfigured()) {
       return NextResponse.json({ success: true, data: [] });
     }
@@ -33,6 +37,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const leadId = String(body.leadId || '');
     const customerName = String(body.customerName || '');
@@ -53,10 +60,9 @@ export async function POST(request: Request) {
     const paymentScreenshotUrl = body.paymentScreenshotUrl ? String(body.paymentScreenshotUrl) : null;
     const paymentScreenshotName = body.paymentScreenshotName ? String(body.paymentScreenshotName) : null;
     const notes = body.notes ? String(body.notes) : null;
-    const requestedById = String(body.requestedById || 'admin-1');
-    const requestedByName = String(body.requestedByName || 'Employee');
-    const status: InvoiceRequestStatus =
-      body.status === 'uploaded' || body.status === 'sent' ? body.status : 'pending';
+    const requestedById = auth.user.id;
+    const requestedByName = auth.user.name;
+    const status: InvoiceRequestStatus = 'pending';
 
     if (!hasDatabaseConfigured()) {
       const fallbackItem: InvoiceRequest = {
@@ -81,6 +87,11 @@ export async function POST(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
+    const existingRows = (await sql`
+      SELECT id FROM crm_invoice_requests WHERE id = ${id} LIMIT 1
+    `) as { id: string }[];
+    const isNewRequest = existingRows.length === 0;
+
     const rows = (await sql`
       INSERT INTO crm_invoice_requests (
         id, lead_id, customer_name, customer_phone, customer_email,
@@ -106,15 +117,17 @@ export async function POST(request: Request) {
 
     await touchDataSyncVersion(sql);
     const created = mapInvoiceRequestRow(rows[0]);
-    await sendWebPushToTargets(
-      { role: 'admin' },
-      {
-        title: `New Invoice Request: ${created.customerName}`,
-        body: `${created.requestedByName} requested ${created.amountLabel} invoice (${created.customerPhone}).`,
-        url: '/',
-        tag: `invoice-req-${created.id}`,
-      }
-    ).catch(() => {});
+    if (isNewRequest && created.status === 'pending') {
+      await sendWebPushToTargets(
+        { role: 'admin' },
+        {
+          title: `New Invoice Request: ${created.customerName}`,
+          body: `${created.requestedByName} requested ${created.amountLabel} invoice (${created.customerPhone}).`,
+          url: '/',
+          tag: `invoice-req-${created.id}`,
+        }
+      ).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
@@ -129,6 +142,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuth(request, { adminOnly: true });
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || '');
     if (!id) {
@@ -144,50 +160,49 @@ export async function PATCH(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
+    const existing = (await sql`
+      SELECT * FROM crm_invoice_requests WHERE id = ${id} LIMIT 1
+    `) as Record<string, unknown>[];
+    if (!existing[0]) {
+      return NextResponse.json({ success: false, error: 'Invoice request not found.' }, { status: 404 });
+    }
+    const prevStatus = String(existing[0].status || 'pending');
     const nowIso = new Date().toISOString();
 
-    if (body.status !== undefined) {
-      const nextStatus: InvoiceRequestStatus =
-        body.status === 'uploaded' || body.status === 'sent' ? body.status : 'pending';
-      await sql`
-        UPDATE crm_invoice_requests
-        SET status = ${nextStatus}, updated_at = ${nowIso}
-        WHERE id = ${id}
-      `;
-    }
+    const hasStatus = body.status !== undefined;
+    const nextStatus: InvoiceRequestStatus =
+      body.status === 'uploaded' || body.status === 'sent' ? body.status : 'pending';
+    const hasUrl = body.invoiceUrl !== undefined;
+    const nextUrl = hasUrl ? (body.invoiceUrl ? String(body.invoiceUrl) : null) : null;
+    const hasFileName = body.invoiceFileName !== undefined;
+    const nextFileName = hasFileName ? (body.invoiceFileName ? String(body.invoiceFileName) : null) : null;
+    const uploader = body.uploadedBy ? String(body.uploadedBy) : auth.user.name;
+    const sender = body.sentBy ? String(body.sentBy) : auth.user.name;
+    const sentAt = body.sentAt ? String(body.sentAt) : nowIso;
 
-    if (body.invoiceUrl !== undefined || body.invoiceFileName !== undefined) {
-      await sql`
-        UPDATE crm_invoice_requests
-        SET
-          invoice_url = ${body.invoiceUrl ? String(body.invoiceUrl) : null},
-          invoice_file_name = ${body.invoiceFileName ? String(body.invoiceFileName) : null},
-          uploaded_by = ${body.uploadedBy ? String(body.uploadedBy) : 'Admin / Accounts'},
-          updated_at = ${nowIso}
-        WHERE id = ${id}
-      `;
-    }
-
-    if (body.status === 'sent') {
-      await sql`
-        UPDATE crm_invoice_requests
-        SET
-          sent_by = ${body.sentBy ? String(body.sentBy) : 'Admin / Accounts'},
-          sent_at = ${body.sentAt ? String(body.sentAt) : nowIso},
-          updated_at = ${nowIso}
-        WHERE id = ${id}
-      `;
-    }
-
-    await touchDataSyncVersion(sql);
     const rows = (await sql`
-      SELECT * FROM crm_invoice_requests WHERE id = ${id}
+      UPDATE crm_invoice_requests
+      SET
+        status = CASE WHEN ${hasStatus} THEN ${nextStatus} ELSE status END,
+        invoice_url = CASE WHEN ${hasUrl} THEN ${nextUrl} ELSE invoice_url END,
+        invoice_file_name = CASE WHEN ${hasFileName} THEN ${nextFileName} ELSE invoice_file_name END,
+        uploaded_by = CASE WHEN ${hasUrl || hasFileName} THEN ${uploader} ELSE uploaded_by END,
+        sent_by = CASE WHEN ${hasStatus && nextStatus === 'sent'} THEN ${sender} ELSE sent_by END,
+        sent_at = CASE WHEN ${hasStatus && nextStatus === 'sent'} THEN ${sentAt}::timestamptz ELSE sent_at END,
+        updated_at = ${nowIso}
+      WHERE id = ${id}
+      RETURNING *
     `) as Record<string, unknown>[];
 
+    await touchDataSyncVersion(sql);
     const updated = rows[0] ? mapInvoiceRequestRow(rows[0]) : null;
-    if (updated && (updated.status === 'uploaded' || updated.status === 'sent')) {
+    if (
+      updated &&
+      updated.status !== prevStatus &&
+      (updated.status === 'uploaded' || updated.status === 'sent')
+    ) {
       await sendWebPushToTargets(
-        { userName: updated.requestedByName },
+        { userId: updated.requestedById, userName: updated.requestedByName },
         {
           title:
             updated.status === 'sent'
@@ -202,7 +217,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: rows[0] ? mapInvoiceRequestRow(rows[0]) : null,
+      data: updated,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update invoice request';

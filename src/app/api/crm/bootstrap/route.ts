@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import {
   ensureDbReady,
   getDataSyncVersion,
@@ -16,8 +17,11 @@ export const dynamic = 'force-dynamic';
 
 const BUILD_ID = process.env.NEXT_PUBLIC_APP_BUILD || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || 'live';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     if (!hasDatabaseConfigured()) {
       return NextResponse.json({
         success: true,

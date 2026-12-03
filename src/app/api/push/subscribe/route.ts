@@ -1,15 +1,19 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
+    const authResult = await requireAuth(request);
+    if (authResult.error) return authResult.error;
+
     const body = await request.json();
     const subscription = body.subscription as
       | { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
       | undefined;
-    const userId = String(body.userId || '').trim();
-    const userName = String(body.userName || '').trim();
-    const userRole = body.userRole === 'admin' ? 'admin' : 'employee';
+    const userId = authResult.user.id;
+    const userName = authResult.user.name;
+    const userRole = authResult.user.role;
 
     const endpoint = subscription?.endpoint ? String(subscription.endpoint) : '';
     const p256dh = subscription?.keys?.p256dh ? String(subscription.keys.p256dh) : '';
@@ -57,6 +61,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const authResult = await requireAuth(request);
+    if (authResult.error) return authResult.error;
+
     const body = await request.json();
     const endpoint = String(body.endpoint || '').trim();
     if (!endpoint) {

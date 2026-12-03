@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CallLog, CRMUser, Lead } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
-import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import UserAvatar from '@/components/UserAvatar';
 
 type SortKey = 'calls' | 'talktime' | 'sitevisits';
@@ -40,24 +40,7 @@ export default function RunoLeaderboard({
   const activeRangeLabel =
     DATE_OPTIONS.find((o) => o.id === dateRange)?.label ?? 'Today';
 
-  const customDays = (() => {
-    if (!customFrom || !customTo) return 1;
-    const diff = Math.round(
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    return Math.max(1, diff + 1);
-  })();
-
-  const targetDays =
-    dateRange === 'today' || dateRange === 'yesterday'
-      ? 1
-      : dateRange === 'week'
-      ? 7
-      : dateRange === 'month' || dateRange === 'last_month'
-      ? 30
-      : dateRange === 'all_time'
-      ? 60
-      : customDays;
+  const targetDays = computeRangeTargetDays(dateRange, customFrom, customTo);
 
   const rangeCalls = filterCallsByDateRange(calls, dateRange, customFrom, customTo);
   const agents = computeEmployeeReports(
@@ -65,7 +48,7 @@ export default function RunoLeaderboard({
     rangeCalls,
     leads,
     targetDays,
-    dateRange === 'today'
+    false
   );
 
   const sorted = [...agents].sort((a, b) => {

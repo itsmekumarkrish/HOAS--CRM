@@ -12,8 +12,21 @@ class PrefsManager(context: Context) {
             .apply()
     }
 
+    fun setAgentSessionWithToken(agentId: String, agentName: String, token: String) {
+        val editor = prefs.edit()
+            .putString("agent_id", agentId)
+            .putString("agent_name", agentName)
+        if (token.isNotBlank()) {
+            editor.putString("agent_token", token)
+        } else {
+            editor.remove("agent_token")
+        }
+        editor.apply()
+    }
+
     fun getAgentId(): String = prefs.getString("agent_id", "") ?: ""
     fun getAgentName(): String = prefs.getString("agent_name", "") ?: ""
+    fun getAgentToken(): String = prefs.getString("agent_token", "") ?: ""
 
     fun hasValidAgentSession(): Boolean {
         val id = getAgentId().trim()
@@ -37,19 +50,28 @@ class PrefsManager(context: Context) {
     fun getPendingRemindersJson(): String =
         prefs.getString("pending_followup_reminders_json", "[]") ?: "[]"
 
+    @Synchronized
     fun isReminderNotified(key: String): Boolean {
-        val notified = prefs.getStringSet("notified_followup_keys", emptySet()) ?: emptySet()
-        return notified.contains(key)
+        val csv = prefs.getString("notified_followup_csv", "") ?: ""
+        if (csv.isNotBlank() && csv.split('\n').contains(key)) {
+            return true
+        }
+        val legacy = prefs.getStringSet("notified_followup_keys", emptySet()) ?: emptySet()
+        return legacy.contains(key)
     }
 
+    @Synchronized
     fun markReminderNotified(key: String) {
-        val current = (prefs.getStringSet("notified_followup_keys", emptySet()) ?: emptySet())
+        if (key.isBlank()) return
+        val current = (prefs.getString("notified_followup_csv", "") ?: "")
+            .split('\n')
+            .filter { it.isNotBlank() }
             .toMutableList()
         if (!current.contains(key)) {
             current.add(key)
         }
-        val trimmed = if (current.size > 120) current.takeLast(120) else current
-        prefs.edit().putStringSet("notified_followup_keys", trimmed.toSet()).apply()
+        val trimmed = if (current.size > 150) current.takeLast(150) else current
+        prefs.edit().putString("notified_followup_csv", trimmed.joinToString("\n")).apply()
     }
 
     fun setCallState(state: String, startTimeMs: Long? = null) {
@@ -81,6 +103,7 @@ class PrefsManager(context: Context) {
         return csv.split(',').contains(callLogId)
     }
 
+    @Synchronized
     fun markCallLogSynced(callLogId: String) {
         if (callLogId.isBlank()) return
         val current = (prefs.getString("synced_call_ids_csv", "") ?: "")
@@ -102,6 +125,12 @@ class PrefsManager(context: Context) {
             editor.putString("pending_post_call_json", payloadJson)
         }
         editor.apply()
+    }
+
+    fun getPendingPostCallJson(): String? = prefs.getString("pending_post_call_json", null)
+
+    fun clearPendingPostCallJson() {
+        prefs.edit().remove("pending_post_call_json").apply()
     }
 
     fun consumePendingPostCallJson(): String? {

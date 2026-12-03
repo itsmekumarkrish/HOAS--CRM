@@ -394,11 +394,6 @@ export default function Navbar({
               )}
               {tab.icon}
               <span className="text-[9px] font-bold tracking-tight">{tab.label}</span>
-              {tab.id === 'leads' && missedCallsCount > 0 && (
-                <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center">
-                  {missedCallsCount}
-                </span>
-              )}
               {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
                 <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center animate-pulse">
                   {overdueFollowUpsCount}

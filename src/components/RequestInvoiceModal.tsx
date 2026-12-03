@@ -67,8 +67,11 @@ export default function RequestInvoiceModal({
           trimmedRef || undefined,
           invScreenshotFile || undefined
         );
-        if (res?.paymentScreenshotUrl) screenshotUrl = res.paymentScreenshotUrl;
-        if (res?.paymentScreenshotName) screenshotName = res.paymentScreenshotName;
+        if (!res) {
+          return;
+        }
+        if (res.paymentScreenshotUrl) screenshotUrl = res.paymentScreenshotUrl;
+        if (res.paymentScreenshotName) screenshotName = res.paymentScreenshotName;
       }
 
       onSubmit({

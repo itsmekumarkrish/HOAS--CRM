@@ -104,7 +104,7 @@ class RecordingSyncWorker(
             val dateIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DATE)
 
             var checked = 0
-            while (cursor.moveToNext() && checked < 50) {
+            while (cursor.moveToNext() && checked < 200) {
                 checked += 1
                 val id = cursor.getString(idIdx) ?: continue
                 val num = cursor.getString(numIdx) ?: ""
@@ -140,7 +140,7 @@ class RecordingSyncWorker(
             val result = syncSingleCall(
                 row = row,
                 prefs = prefs,
-                callStartMs = callStartMs,
+                callStartMs = if (isTriggerCall) callStartMs else row.callDateMs,
                 callEndMs = if (isTriggerCall) callEndMs else row.callDateMs + row.durationSec * 1000L,
                 waitForRecording = isLastInBatch && row.durationSec > 0 &&
                     (System.currentTimeMillis() - row.callDateMs) < 180_000L
@@ -189,7 +189,7 @@ class RecordingSyncWorker(
             }
         }
 
-        if (hadFailure && runAttemptCount < 2) {
+        if (hadFailure && runAttemptCount < 5) {
             Result.retry()
         } else {
             Result.success()
@@ -296,9 +296,13 @@ class RecordingSyncWorker(
                     put("agentName", agentName)
                     put("batch", JSONArray().put(itemJson))
                 }
+                val authToken = prefs.getAgentToken()
                 val jsonReq = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
                     .post(batchBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .apply {
+                        if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
+                    }
                     .build()
                 httpClient.newCall(jsonReq).execute()
             } else {
@@ -320,9 +324,13 @@ class RecordingSyncWorker(
                     )
                     .build()
 
+                val authToken = prefs.getAgentToken()
                 val mpReq = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
                     .post(multipart)
+                    .apply {
+                        if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
+                    }
                     .build()
                 httpClient.newCall(mpReq).execute()
             }
@@ -340,7 +348,9 @@ class RecordingSyncWorker(
             val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: (directBlobUrl ?: "")
 
             prefs.setLastSyncedCallLogId(row.callLogId)
-            FollowUpReminderScheduler.cancelForPhone(applicationContext, row.number)
+            if (row.durationSec > 0 && row.callType != 3) {
+                FollowUpReminderScheduler.cancelForPhone(applicationContext, row.number)
+            }
 
             val payload = JSONObject().apply {
                 put("id", callId)
@@ -385,9 +395,13 @@ class RecordingSyncWorker(
                 })
             }
 
+            val authToken = PrefsManager(applicationContext).getAgentToken()
             val tokenReq = Request.Builder()
                 .url("${BuildConfig.CRM_BASE_URL}/api/recordings/client-upload")
                 .post(tokenPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .apply {
+                    if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
+                }
                 .build()
 
             val tokenResp = httpClient.newCall(tokenReq).execute()

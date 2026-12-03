@@ -1,20 +1,29 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
-import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
+import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const formData = await request.formData();
     const file = formData.get('file');
     const callId = formData.get('callId')?.toString();
     const callerNumber = formData.get('callerNumber')?.toString() || 'unknown';
-    const agentId = formData.get('agentId')?.toString() || 'agent';
+    const agentId = formData.get('agentId')?.toString() || auth.user.id;
 
     if (!(file instanceof File)) {
       return NextResponse.json(
         { success: false, error: 'Audio file field "file" is required.' },
         { status: 400 }
       );
+    }
+
+    const check = validateUploadFile(file, 'audio');
+    if (!check.ok) {
+      return NextResponse.json({ success: false, error: check.error }, { status: 400 });
     }
 
     if (!process.env.BLOB_READ_WRITE_TOKEN) {
@@ -25,24 +34,28 @@ export async function POST(request: Request) {
     }
 
     const cleanPhone = callerNumber.replace(/[^\d+]/g, '') || 'unknown';
-    const ext = file.name.split('.').pop() || 'm4a';
-    const safeAgent = agentId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const pathname = `recordings/${safeAgent}/${Date.now()}_${cleanPhone}.${ext}`;
+    const safeAgent = sanitizePathSegment(agentId, 'agent');
+    const pathname = `recordings/${safeAgent}/${Date.now()}_${cleanPhone}.${check.ext}`;
 
     const blob = await put(pathname, file, {
       access: 'public',
       addRandomSuffix: true,
-      contentType: file.type || 'audio/mp4',
+      contentType: check.contentType,
     });
 
     if (callId && hasDatabaseConfigured()) {
       await ensureDbReady();
       const sql = getSql();
-      await sql`
+      const rows = (await sql`
         UPDATE crm_calls
         SET recording_url = ${blob.url}, has_recording = true
         WHERE id = ${callId}
-      `;
+        RETURNING *
+      `) as Record<string, unknown>[];
+      if (rows[0]) {
+        await syncLeadAndCallLink(sql, mapCallRow(rows[0]));
+      }
+      await touchDataSyncVersion(sql);
     }
 
     return NextResponse.json({

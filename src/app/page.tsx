@@ -18,7 +18,7 @@ import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/componen
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import ProfileDrawer from '@/components/ProfileDrawer';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
-import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange, getIstNowParts, toIstIsoDate } from '@/lib/dateFilter';
 import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { getWebPushStatus, isAndroidCompanionWrapper, subscribeToWebPush } from '@/lib/pushClient';
@@ -71,6 +71,10 @@ export default function HomePage() {
   leadsRef.current = leads;
   const callsRef = useRef<CallLog[]>(calls);
   callsRef.current = calls;
+  const pendingSyncQueueRef = useRef<CallLog[]>(pendingSyncQueue);
+  pendingSyncQueueRef.current = pendingSyncQueue;
+  const authTokenRef = useRef<string | null>(null);
+  const lastLocalMutationAtRef = useRef<number>(0);
   const isPostCallOpenRef = useRef(false);
   isPostCallOpenRef.current = isPostCallModalOpen;
   const agentStatusRef = useRef<PresenceStatus>(agentStatus);
@@ -136,7 +140,17 @@ export default function HomePage() {
         const matched = (data.users as CRMUser[]).find(
           (u) => u.id === activeSessionId && u.isActive
         );
-        if (matched) setCurrentUser(matched);
+        if (matched) {
+          setCurrentUser(matched);
+        } else {
+          // User was deactivated or removed -> force logout cleanly
+          setCurrentUser(null);
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+        }
       }
     }
     if (Array.isArray(data.leads)) {
@@ -148,9 +162,16 @@ export default function HomePage() {
       }
     }
     if (Array.isArray(data.calls)) {
-      setCalls(data.calls as CallLog[]);
+      const pending = pendingSyncQueueRef.current;
+      const cloudCalls = data.calls as CallLog[];
+      const cloudIds = new Set(cloudCalls.map((c) => c.id));
+      const mergedCalls =
+        pending.length > 0
+          ? [...pending.filter((p) => !cloudIds.has(p.id)), ...cloudCalls]
+          : cloudCalls;
+      setCalls(mergedCalls);
       try {
-        localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(data.calls));
+        localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(mergedCalls));
       } catch {
         // ignore
       }
@@ -179,6 +200,10 @@ export default function HomePage() {
       const res = await fetch('/api/crm/bootstrap', { cache: 'no-store' });
       const data = res.ok ? await res.json() : null;
       if (reloadIfNewerBuild(data?.buildId, forceReload)) return;
+      if (res.status === 401) {
+        setCurrentUser(null);
+        return;
+      }
       if (!data?.success || data.source !== 'postgres') return;
       applyCloudPayload(data, activeSessionId);
     } catch {
@@ -189,6 +214,8 @@ export default function HomePage() {
   const syncPulseFromCloud = async () => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (!currentUserRef.current) return;
+      if (Date.now() - lastLocalMutationAtRef.current < 4000) return;
       if (dataVersionRef.current <= 0) {
         await refreshFromCloud(currentUserRef.current?.id);
         return;
@@ -196,6 +223,10 @@ export default function HomePage() {
       const res = await fetch(`/api/crm/sync-pulse?since=${dataVersionRef.current}`, {
         cache: 'no-store',
       });
+      if (res.status === 401) {
+        setCurrentUser(null);
+        return;
+      }
       const data = res.ok ? await res.json() : null;
       if (reloadIfNewerBuild(data?.buildId)) return;
       if (!data?.success || data.source !== 'postgres') return;
@@ -242,29 +273,29 @@ export default function HomePage() {
   };
 
   const apiSyncJson = async (url: string, method: 'POST' | 'PATCH', payload: unknown) => {
+    lastLocalMutationAtRef.current = Date.now();
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      await fetch(url, {
+      const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        if (err?.error) showToast(String(err.error));
+      }
     } catch {
       // Keep local state optimistic; offline queue handles retry for calls
     }
   };
 
-  // Hydrate from localStorage first, then sync live shared data from Neon Postgres & poll every 15s
+  // Hydrate from localStorage first, verify signed session cookie, then sync live shared data
   useEffect(() => {
     const now = new Date();
-    const weekAgo = new Date(now);
-    weekAgo.setDate(weekAgo.getDate() - 7);
-    const fmtLocalIso = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-    setCustomFrom(fmtLocalIso(weekAgo));
-    setCustomTo(fmtLocalIso(now));
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    setCustomFrom(toIstIsoDate(weekAgo));
+    setCustomTo(toIstIsoDate(now));
 
     let activeSessionId: string | null = null;
     try {
@@ -318,7 +349,39 @@ export default function HomePage() {
       setHydrated(true);
     }
 
-    refreshFromCloud(activeSessionId);
+    (async () => {
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+        const meJson = meRes.ok ? await meRes.json().catch(() => null) : null;
+        if (meJson?.authenticated && meJson.user) {
+          const authUser = meJson.user as CRMUser;
+          authTokenRef.current = meJson.token ? String(meJson.token) : null;
+          setCurrentUser(authUser);
+          try {
+            localStorage.setItem(SESSION_STORAGE_KEY, authUser.id);
+          } catch {
+            // ignore
+          }
+          const bridge = (window as unknown as {
+            HoasAndroidBridge?: { setAgentSessionWithToken?: (id: string, name: string, token: string) => void };
+          }).HoasAndroidBridge;
+          if (authTokenRef.current) {
+            bridge?.setAgentSessionWithToken?.(authUser.id, authUser.name, authTokenRef.current);
+          }
+          await refreshFromCloud(authUser.id);
+        } else if (meJson && meJson.authenticated === false) {
+          setCurrentUser(null);
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        if (activeSessionId) refreshFromCloud(activeSessionId);
+      }
+    })();
 
     const intervalId = setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -676,12 +739,45 @@ export default function HomePage() {
             return next;
           });
         }
-        setPendingSyncQueue([]);
-        localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
+        setPendingSyncQueue((prev) => {
+          const syncedIds = new Set(queueToSync.map((q) => q.id));
+          const nextQueue = prev.filter((item) => !syncedIds.has(item.id));
+          try {
+            if (nextQueue.length > 0) {
+              localStorage.setItem(SYNC_QUEUE_STORAGE_KEY, JSON.stringify(nextQueue));
+            } else {
+              localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
+            }
+          } catch {
+            // ignore
+          }
+          return nextQueue;
+        });
         showToast(`Synced ${queueToSync.length} call record(s) to cloud.`);
+      } else {
+        setPendingSyncQueue((prev) => {
+          const prevIds = new Set(prev.map((p) => p.id));
+          const merged = [...prev, ...queueToSync.filter((q) => !prevIds.has(q.id))];
+          try {
+            localStorage.setItem(SYNC_QUEUE_STORAGE_KEY, JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          return merged;
+        });
+        showToast('Cloud sync delayed — saved locally and will retry.');
       }
     } catch {
-      // keep queued for next online event
+      setPendingSyncQueue((prev) => {
+        const prevIds = new Set(prev.map((p) => p.id));
+        const merged = [...prev, ...queueToSync.filter((q) => !prevIds.has(q.id))];
+        try {
+          localStorage.setItem(SYNC_QUEUE_STORAGE_KEY, JSON.stringify(merged));
+        } catch {
+          // ignore
+        }
+        return merged;
+      });
     }
   };
 
@@ -690,14 +786,12 @@ export default function HomePage() {
     const handleOnline = () => {
       setIsOnline(true);
       setAgentStatus('online');
-      setPendingSyncQueue((prev) => {
-        if (prev.length > 0) {
-          flushSyncQueue(prev, currentUser);
-        } else {
-          showToast('Back online.');
-        }
-        return prev;
-      });
+      const queued = pendingSyncQueueRef.current;
+      if (queued.length > 0) {
+        void flushSyncQueue(queued, currentUserRef.current);
+      } else {
+        showToast('Back online.');
+      }
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -757,7 +851,8 @@ export default function HomePage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleLogin = (user: CRMUser) => {
+  const handleLogin = (user: CRMUser, token?: string) => {
+    authTokenRef.current = token ?? null;
     setCurrentUser(user);
     setAgentStatus('online');
     setActiveTab('dashboard');
@@ -766,19 +861,32 @@ export default function HomePage() {
     } catch {
       // ignore
     }
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: {
+        setAgentSession?: (id: string, name: string) => void;
+        setAgentSessionWithToken?: (id: string, name: string, token: string) => void;
+      };
+    }).HoasAndroidBridge;
+    bridge?.setAgentSession?.(user.id, user.name);
+    if (token) {
+      bridge?.setAgentSessionWithToken?.(user.id, user.name, token);
+    }
+    void refreshFromCloud(user.id);
     sendPresenceHeartbeat('online', user.id);
     showToast(`Signed in as ${user.name} (${user.role === 'admin' ? 'Admin' : 'Employee'})`);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const prevUserId = currentUser?.id;
     if (prevUserId) {
       sendPresenceHeartbeat('offline', prevUserId);
     }
+    authTokenRef.current = null;
     setCurrentUser(null);
     setActiveTab('dashboard');
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      await fetch('/api/auth/logout', { method: 'POST' });
     } catch {
       // ignore
     }
@@ -1154,10 +1262,15 @@ export default function HomePage() {
       });
       const json = res.ok ? await res.json() : null;
       if (json?.success && json.data) {
-        persistInvoiceRequests([
-          json.data as InvoiceRequest,
-          ...nextList.filter((r) => r.id !== newReq.id),
-        ]);
+        setInvoiceRequests((prev) => {
+          const next = [json.data as InvoiceRequest, ...prev.filter((r) => r.id !== newReq.id)];
+          try {
+            localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
     } catch {
       // optimistic state kept
@@ -1169,11 +1282,20 @@ export default function HomePage() {
     paymentRef?: string,
     file?: File
   ): Promise<{ paymentScreenshotUrl?: string; paymentScreenshotName?: string } | null> => {
+    lastLocalMutationAtRef.current = Date.now();
     const cleanRef = paymentRef !== undefined ? paymentRef.trim() : undefined;
     if (cleanRef !== undefined) {
-      persistLeads(
-        leads.map((l) => (l.id === leadId ? { ...l, paymentRef: cleanRef || undefined } : l))
-      );
+      setLeads((prev) => {
+        const next = prev.map((l) =>
+          l.id === leadId ? { ...l, paymentRef: cleanRef || undefined } : l
+        );
+        try {
+          localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
     }
 
     const formData = new FormData();
@@ -1186,43 +1308,85 @@ export default function HomePage() {
         method: 'POST',
         body: formData,
       });
-      const json = await res.json();
+      const rawText = await res.text();
+      let json: {
+        success?: boolean;
+        error?: string;
+        data?: Lead | null;
+        paymentScreenshotUrl?: string;
+        paymentScreenshotName?: string;
+      } | null = null;
+      if (rawText) {
+        try {
+          json = JSON.parse(rawText);
+        } catch {
+          json = null;
+        }
+      }
       if (!res.ok || !json?.success) {
-        showToast(json?.error || 'Failed to save payment proof.');
+        const msg =
+          res.status === 413
+            ? 'Screenshot file is too large.'
+            : json?.error || 'Failed to save payment proof.';
+        showToast(msg);
         return null;
       }
 
       const updatedLead = json.data as Lead | null;
       if (updatedLead) {
-        persistLeads(leads.map((l) => (l.id === leadId ? updatedLead : l)));
+        setLeads((prev) => {
+          const next = prev.map((l) => (l.id === leadId ? updatedLead : l));
+          try {
+            localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       } else if (json.paymentScreenshotUrl) {
-        persistLeads(
-          leads.map((l) =>
+        const shotUrl = json.paymentScreenshotUrl;
+        const shotName = json.paymentScreenshotName;
+        setLeads((prev) => {
+          const next = prev.map((l) =>
             l.id === leadId
               ? {
                   ...l,
                   paymentRef: cleanRef ?? l.paymentRef,
-                  paymentScreenshotUrl: json.paymentScreenshotUrl,
-                  paymentScreenshotName: json.paymentScreenshotName,
+                  paymentScreenshotUrl: shotUrl,
+                  paymentScreenshotName: shotName,
                 }
               : l
-          )
-        );
+          );
+          try {
+            localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
 
       if (cleanRef !== undefined || json.paymentScreenshotUrl) {
-        persistInvoiceRequests(
-          invoiceRequests.map((r) =>
+        const shotUrl = json.paymentScreenshotUrl;
+        const shotName = json.paymentScreenshotName;
+        setInvoiceRequests((prev) => {
+          const next = prev.map((r) =>
             r.leadId === leadId
               ? {
                   ...r,
                   paymentRef: cleanRef ?? r.paymentRef,
-                  paymentScreenshotUrl: json.paymentScreenshotUrl ?? r.paymentScreenshotUrl,
-                  paymentScreenshotName: json.paymentScreenshotName ?? r.paymentScreenshotName,
+                  paymentScreenshotUrl: shotUrl ?? r.paymentScreenshotUrl,
+                  paymentScreenshotName: shotName ?? r.paymentScreenshotName,
                 }
               : r
-          )
-        );
+          );
+          try {
+            localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
 
       showToast(
@@ -1241,60 +1405,90 @@ export default function HomePage() {
   const handleUploadInvoice = async (requestId: string, file: File, markSent = false) => {
     const activeUser = currentUserRef.current;
     if (!activeUser) return;
+    lastLocalMutationAtRef.current = Date.now();
     const formData = new FormData();
     formData.append('file', file);
     formData.append('requestId', requestId);
     formData.append('uploadedBy', activeUser.name);
     formData.append('markSent', markSent ? 'true' : 'false');
 
-    const res = await fetch('/api/invoices/upload', {
-      method: 'POST',
-      body: formData,
-    });
-    const json = await res.json();
-    if (!res.ok || !json?.success) {
-      showToast(json?.error || 'Failed to upload invoice.');
-      return;
-    }
-    const updated = json.data as InvoiceRequest | null;
-    if (updated) {
-      persistInvoiceRequests(
-        invoiceRequests.map((r) => (r.id === requestId ? updated : r))
-      );
-    } else {
-      persistInvoiceRequests(
-        invoiceRequests.map((r) =>
+    try {
+      const res = await fetch('/api/invoices/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const rawText = await res.text();
+      let json: {
+        success?: boolean;
+        error?: string;
+        data?: InvoiceRequest | null;
+        invoiceUrl?: string;
+        invoiceFileName?: string;
+      } | null = null;
+      if (rawText) {
+        try {
+          json = JSON.parse(rawText);
+        } catch {
+          json = null;
+        }
+      }
+      if (!res.ok || !json?.success) {
+        showToast(
+          res.status === 413
+            ? 'Invoice file is too large.'
+            : json?.error || 'Failed to upload invoice.'
+        );
+        return;
+      }
+      const updated = json.data as InvoiceRequest | null;
+      setInvoiceRequests((prev) => {
+        const next = prev.map((r) =>
           r.id === requestId
-            ? {
+            ? updated ?? {
                 ...r,
-                status: markSent ? 'sent' : 'uploaded',
-                invoiceUrl: json.invoiceUrl,
-                invoiceFileName: json.invoiceFileName,
+                status: markSent ? ('sent' as const) : ('uploaded' as const),
+                invoiceUrl: json?.invoiceUrl,
+                invoiceFileName: json?.invoiceFileName,
                 uploadedBy: activeUser.name,
                 updatedAt: new Date().toISOString(),
               }
             : r
-        )
+        );
+        try {
+          localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      showToast(
+        markSent
+          ? 'Invoice uploaded & marked as Sent to customer.'
+          : 'Invoice uploaded! Ready to send to customer.'
       );
+    } catch {
+      showToast('Network error uploading invoice.');
     }
-    showToast(
-      markSent
-        ? 'Invoice uploaded & marked as Sent to customer.'
-        : 'Invoice uploaded! Ready to send to customer.'
-    );
   };
 
   const handleMarkInvoiceSent = async (requestId: string) => {
     const activeUser = currentUserRef.current;
+    lastLocalMutationAtRef.current = Date.now();
     const nowIso = new Date().toISOString();
     const sentBy = activeUser?.name || 'Admin / Accounts';
-    persistInvoiceRequests(
-      invoiceRequests.map((r) =>
+    setInvoiceRequests((prev) => {
+      const next = prev.map((r) =>
         r.id === requestId
-          ? { ...r, status: 'sent', sentBy, sentAt: nowIso, updatedAt: nowIso }
+          ? { ...r, status: 'sent' as const, sentBy, sentAt: nowIso, updatedAt: nowIso }
           : r
-      )
-    );
+      );
+      try {
+        localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
     showToast('Reported: Invoice Sent to customer.');
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -1305,9 +1499,17 @@ export default function HomePage() {
       });
       const json = res.ok ? await res.json() : null;
       if (json?.success && json.data) {
-        persistInvoiceRequests(
-          invoiceRequests.map((r) => (r.id === requestId ? (json.data as InvoiceRequest) : r))
-        );
+        setInvoiceRequests((prev) => {
+          const next = prev.map((r) =>
+            r.id === requestId ? (json.data as InvoiceRequest) : r
+          );
+          try {
+            localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
     } catch {
       // optimistic state kept
@@ -1412,20 +1614,14 @@ export default function HomePage() {
     }, 1200);
   };
 
-  const getTodayDateStr = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate()
-    ).padStart(2, '0')}`;
-  };
+  const getTodayDateStr = () => toIstIsoDate(new Date());
 
   const handleCheckIn = () => {
     const now = new Date();
-    const todayStr = getTodayDateStr();
+    const { iso: todayStr, hours, minutes: istMin } = getIstNowParts(now);
     if (attendanceRecords.some((r) => r.userId === currentUser.id && r.date === todayStr)) return;
-    // Shift starts at 9:30 AM -> > 9:30 AM is Late
-    const minutes = now.getHours() * 60 + now.getMinutes();
-    const isLate = minutes > 9 * 60 + 30;
+    // Shift starts at 9:30 AM IST -> > 9:30 AM IST is Late
+    const isLate = hours * 60 + istMin > 9 * 60 + 30;
     const rec: AttendanceRecord = {
       id: `att-${Date.now()}`,
       userId: currentUser.id,
@@ -1555,7 +1751,15 @@ export default function HomePage() {
       designation: updates.designation || undefined,
     };
     setCurrentUser(updatedUser);
-    persistUsers(users.map((u) => (u.id === active.id ? updatedUser : u)));
+    setUsers((prev) => {
+      const next = prev.map((u) => (u.id === active.id ? updatedUser : u));
+      try {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
     showToast('Profile details saved & synced.');
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -1573,7 +1777,15 @@ export default function HomePage() {
       if (json?.success && json.data) {
         const saved = json.data as CRMUser;
         setCurrentUser(saved);
-        persistUsers(users.map((u) => (u.id === active.id ? saved : u)));
+        setUsers((prev) => {
+          const next = prev.map((u) => (u.id === active.id ? saved : u));
+          try {
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
     } catch {
       // optimistic state kept
@@ -1773,7 +1985,7 @@ export default function HomePage() {
           <RunoFollowUpView
             currentUser={currentUser}
             leads={visibleLeads}
-            calls={visibleCalls}
+            calls={calls}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
             onRescheduleFollowUp={handleRescheduleFollowUp}
@@ -1839,6 +2051,36 @@ export default function HomePage() {
         )}
         {isAdmin && activeTab === 'cloud' && <CloudSyncSettingsView />}
         {activeTab === 'mobile_guide' && <AndroidAppGuideView />}
+        {/* Fallback dashboard if non-admin hits admin-only tab URL */}
+        {!isAdmin &&
+          (activeTab === 'team' ||
+            activeTab === 'analytics' ||
+            activeTab === 'missed' ||
+            activeTab === 'users' ||
+            activeTab === 'cloud') && (
+            <RunoDashboard
+              currentUser={currentUser}
+              users={users}
+              leads={visibleLeads}
+              calls={visibleCalls}
+              dateRange={dateRange}
+              onChangeDateRange={setDateRange}
+              customFrom={customFrom}
+              onChangeCustomFrom={setCustomFrom}
+              customTo={customTo}
+              onChangeCustomTo={setCustomTo}
+              isOnline={isOnline}
+              agentStatus={agentStatus}
+              pendingSyncCount={pendingSyncQueue.length}
+              onManualSync={handleManualSync}
+              onNavigate={handleDashboardNavigate}
+              onCallLead={handleStartSimCall}
+              onViewHistory={(t) => setHistoryTarget(t)}
+              invoiceRequests={invoiceRequests}
+              onUploadInvoice={handleUploadInvoice}
+              onMarkInvoiceSent={handleMarkInvoiceSent}
+            />
+          )}
       </main>
 
       {/* Post-Call Modal */}
@@ -1890,9 +2132,27 @@ export default function HomePage() {
         }}
         onUpdateProfile={handleUpdateProfile}
         onUploadPhoto={handleUploadProfilePhoto}
-        onChangePassword={async (newPwd) => {
-          handleResetPassword(currentUser.id, newPwd);
-          setCurrentUser({ ...currentUser, password: newPwd });
+        onChangePassword={async (newPwd, curPwd) => {
+          lastLocalMutationAtRef.current = Date.now();
+          try {
+            const res = await fetch('/api/users', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: currentUser.id,
+                password: newPwd,
+                currentPassword: curPwd,
+              }),
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) {
+              return { ok: false, error: json?.error || 'Could not update password.' };
+            }
+            showToast('Password updated.');
+            return { ok: true };
+          } catch {
+            return { ok: false, error: 'Network error updating password.' };
+          }
         }}
         onLogout={handleLogout}
       />

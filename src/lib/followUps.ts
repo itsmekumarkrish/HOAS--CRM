@@ -21,10 +21,12 @@ export interface FollowUpAlertItem {
 }
 
 export function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
 }
 
 export function normalizePhone10(phone: string): string {
@@ -108,11 +110,15 @@ export function computeFollowUpItems(
       );
     })
     .map((l) => {
-      const date = l.nextFollowUp?.date || todayStr;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(l.nextFollowUp?.date || '')
+        ? (l.nextFollowUp?.date as string)
+        : todayStr;
       const rawTime = l.nextFollowUp?.time || '11:00 AM';
-      const [y, m, d] = date.split('-').map(Number);
       const { hours, minutes } = parseTimeTo24h(rawTime);
-      const scheduledAtMs = new Date(y, (m || 1) - 1, d || 1, hours, minutes, 0, 0).getTime();
+      const hh = String(hours).padStart(2, '0');
+      const mm = String(minutes).padStart(2, '0');
+      const parsedMs = Date.parse(`${date}T${hh}:${mm}:00+05:30`);
+      const scheduledAtMs = Number.isFinite(parsedMs) ? parsedMs : nowMs;
 
       const phoneKey = normalizePhone10(l.phone);
       const matchingCalls = phoneKey ? callsByPhone.get(phoneKey) ?? [] : [];

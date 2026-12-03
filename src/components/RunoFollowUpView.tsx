@@ -237,14 +237,15 @@ export default function RunoFollowUpView({
         );
   }, [currentUser, dynamicFollowUps]);
 
-  // Count follow-ups per date
+  // Count follow-ups per date, matching how Today merges prior-day overdue alerts
   const countByDate = useMemo(() => {
     const map: Record<string, number> = {};
     for (const f of scopedFollowUps) {
-      map[f.date] = (map[f.date] || 0) + 1;
+      const displayDate = f.status === 'overdue' && f.date < todayStr ? todayStr : f.date;
+      map[displayDate] = (map[displayDate] || 0) + 1;
     }
     return map;
-  }, [scopedFollowUps]);
+  }, [scopedFollowUps, todayStr]);
 
   const summaryCounts = useMemo(() => {
     let overdue = 0;

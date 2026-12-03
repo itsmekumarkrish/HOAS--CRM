@@ -37,6 +37,9 @@ export async function sendWebPushToTargets(
   if (!hasDatabaseConfigured() || !ensureVapidConfigured()) {
     return { sent: 0, failed: 0 };
   }
+  if (!filter.userId && !filter.userName && !filter.role) {
+    return { sent: 0, failed: 0 };
+  }
 
   const sql = getSql();
   const rows = (await sql`
@@ -53,7 +56,7 @@ export async function sendWebPushToTargets(
       return true;
     }
     if (filter.role && String(r.user_role) === filter.role) return true;
-    return !filter.userId && !filter.userName && !filter.role;
+    return false;
   });
 
   if (matching.length === 0) {

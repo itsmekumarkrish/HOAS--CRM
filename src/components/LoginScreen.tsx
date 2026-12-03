@@ -5,39 +5,46 @@ import { Lock, User, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
 import { CRMUser } from '@/types/crm';
 
 interface LoginScreenProps {
-  users: CRMUser[];
-  onLogin: (user: CRMUser) => void;
+  users?: CRMUser[];
+  onLogin: (user: CRMUser, token?: string) => void;
 }
 
-export default function LoginScreen({ users, onLogin }: LoginScreenProps) {
+export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
 
     const cleanUser = username.trim().toLowerCase();
-    const matched = users.find(
-      (u) =>
-        u.username.toLowerCase() === cleanUser &&
-        (u.password === password ||
-          (cleanUser === 'admin' && (password === 'admin123' || password === 'AdminMysuru2003')))
-    );
-
-    if (!matched) {
-      setError('Invalid username or password. Please check with your Admin.');
+    if (!cleanUser || !password) {
+      setError('Enter your username and password.');
       return;
     }
 
-    if (!matched.isActive) {
-      setError('This account has been deactivated by the Admin.');
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUser, password }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success || !json.user) {
+        setError(json?.error || 'Invalid username or password. Please check with your Admin.');
+        return;
+      }
+      onLogin(json.user as CRMUser, json.token ? String(json.token) : undefined);
+    } catch {
+      setError('Network error while signing in. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onLogin(matched);
   };
 
   return (
@@ -109,10 +116,11 @@ export default function LoginScreen({ users, onLogin }: LoginScreenProps) {
 
           <button
             type="submit"
-            className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#07122a] text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#07122a] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <LogIn className="w-4 h-4 text-blue-400" />
-            Sign In
+            {isSubmitting ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
       </div>

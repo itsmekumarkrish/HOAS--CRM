@@ -11,7 +11,8 @@ import {
   RunoDisposition,
   UserRole,
 } from '@/types/crm';
-import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
+import { INITIAL_USERS } from '@/lib/mockData';
+import { hashPassword } from '@/lib/password';
 
 type SqlClient = ReturnType<typeof neon>;
 
@@ -245,90 +246,37 @@ export async function ensureDbReady(): Promise<void> {
       ON CONFLICT (key) DO NOTHING
     `;
 
-    // Seed initial data once if crm_users is empty
+    // Indexes for common timestamp, lead, and phone10 lookups
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_timestamp ON crm_calls (timestamp DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_lead_id ON crm_calls (lead_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_phone10 ON crm_calls (RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10))`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_leads_phone10 ON crm_leads (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10))`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_invoices_lead_id ON crm_invoice_requests (lead_id)`;
+
+    // Upgrade any legacy plaintext passwords in Postgres to salted scrypt hashes
+    const legacyUsers = (await sql`
+      SELECT id, password FROM crm_users WHERE password NOT LIKE 'scrypt$%'
+    `) as { id: string; password: string }[];
+    for (const lu of legacyUsers) {
+      await sql`
+        UPDATE crm_users SET password = ${hashPassword(String(lu.password || ''))} WHERE id = ${lu.id}
+      `;
+    }
+
+    // Seed initial Admin user once if crm_users is completely empty
     const userCountRows = (await sql`SELECT COUNT(*)::int AS count FROM crm_users`) as {
       count: number;
     }[];
 
     if ((userCountRows[0]?.count ?? 0) === 0) {
-      for (const u of INITIAL_USERS) {
+      for (const u of INITIAL_USERS.filter((usr) => usr.role === 'admin')) {
         await sql`
           INSERT INTO crm_users (id, name, username, password, role, avatar, target_calls, is_active, created_at)
-          VALUES (${u.id}, ${u.name}, ${u.username}, ${u.password}, ${u.role}, ${u.avatar}, ${u.targetCalls}, ${u.isActive}, ${u.createdAt})
-          ON CONFLICT (id) DO NOTHING
-        `;
-      }
-
-      for (const l of INITIAL_LEADS) {
-        await sql`
-          INSERT INTO crm_leads (
-            id, name, phone, email, property_interest, budget, disposition, status,
-            source, assigned_agent, tags, created_at, last_call_timestamp,
-            next_follow_up, has_recording, total_calls_count
-          )
-          VALUES (
-            ${l.id},
-            ${l.name},
-            ${l.phone},
-            ${l.email ?? null},
-            ${l.propertyInterest ?? ''},
-            ${l.budget ?? ''},
-            ${l.disposition ?? null},
-            ${l.status ?? 'new'},
-            ${l.source},
-            ${l.assignedAgent},
-            ${JSON.stringify(l.tags ?? [])}::jsonb,
-            ${l.createdAt},
-            ${l.lastCallTimestamp ?? null},
-            ${l.nextFollowUp ? JSON.stringify(l.nextFollowUp) : null}::jsonb,
-            ${Boolean(l.hasRecording)},
-            ${l.totalCallsCount ?? 0}
-          )
-          ON CONFLICT (id) DO NOTHING
-        `;
-      }
-
-      for (const c of INITIAL_CALL_LOGS) {
-        await sql`
-          INSERT INTO crm_calls (
-            id, lead_id, caller_number, caller_name, callee_number, callee_name,
-            call_type, duration_seconds, timestamp, disposition,
-            next_follow_up_date, next_follow_up_time, note, tags, is_attended,
-            agent_id, agent_name, sim_slot, recording_url, has_recording
-          )
-          VALUES (
-            ${c.id},
-            ${c.leadId ?? null},
-            ${c.callerNumber},
-            ${c.callerName ?? null},
-            ${c.calleeNumber},
-            ${c.calleeName ?? null},
-            ${c.callType},
-            ${c.durationSeconds ?? 0},
-            ${c.timestamp},
-            ${c.disposition ?? null},
-            ${c.nextFollowUpDate ?? null},
-            ${c.nextFollowUpTime ?? null},
-            ${c.note ?? null},
-            ${JSON.stringify(c.tags ?? [])}::jsonb,
-            ${c.isAttended},
-            ${c.agentId},
-            ${c.agentName},
-            ${c.simSlot ?? 1},
-            ${c.recordingUrl ?? null},
-            ${Boolean(c.hasRecording)}
-          )
+          VALUES (${u.id}, ${u.name}, ${u.username}, ${hashPassword(u.password)}, ${u.role}, ${u.avatar}, ${u.targetCalls}, ${u.isActive}, ${u.createdAt})
           ON CONFLICT (id) DO NOTHING
         `;
       }
     }
-
-    // Ensure seeded demo calls don't stay in the future ahead of live synced calls
-    await sql`
-      UPDATE crm_calls
-      SET timestamp = NOW() - INTERVAL '6 hours'
-      WHERE id LIKE 'call-%' AND timestamp > NOW()
-    `;
   })().catch((err) => {
     _schemaPromise = null;
     throw err;
@@ -347,7 +295,7 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     id: String(row.id),
     name: String(row.name),
     username: String(row.username),
-    password: String(row.password),
+    password: '',
     role: (row.role === 'admin' ? 'admin' : 'employee') as UserRole,
     avatar: String(row.avatar || 'US'),
     targetCalls: Number(row.target_calls ?? 100),
@@ -488,13 +436,21 @@ export async function syncLeadAndCallLink(
     return { call, lead: null };
   }
 
-  // Find matching Lead by last 10 phone digits
-  const leadRows = (await sql`
-    SELECT * FROM crm_leads
-    WHERE RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10) = ${phone10}
-    ORDER BY created_at DESC
-    LIMIT 1
-  `) as Record<string, unknown>[];
+  // Match by explicit call.leadId first, then fallback to normalized 10-digit phone
+  let leadRows: Record<string, unknown>[] = [];
+  if (call.leadId) {
+    leadRows = (await sql`
+      SELECT * FROM crm_leads WHERE id = ${call.leadId} LIMIT 1
+    `) as Record<string, unknown>[];
+  }
+  if (!leadRows[0]) {
+    leadRows = (await sql`
+      SELECT * FROM crm_leads
+      WHERE RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10) = ${phone10}
+      ORDER BY created_at DESC
+      LIMIT 1
+    `) as Record<string, unknown>[];
+  }
 
   if (!leadRows[0]) {
     return { call, lead: null };
@@ -560,7 +516,10 @@ export async function syncLeadAndCallLink(
       total_calls_count = ${totalCalls},
       has_recording = ${anyRecording},
       last_call_timestamp = ${latestTs},
-      trust_score = COALESCE(${latestTrust}, crm_leads.trust_score)
+      trust_score = CASE
+        WHEN disposition = 'closed_won' THEN 100
+        ELSE COALESCE(${latestTrust}, crm_leads.trust_score)
+      END
     WHERE id = ${matchedLead.id}
     RETURNING *
   `) as Record<string, unknown>[];

@@ -57,14 +57,15 @@ object RecordingFinder {
         phoneNumber: String?
     ): MatchedRecording? {
         val windowStartSec = (callStartMs - 20_000L) / 1000L
-        val windowEndSec = (System.currentTimeMillis() + 30_000L) / 1000L
+        val boundedEndMs = maxOf(callStartMs, callEndMs) + 30_000L
+        val windowEndSec = boundedEndMs / 1000L
         val lastDigits = phoneNumber?.replace(Regex("[^0-9]"), "")?.takeLast(6)
 
         // 1. Query MediaStore Audio (Android 10-14+ friendly via RELATIVE_PATH + DISPLAY_NAME)
         queryMediaStore(context, windowStartSec, windowEndSec, lastDigits)?.let { return it }
 
         // 2. Recursive fallback scan across all known OEM call recording folders
-        return scanOemDirectories(callStartMs - 20_000L, System.currentTimeMillis() + 30_000L, lastDigits)
+        return scanOemDirectories(callStartMs - 20_000L, boundedEndMs, lastDigits)
     }
 
     private fun queryMediaStore(

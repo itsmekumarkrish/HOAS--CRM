@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
+import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import {
   ensureDbReady,
   getSql,
@@ -10,6 +11,9 @@ import {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const formData = await request.formData();
     const userId = formData.get('userId')?.toString() || '';
     const file = formData.get('file');
@@ -21,16 +25,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const originalName = file.name || 'avatar.png';
+    if (auth.user.role !== 'admin' && auth.user.id !== userId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    const check = validateUploadFile(file, 'image');
+    if (!check.ok) {
+      return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+    }
+
     let photoUrl = '';
 
     if (process.env.BLOB_READ_WRITE_TOKEN) {
-      const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const pathname = `profile-photos/${userId}/${Date.now()}_${safeName}`;
+      const safeUserId = sanitizePathSegment(userId, 'user');
+      const pathname = `profile-photos/${safeUserId}/${Date.now()}_avatar.${check.ext}`;
       const blob = await put(pathname, file, {
         access: 'public',
         addRandomSuffix: true,
-        contentType: file.type || 'image/png',
+        contentType: check.contentType,
       });
       photoUrl = blob.url;
     } else {
@@ -41,8 +53,7 @@ export async function POST(request: Request) {
         );
       }
       const buf = Buffer.from(await file.arrayBuffer());
-      const mime = file.type || 'image/png';
-      photoUrl = `data:${mime};base64,${buf.toString('base64')}`;
+      photoUrl = `data:${check.contentType};base64,${buf.toString('base64')}`;
     }
 
     if (!hasDatabaseConfigured()) {

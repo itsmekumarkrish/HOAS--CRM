@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import {
   ensureDbReady,
   getDataSyncVersion,
@@ -20,6 +21,9 @@ const BUILD_ID =
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const { searchParams } = new URL(request.url);
     const sinceVer = Number(searchParams.get('since') || '0');
 

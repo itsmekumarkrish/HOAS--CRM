@@ -27,15 +27,25 @@ export const POST = handleSchedule(async () => {
   const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
   const nowMs = Date.now();
   const items = computeIstFollowUps(leads, calls, nowMs);
+  const existingDedupe = new Set(
+    ((await sql`SELECT dedupe_key FROM crm_followup_notifications`) as { dedupe_key: string }[]).map(
+      (r) => r.dedupe_key
+    )
+  );
+  const adminNames = new Set(
+    ((await sql`SELECT name FROM crm_users WHERE role = 'admin'`) as { name: string }[]).map((r) =>
+      r.name.trim().toLowerCase()
+    )
+  );
 
   for (const item of items) {
     if (item.completed) continue;
 
     let phase: 'due' | 'missed' | null = null;
-    if (nowMs >= item.scheduledAtMs - 15 * 60 * 1000 && nowMs < item.scheduledAtMs + 15 * 60 * 1000) {
+    if (nowMs >= item.scheduledAtMs - 5 * 60 * 1000 && nowMs < item.scheduledAtMs + 25 * 60 * 1000) {
       phase = 'due';
     } else if (
-      nowMs >= item.scheduledAtMs + 15 * 60 * 1000 &&
+      nowMs >= item.scheduledAtMs + 25 * 60 * 1000 &&
       nowMs <= item.scheduledAtMs + 12 * 3600 * 1000
     ) {
       phase = 'missed';
@@ -43,14 +53,7 @@ export const POST = handleSchedule(async () => {
     if (!phase) continue;
 
     const dedupeKey = `${item.leadId}|${item.date}|${item.time24}|${phase}`;
-    const inserted = (await sql`
-      INSERT INTO crm_followup_notifications (dedupe_key)
-      VALUES (${dedupeKey})
-      ON CONFLICT (dedupe_key) DO NOTHING
-      RETURNING dedupe_key
-    `) as Record<string, unknown>[];
-
-    if (inserted.length === 0) continue;
+    if (existingDedupe.has(dedupeKey)) continue;
 
     const title =
       phase === 'due'
@@ -61,26 +64,40 @@ export const POST = handleSchedule(async () => {
         ? `${item.timeLabel} (${item.phone}) — ${item.note}`
         : `Scheduled at ${item.timeLabel} (${item.phone}) · Still not called (${item.agentName})`;
 
-    // Push to assigned employee + Admin subscribers
-    await Promise.all([
-      sendWebPushToTargets(
-        { userName: item.agentName },
-        {
-          title,
-          body,
-          url: '/?tab=followups',
-          tag: `followup-${item.leadId}-${phase}`,
-        }
-      ),
+    const agentIsAdmin = adminNames.has(item.agentName.trim().toLowerCase());
+    const pushPromises = [
       sendWebPushToTargets(
         { role: 'admin' },
         {
-          title: phase === 'missed' ? `[Admin] Missed: ${item.leadName}` : title,
-          body: `${item.agentName} · ${body}`,
+          title: phase === 'missed' && !agentIsAdmin ? `[Admin] Missed: ${item.leadName}` : title,
+          body: agentIsAdmin ? body : `${item.agentName} · ${body}`,
           url: '/?tab=followups',
           tag: `followup-admin-${item.leadId}-${phase}`,
         }
       ),
-    ]);
+    ];
+    if (!agentIsAdmin) {
+      pushPromises.push(
+        sendWebPushToTargets(
+          { userName: item.agentName },
+          {
+            title,
+            body,
+            url: '/?tab=followups',
+            tag: `followup-${item.leadId}-${phase}`,
+          }
+        )
+      );
+    }
+
+    const results = await Promise.all(pushPromises);
+    const totalSent = results.reduce((sum, r) => sum + (r?.sent || 0), 0);
+    if (totalSent > 0) {
+      await sql`
+        INSERT INTO crm_followup_notifications (dedupe_key)
+        VALUES (${dedupeKey})
+        ON CONFLICT (dedupe_key) DO NOTHING
+      `;
+    }
   }
 });

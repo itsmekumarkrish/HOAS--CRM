@@ -1,0 +1,235 @@
+import crypto from 'crypto';
+import { NextResponse } from 'next/server';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow } from '@/lib/db';
+import { hashPassword, verifyPassword } from '@/lib/password';
+import { CRMUser, UserRole } from '@/types/crm';
+
+export { hashPassword, verifyPassword };
+
+export const SESSION_COOKIE_NAME = 'hoas_session';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function getAuthSecret(): string {
+  const secret =
+    process.env.AUTH_SECRET ||
+    process.env.VAPID_PRIVATE_KEY ||
+    process.env.DATABASE_URL ||
+    '';
+  if (!secret) {
+    throw new Error('AUTH_SECRET is not configured');
+  }
+  return crypto.createHash('sha256').update(`hoas-auth:${secret}`).digest('hex');
+}
+
+export function createSessionToken(user: { id: string; role: UserRole }): string {
+  const now = Date.now();
+  const payload = Buffer.from(
+    JSON.stringify({
+      uid: user.id,
+      role: user.role,
+      iat: now,
+      exp: now + SESSION_TTL_MS,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getAuthSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifySessionToken(token: string): { uid: string; role: UserRole } | null {
+  try {
+    const dotIdx = token.indexOf('.');
+    if (dotIdx <= 0) return null;
+    const payloadB64 = token.slice(0, dotIdx);
+    const sigB64 = token.slice(dotIdx + 1);
+    const expectedSig = crypto
+      .createHmac('sha256', getAuthSecret())
+      .update(payloadB64)
+      .digest('base64url');
+    const a = Buffer.from(sigB64, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return null;
+    }
+    const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      uid?: string;
+      role?: string;
+      exp?: number;
+    };
+    if (!decoded.uid || !decoded.exp || Date.now() > decoded.exp) {
+      return null;
+    }
+    return {
+      uid: String(decoded.uid),
+      role: decoded.role === 'admin' ? 'admin' : 'employee',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function extractTokenFromRequest(request: Request): string | null {
+  const authHeader = request.headers.get('authorization') || '';
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  const cookieHeader = request.headers.get('cookie') || '';
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      return decodeURIComponent(part.slice(eq + 1).trim());
+    }
+  }
+  return null;
+}
+
+export async function getAuthenticatedUser(request: Request): Promise<CRMUser | null> {
+  const token = extractTokenFromRequest(request);
+  if (!token) return null;
+  const parsed = verifySessionToken(token);
+  if (!parsed) return null;
+
+  if (!hasDatabaseConfigured()) {
+    return {
+      id: parsed.uid,
+      name: parsed.role === 'admin' ? 'Admin Manager' : 'Employee',
+      username: parsed.uid,
+      password: '',
+      role: parsed.role,
+      avatar: parsed.role === 'admin' ? 'AM' : 'EM',
+      targetCalls: 100,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  await ensureDbReady();
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT * FROM crm_users WHERE id = ${parsed.uid} AND is_active = TRUE LIMIT 1
+  `) as Record<string, unknown>[];
+
+  if (!rows[0]) return null;
+  return mapUserRow(rows[0]);
+}
+
+export async function requireAuth(
+  request: Request,
+  options?: { adminOnly?: boolean }
+): Promise<{ user: CRMUser; error?: never } | { user?: never; error: NextResponse }> {
+  const user = await getAuthenticatedUser(request);
+  if (!user) {
+    return {
+      error: NextResponse.json(
+        { success: false, error: 'Authentication required' },
+        { status: 401 }
+      ),
+    };
+  }
+  if (options?.adminOnly && user.role !== 'admin') {
+    return {
+      error: NextResponse.json(
+        { success: false, error: 'Admin permission required' },
+        { status: 403 }
+      ),
+    };
+  }
+  return { user };
+}
+
+export function applySessionCookie(response: NextResponse, token: string): void {
+  response.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  });
+}
+
+export function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set(SESSION_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+export function sanitizePathSegment(raw: string, fallback = 'item'): string {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 64);
+  return cleaned || fallback;
+}
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
+const AUDIO_EXTS = new Set(['m4a', 'mp3', 'wav', 'aac', 'ogg', 'webm', '3gp', 'opus']);
+const PDF_EXTS = new Set(['pdf']);
+
+export function validateUploadFile(
+  file: File,
+  kind: 'image' | 'image_or_pdf' | 'audio'
+): { ok: true; ext: string; contentType: string } | { ok: false; error: string } {
+  if (!file || file.size <= 0) {
+    return { ok: false, error: 'Uploaded file is empty.' };
+  }
+
+  const maxBytes = kind === 'audio' ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return {
+      ok: false,
+      error: kind === 'audio' ? 'Audio file exceeds 100MB limit.' : 'File exceeds 10MB limit.',
+    };
+  }
+
+  const rawExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const mime = (file.type || '').toLowerCase();
+
+  // Never serve active HTML/SVG payloads from public Vercel Blob URLs
+  if (mime.includes('svg') || mime.includes('html') || mime.includes('javascript')) {
+    return { ok: false, error: 'Unsupported file type.' };
+  }
+
+  if (kind === 'image') {
+    const ext = IMAGE_EXTS.has(rawExt) ? rawExt : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    if (!IMAGE_EXTS.has(rawExt) && !mime.startsWith('image/')) {
+      return { ok: false, error: 'Only JPG, PNG, or WebP images are allowed.' };
+    }
+    return { ok: true, ext, contentType: mime.startsWith('image/') ? mime : `image/${ext === 'jpg' ? 'jpeg' : ext}` };
+  }
+
+  if (kind === 'image_or_pdf') {
+    const isPdf = PDF_EXTS.has(rawExt) || mime === 'application/pdf';
+    const isImage = IMAGE_EXTS.has(rawExt) || mime.startsWith('image/');
+    if (!isPdf && !isImage) {
+      return { ok: false, error: 'Only PDF, JPG, PNG, or WebP files are allowed.' };
+    }
+    const ext = isPdf ? 'pdf' : IMAGE_EXTS.has(rawExt) ? rawExt : 'jpg';
+    const contentType = isPdf
+      ? 'application/pdf'
+      : mime.startsWith('image/')
+      ? mime
+      : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+    return { ok: true, ext, contentType };
+  }
+
+  // Audio
+  if (rawExt === 'amr' || mime.includes('amr')) {
+    return { ok: false, error: 'AMR audio is not playable in web browsers; upload M4A, MP3, WAV, or WebM.' };
+  }
+  const isAudio = AUDIO_EXTS.has(rawExt) || mime.startsWith('audio/') || mime === 'video/webm';
+  if (!isAudio) {
+    return { ok: false, error: 'Only M4A, MP3, WAV, AAC, OGG, or WebM audio files are allowed.' };
+  }
+  const ext = AUDIO_EXTS.has(rawExt) ? rawExt : 'm4a';
+  const contentType = mime.startsWith('audio/') || mime === 'video/webm' ? mime : 'audio/mp4';
+  return { ok: true, ext, contentType };
+}

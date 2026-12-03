@@ -19,12 +19,93 @@ export const DATE_OPTIONS: { id: DateRangeKey; label: string }[] = [
   { id: 'custom', label: 'Custom Range' },
 ];
 
+export function toIstIsoDate(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+export function getIstNowParts(d: Date = new Date()): {
+  iso: string;
+  year: number;
+  month: number;
+  day: number;
+  hours: number;
+  minutes: number;
+} {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const pick = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const year = pick('year');
+  const month = pick('month');
+  const day = pick('day');
+  const rawHour = pick('hour');
+  const hours = rawHour === 24 ? 0 : rawHour;
+  const minutes = pick('minute');
+  return {
+    iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    year,
+    month,
+    day,
+    hours,
+    minutes,
+  };
+}
+
+function shiftIsoDays(iso: string, deltaDays: number): string {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function startOfIstDayMs(iso: string): number {
+  return Date.parse(`${iso}T00:00:00.000+05:30`);
+}
+
+export function endOfIstDayMs(iso: string): number {
+  return Date.parse(`${iso}T23:59:59.999+05:30`);
+}
+
 export function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  return new Date(startOfIstDayMs(toIstIsoDate(d)));
 }
 
 export function endOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  return new Date(endOfIstDayMs(toIstIsoDate(d)));
+}
+
+export function computeRangeTargetDays(
+  dateRange: DateRangeKey,
+  customFrom: string,
+  customTo: string,
+  now: Date = new Date()
+): number {
+  if (dateRange === 'today' || dateRange === 'yesterday') return 1;
+  if (dateRange === 'week') return 7;
+  if (dateRange === 'month') return 30;
+  if (dateRange === 'last_month') {
+    const { year, month } = getIstNowParts(now);
+    const prevYear = month === 1 ? year - 1 : year;
+    const prevMonth = month === 1 ? 12 : month - 1;
+    return new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+  }
+  if (dateRange === 'all_time') return 60;
+  if (!customFrom || !customTo) return 1;
+  const start = startOfIstDayMs(customFrom);
+  const end = startOfIstDayMs(customTo);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 1;
+  const diff = Math.abs(Math.round((end - start) / (1000 * 60 * 60 * 24)));
+  return Math.max(1, diff + 1);
 }
 
 export function filterCallsByDateRange(
@@ -35,11 +116,11 @@ export function filterCallsByDateRange(
 ): CallLog[] {
   if (dateRange === 'all_time') return calls;
 
-  const now = new Date();
-  const todayStart = startOfDay(now).getTime();
-  const todayEnd = endOfDay(now).getTime();
+  const { iso: todayIso, year, month } = getIstNowParts(new Date());
+  const todayEnd = endOfIstDayMs(todayIso);
 
   if (dateRange === 'today') {
+    const todayStart = startOfIstDayMs(todayIso);
     return calls.filter((c) => {
       const t = new Date(c.timestamp).getTime();
       return t >= todayStart && t <= todayEnd;
@@ -47,10 +128,9 @@ export function filterCallsByDateRange(
   }
 
   if (dateRange === 'yesterday') {
-    const y = new Date(now);
-    y.setDate(y.getDate() - 1);
-    const yStart = startOfDay(y).getTime();
-    const yEnd = endOfDay(y).getTime();
+    const yIso = shiftIsoDays(todayIso, -1);
+    const yStart = startOfIstDayMs(yIso);
+    const yEnd = endOfIstDayMs(yIso);
     return calls.filter((c) => {
       const t = new Date(c.timestamp).getTime();
       return t >= yStart && t <= yEnd;
@@ -58,10 +138,7 @@ export function filterCallsByDateRange(
   }
 
   if (dateRange === 'week') {
-    // Last 7 days including today
-    const w = new Date(now);
-    w.setDate(w.getDate() - 6);
-    const wStart = startOfDay(w).getTime();
+    const wStart = startOfIstDayMs(shiftIsoDays(todayIso, -6));
     return calls.filter((c) => {
       const t = new Date(c.timestamp).getTime();
       return t >= wStart && t <= todayEnd;
@@ -69,9 +146,7 @@ export function filterCallsByDateRange(
   }
 
   if (dateRange === 'month') {
-    const m = new Date(now);
-    m.setDate(m.getDate() - 29);
-    const mStart = startOfDay(m).getTime();
+    const mStart = startOfIstDayMs(shiftIsoDays(todayIso, -29));
     return calls.filter((c) => {
       const t = new Date(c.timestamp).getTime();
       return t >= mStart && t <= todayEnd;
@@ -79,19 +154,27 @@ export function filterCallsByDateRange(
   }
 
   if (dateRange === 'last_month') {
-    const lmStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
-    const lmEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
+    const prevYear = month === 1 ? year - 1 : year;
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+    const lmStart = startOfIstDayMs(`${prevYear}-${String(prevMonth).padStart(2, '0')}-01`);
+    const lmEnd = endOfIstDayMs(
+      `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+    );
     return calls.filter((c) => {
       const t = new Date(c.timestamp).getTime();
       return t >= lmStart && t <= lmEnd;
     });
   }
 
-  // Custom range
-  const [fy, fm, fd] = customFrom.split('-').map(Number);
-  const [ty, tm, td] = customTo.split('-').map(Number);
-  const cStart = new Date(fy, (fm || 1) - 1, fd || 1, 0, 0, 0, 0).getTime();
-  const cEnd = new Date(ty, (tm || 1) - 1, td || 1, 23, 59, 59, 999).getTime();
+  // Custom range (handle reversed customFrom > customTo cleanly)
+  const aStart = startOfIstDayMs(customFrom);
+  const bStart = startOfIstDayMs(customTo);
+  if (!Number.isFinite(aStart) || !Number.isFinite(bStart)) return calls;
+  const fromIso = aStart <= bStart ? customFrom : customTo;
+  const toIso = aStart <= bStart ? customTo : customFrom;
+  const cStart = startOfIstDayMs(fromIso);
+  const cEnd = endOfIstDayMs(toIso);
   return calls.filter((c) => {
     const t = new Date(c.timestamp).getTime();
     return t >= cStart && t <= cEnd;

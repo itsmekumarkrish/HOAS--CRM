@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AttendanceRecord, BreakType, CRMUser } from '@/types/crm';
+import { toIstIsoDate } from '@/lib/dateFilter';
 import UserAvatar from '@/components/UserAvatar';
 
 interface RunoAttendanceViewProps {
@@ -56,16 +57,10 @@ const BREAK_PRESETS: {
     },
   ];
 
-function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 function fmtTime(iso?: string): string {
   if (!iso) return '--:--';
   return new Date(iso).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
@@ -91,7 +86,7 @@ export default function RunoAttendanceView({
   onCheckOut,
 }: RunoAttendanceViewProps) {
   const [now, setNow] = useState(() => new Date());
-  const todayStr = toIsoDate(now);
+  const todayStr = toIstIsoDate(now);
   const isAdmin = currentUser.role === 'admin';
 
   useEffect(() => {
@@ -236,9 +231,8 @@ export default function RunoAttendanceView({
             {!myTodayRecord ? (
               <button
                 type="button"
-                disabled
-                title="Check In is temporarily disabled"
-                className="w-full bg-emerald-500/40 text-white/70 font-bold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 border border-white/10 cursor-not-allowed"
+                onClick={onCheckIn}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 Check In (Start Shift)

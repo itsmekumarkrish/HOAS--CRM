@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hoas-crm-v4';
+const CACHE_NAME = 'hoas-crm-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -66,10 +66,10 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
-          client.focus();
+          await client.focus();
           if ('navigate' in client && targetUrl !== '/') {
             return client.navigate(targetUrl);
           }

@@ -62,18 +62,21 @@ export function computeIstFollowUps(
       );
     })
     .map((l) => {
-      const date = l.nextFollowUp?.date || todayIst;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(l.nextFollowUp?.date || '')
+        ? (l.nextFollowUp?.date as string)
+        : todayIst;
       const rawTime = l.nextFollowUp?.time || '11:00 AM';
       const { hours, minutes } = parseTimeTo24h(rawTime);
       const hh = String(hours).padStart(2, '0');
       const mm = String(minutes).padStart(2, '0');
-      const scheduledAtMs = Date.parse(`${date}T${hh}:${mm}:00+05:30`);
+      const parsedMs = Date.parse(`${date}T${hh}:${mm}:00+05:30`);
+      const scheduledAtMs = Number.isFinite(parsedMs) ? parsedMs : nowMs;
 
       const phoneKey = normalizePhone10(l.phone);
       const matchingCalls = phoneKey ? callsByPhone.get(phoneKey) ?? [] : [];
       const thresholdMs = scheduledAtMs - 15 * 60 * 1000;
       const completed = matchingCalls.some(
-        (c) => new Date(c.timestamp).getTime() >= thresholdMs
+        (c) => (c.durationSeconds || 0) > 0 && new Date(c.timestamp).getTime() >= thresholdMs
       );
 
       return {
@@ -85,7 +88,7 @@ export function computeIstFollowUps(
         time24: `${hh}:${mm}`,
         timeLabel: formatTimeDisplay(rawTime),
         note: l.nextFollowUp?.note || `${l.propertyInterest || 'Customer'} follow-up`,
-        scheduledAtMs: Number.isFinite(scheduledAtMs) ? scheduledAtMs : nowMs,
+        scheduledAtMs,
         completed,
       };
     })

@@ -18,7 +18,7 @@ import {
 import { CallLog, CRMUser, Lead } from '@/types/crm';
 import { formatDuration } from '@/lib/utils';
 import { computeEmployeeReports, isConnectedCall } from '@/lib/employeeStats';
-import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import UserAvatar from '@/components/UserAvatar';
 
@@ -49,30 +49,13 @@ export default function AnalyticsView({
 
   const rangeCalls = filterCallsByDateRange(calls, dateRange, customFrom, customTo);
   const activeRangeLabel = DATE_OPTIONS.find((o) => o.id === dateRange)?.label ?? 'Today';
-
-  const customDays = (() => {
-    if (!customFrom || !customTo) return 1;
-    const diff = Math.round(
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    return Math.max(1, diff + 1);
-  })();
-
-  const targetDays =
-    dateRange === 'today' || dateRange === 'yesterday'
-      ? 1
-      : dateRange === 'week'
-      ? 7
-      : dateRange === 'month' || dateRange === 'last_month'
-      ? 30
-      : dateRange === 'all_time'
-      ? 60
-      : customDays;
+  const targetDays = computeRangeTargetDays(dateRange, customFrom, customTo);
 
   const totalCalls = rangeCalls.length;
   const connectedCalls = rangeCalls.filter(isConnectedCall);
   const incomingCalls = rangeCalls.filter((c) => c.callType === 'incoming');
   const outgoingCalls = rangeCalls.filter((c) => c.callType === 'outgoing');
+  const missedCallsOnly = rangeCalls.filter((c) => c.callType === 'missed');
   const notConnectedCalls = rangeCalls.filter((c) => !isConnectedCall(c));
 
   const totalDuration = rangeCalls.reduce((s, c) => s + (c.durationSeconds || 0), 0);
@@ -85,12 +68,10 @@ export default function AnalyticsView({
     rangeCalls,
     leads,
     targetDays,
-    dateRange === 'today'
+    false
   );
 
-  const recordedCalls = rangeCalls
-    .filter((c) => c.hasRecording && c.recordingUrl)
-    .slice(0, 10);
+  const recordedCalls = rangeCalls.filter((c) => c.hasRecording && c.recordingUrl);
 
   const handleExportCsv = () => {
     const headers = [
@@ -252,10 +233,10 @@ export default function AnalyticsView({
                     />
                     <div
                       style={{
-                        width: `${(rangeCalls.filter((c) => c.callType === 'missed').length / totalCalls) * 100}%`,
+                        width: `${(missedCallsOnly.length / totalCalls) * 100}%`,
                       }}
                       className="bg-rose-500"
-                      title={`Missed: ${rangeCalls.filter((c) => c.callType === 'missed').length}`}
+                      title={`Missed: ${missedCallsOnly.length}`}
                     />
                   </>
                 )}
@@ -266,6 +247,9 @@ export default function AnalyticsView({
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Incoming ({incomingCalls.length})
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> Missed ({missedCallsOnly.length})
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Not Connected ({notConnectedCalls.length})

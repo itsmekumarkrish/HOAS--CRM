@@ -36,7 +36,14 @@ class FollowUpSyncWorker(
             val encodedRole = URLEncoder.encode(agentRole, "UTF-8")
             val url = "${BuildConfig.CRM_BASE_URL}/api/followups/agent?agentName=$encodedName&role=$encodedRole"
 
-            val req = Request.Builder().url(url).get().build()
+            val authToken = prefs.getAgentToken()
+            val req = Request.Builder()
+                .url(url)
+                .get()
+                .apply {
+                    if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
+                }
+                .build()
             val resp = httpClient.newCall(req).execute()
             val bodyStr = resp.body?.string() ?: "{}"
             val ok = resp.isSuccessful

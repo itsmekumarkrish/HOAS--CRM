@@ -1,13 +1,20 @@
 import { NextResponse } from 'next/server';
+import { hashPassword, requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_USERS } from '@/lib/mockData';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     if (!hasDatabaseConfigured()) {
-      return NextResponse.json({ success: true, data: INITIAL_USERS });
+      return NextResponse.json({
+        success: true,
+        data: INITIAL_USERS.map((u) => ({ ...u, password: '' })),
+      });
     }
     await ensureDbReady();
     const sql = getSql();
@@ -24,13 +31,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request, { adminOnly: true });
+    if (auth.error) return auth.error;
+
     const body = await request.json();
-    const id = body.id || `user-${Date.now()}`;
+    const id = body.id ? String(body.id).trim() : `user-${Date.now()}`;
     const name = String(body.name || '').trim();
     const username = String(body.username || '').trim().toLowerCase();
-    const password = String(body.password || '').trim();
+    const rawPassword = String(body.password || '').trim();
     const role = body.role === 'admin' ? 'admin' : 'employee';
-    const targetCalls = Number(body.targetCalls ?? 100);
+    const rawTarget = Number(body.targetCalls ?? 100);
+    const targetCalls = Number.isFinite(rawTarget) ? Math.max(1, Math.round(rawTarget)) : 100;
     const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
     const createdAt = body.createdAt || new Date().toISOString();
     const phone = body.phone ? String(body.phone).trim() : null;
@@ -38,12 +49,13 @@ export async function POST(request: Request) {
     const designation = body.designation ? String(body.designation).trim() : null;
     const photoUrl = body.photoUrl ? String(body.photoUrl).trim() : null;
 
-    if (!name || !username || !password) {
+    if (!name || !username || !rawPassword) {
       return NextResponse.json(
         { success: false, error: 'Name, username, and password are required.' },
         { status: 400 }
       );
     }
+    const passwordHash = hashPassword(rawPassword);
 
     const avatar =
       body.avatar ||
@@ -64,7 +76,7 @@ export async function POST(request: Request) {
           phone, email, designation, photo_url
         )
         VALUES (
-          ${id}, ${name}, ${username}, ${password}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
+          ${id}, ${name}, ${username}, ${passwordHash}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
           ${phone}, ${email}, ${designation}, ${photoUrl}
         )
         RETURNING *
@@ -76,7 +88,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: { id, name, username, password, role, avatar, targetCalls, isActive, createdAt },
+      data: { id, name, username, password: '', role, avatar, targetCalls, isActive, createdAt },
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create user';
@@ -86,10 +98,19 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const id = String(body.id || '');
     if (!id) {
       return NextResponse.json({ success: false, error: 'User id is required.' }, { status: 400 });
+    }
+
+    const isAdmin = auth.user.role === 'admin';
+    const isSelf = auth.user.id === id;
+    if (!isAdmin && !isSelf) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
     if (!hasDatabaseConfigured()) {
@@ -99,20 +120,46 @@ export async function PATCH(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    if (body.role !== undefined) {
+    if (isAdmin && body.role !== undefined) {
       const role = body.role === 'admin' ? 'admin' : 'employee';
       await sql`UPDATE crm_users SET role = ${role} WHERE id = ${id}`;
     }
-    if (body.isActive !== undefined) {
+    if (isAdmin && body.isActive !== undefined) {
       await sql`UPDATE crm_users SET is_active = ${Boolean(body.isActive)} WHERE id = ${id}`;
     }
     if (body.password !== undefined) {
-      await sql`UPDATE crm_users SET password = ${String(body.password)} WHERE id = ${id}`;
+      const nextRaw = String(body.password).trim();
+      if (nextRaw.length < 4) {
+        return NextResponse.json(
+          { success: false, error: 'Password must be at least 4 characters.' },
+          { status: 400 }
+        );
+      }
+      if (!isAdmin) {
+        // Non-admin self-password update must pass currentPassword check via verifyPassword
+        const curRows = (await sql`
+          SELECT password FROM crm_users WHERE id = ${id} LIMIT 1
+        `) as { password?: string }[];
+        const { verifyPassword } = await import('@/lib/password');
+        if (!verifyPassword(String(body.currentPassword || ''), String(curRows[0]?.password || ''))) {
+          return NextResponse.json(
+            { success: false, error: 'Current password is incorrect.' },
+            { status: 400 }
+          );
+        }
+      }
+      await sql`UPDATE crm_users SET password = ${hashPassword(nextRaw)} WHERE id = ${id}`;
     }
-    if (body.name !== undefined) {
+    if (isAdmin && body.name !== undefined) {
       const nextName = String(body.name).trim();
       if (nextName) {
         await sql`UPDATE crm_users SET name = ${nextName} WHERE id = ${id}`;
+      }
+    }
+    if (isAdmin && body.targetCalls !== undefined) {
+      const t = Number(body.targetCalls);
+      if (Number.isFinite(t) && t > 0) {
+        await sql`UPDATE crm_users SET target_calls = ${Math.round(t)} WHERE id = ${id}`;
       }
     }
     if (body.phone !== undefined) {

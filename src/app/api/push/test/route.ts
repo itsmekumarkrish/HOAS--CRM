@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { ensureDbReady } from '@/lib/db';
 import { sendWebPushToTargets } from '@/lib/webPush';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const userId = body.userId ? String(body.userId) : undefined;
-    const userName = body.userName ? String(body.userName) : undefined;
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    const body = await request.json().catch(() => ({}));
+    const userId =
+      auth.user.role === 'admin' && body.userId ? String(body.userId) : auth.user.id;
+    const userName =
+      auth.user.role === 'admin' && body.userName ? String(body.userName) : auth.user.name;
 
     await ensureDbReady();
     const result = await sendWebPushToTargets(

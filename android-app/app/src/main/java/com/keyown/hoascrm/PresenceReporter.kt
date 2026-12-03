@@ -16,16 +16,20 @@ import java.util.concurrent.TimeUnit
 object PresenceReporter {
     private val executor = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .writeTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    fun report(context: Context, status: String) {
+    fun report(context: Context, status: String, onComplete: (() -> Unit)? = null) {
         val prefs = PrefsManager(context)
-        if (!prefs.hasValidAgentSession()) return
+        if (!prefs.hasValidAgentSession()) {
+            onComplete?.invoke()
+            return
+        }
         val agentId = prefs.getAgentId()
+        val token = prefs.getAgentToken()
 
         executor.execute {
             try {
@@ -33,13 +37,17 @@ object PresenceReporter {
                     put("id", agentId)
                     put("liveStatus", status)
                 }
-                val request = Request.Builder()
+                val builder = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/users/presence")
                     .post(payload.toString().toRequestBody(jsonType))
-                    .build()
-                client.newCall(request).execute().close()
+                if (token.isNotBlank()) {
+                    builder.addHeader("Authorization", "Bearer $token")
+                }
+                client.newCall(builder.build()).execute().close()
             } catch (_: Exception) {
                 // Ignore transient offline failures; next heartbeat syncs state
+            } finally {
+                onComplete?.invoke()
             }
         }
     }

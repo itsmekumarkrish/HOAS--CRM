@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getAuthenticatedUser } from '@/lib/auth';
 import {
   ensureDbReady,
   getSql,
@@ -16,16 +17,28 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   try {
+    const authUser = await getAuthenticatedUser(request);
     const { searchParams } = new URL(request.url);
-    const agentName = (searchParams.get('agentName') || '').trim();
-    const role = (searchParams.get('role') || 'employee').trim().toLowerCase();
+    const agentName = authUser ? authUser.name : (searchParams.get('agentName') || '').trim();
+    const role = authUser ? authUser.role : (searchParams.get('role') || 'employee').trim().toLowerCase();
 
     if (!hasDatabaseConfigured()) {
-      return NextResponse.json({ success: true, reminders: [] });
+      return NextResponse.json({ success: true, reminders: [], invoiceAlerts: [] });
     }
 
     await ensureDbReady();
     const sql = getSql();
+    if (!authUser) {
+      if (!agentName || agentName.toLowerCase() === 'telecaller') {
+        return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+      }
+      const userRows = (await sql`
+        SELECT id FROM crm_users WHERE LOWER(name) = LOWER(${agentName}) AND is_active = TRUE LIMIT 1
+      `) as { id: string }[];
+      if (!userRows[0]) {
+        return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+      }
+    }
     const [leadRows, callRows, invoiceRows] = await Promise.all([
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,

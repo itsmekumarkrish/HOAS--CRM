@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
+import { getAuthenticatedUser, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 
@@ -35,18 +36,21 @@ interface SyncCallItem {
 
 export async function POST(request: Request) {
   try {
+    const authUser = await getAuthenticatedUser(request);
     const contentType = request.headers.get('content-type') || '';
     let deviceId = 'web-browser';
-    let agentId = 'admin-1';
-    let agentName = 'Admin Manager';
+    let agentId = authUser?.id || '';
+    let agentName = authUser?.name || '';
     let batch: SyncCallItem[] = [];
 
     // Support both multipart/form-data (Android uploading audio + call JSON) and JSON batch
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
       deviceId = formData.get('deviceId')?.toString() || 'android-device';
-      agentId = formData.get('agentId')?.toString() || 'admin-1';
-      agentName = formData.get('agentName')?.toString() || 'Agent';
+      if (!authUser) {
+        agentId = formData.get('agentId')?.toString() || '';
+        agentName = formData.get('agentName')?.toString() || '';
+      }
 
       const batchRaw = formData.get('batch')?.toString();
       const singleRaw = formData.get('call')?.toString();
@@ -72,26 +76,34 @@ export async function POST(request: Request) {
       }
 
       const audioFile = formData.get('file') || formData.get('recording');
-      if (audioFile instanceof File && process.env.BLOB_READ_WRITE_TOKEN && batch.length > 0) {
-        const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '');
-        const ext = audioFile.name.split('.').pop() || 'm4a';
-        const blob = await put(
-          `recordings/${agentId}/${Date.now()}_${phone || 'call'}.${ext}`,
-          audioFile,
-          {
-            access: 'public',
-            addRandomSuffix: true,
-            contentType: audioFile.type || 'audio/mp4',
-          }
-        );
-        batch[0].recordingUrl = blob.url;
-        batch[0].hasRecording = true;
+      if (audioFile instanceof File && audioFile.size > 0 && batch.length > 0) {
+        const check = validateUploadFile(audioFile, 'audio');
+        if (!check.ok) {
+          return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+        }
+        if (process.env.BLOB_READ_WRITE_TOKEN) {
+          const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '') || 'unknown';
+          const safeAgent = sanitizePathSegment(agentId || 'agent', 'agent');
+          const blob = await put(
+            `recordings/${safeAgent}/${Date.now()}_${phone}.${check.ext}`,
+            audioFile,
+            {
+              access: 'public',
+              addRandomSuffix: true,
+              contentType: check.contentType,
+            }
+          );
+          batch[0].recordingUrl = blob.url;
+          batch[0].hasRecording = true;
+        }
       }
     } else {
       const body = await request.json();
       deviceId = body.deviceId || 'web-browser';
-      agentId = body.agentId || 'admin-1';
-      agentName = body.agentName || 'Agent';
+      if (!authUser) {
+        agentId = body.agentId ? String(body.agentId) : '';
+        agentName = body.agentName ? String(body.agentName) : '';
+      }
       batch = Array.isArray(body.batch) ? body.batch : [];
     }
 
@@ -105,23 +117,30 @@ export async function POST(request: Request) {
     const normalized: CallLog[] = batch.map((item, idx) => {
       const callType: CallLog['callType'] =
         item.callType ?? (item.type === 1 ? 'incoming' : item.type === 3 ? 'missed' : 'outgoing');
-      const durationSeconds =
+      const rawDur =
         item.durationSeconds !== undefined
           ? Number(item.durationSeconds)
-          : parseInt(String(item.duration ?? '0'), 10) || 0;
-      const ringDurationSeconds =
+          : parseInt(String(item.duration ?? '0'), 10);
+      const durationSeconds = Number.isFinite(rawDur) && rawDur >= 0 ? Math.round(rawDur) : 0;
+      const rawRing =
         item.ringDurationSeconds !== undefined
           ? Number(item.ringDurationSeconds)
-          : parseInt(String(item.ringDuration ?? '0'), 10) || 0;
-      const timestamp = item.timestamp
-        ? new Date(item.timestamp).toISOString()
-        : item.date
-        ? new Date(
-            typeof item.date === 'number' || /^\d+$/.test(String(item.date))
-              ? parseInt(String(item.date), 10)
-              : String(item.date)
-          ).toISOString()
-        : new Date().toISOString();
+          : parseInt(String(item.ringDuration ?? '0'), 10);
+      const ringDurationSeconds = Number.isFinite(rawRing) && rawRing >= 0 ? Math.round(rawRing) : 0;
+
+      let parsedDate = new Date();
+      if (item.timestamp) {
+        const d = new Date(item.timestamp);
+        if (Number.isFinite(d.getTime())) parsedDate = d;
+      } else if (item.date) {
+        const d = new Date(
+          typeof item.date === 'number' || /^\d+$/.test(String(item.date))
+            ? parseInt(String(item.date), 10)
+            : String(item.date)
+        );
+        if (Number.isFinite(d.getTime())) parsedDate = d;
+      }
+      const timestamp = parsedDate.toISOString();
 
       return {
         id: item.id || `synced-${Date.now()}-${idx}`,

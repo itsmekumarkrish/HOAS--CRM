@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord, CallLog, CRMUser, PresenceStatus } from '@/types/crm';
 import { PRESENCE_BADGE } from '@/lib/presence';
-import { filterCallsByDateRange } from '@/lib/dateFilter';
+import { filterCallsByDateRange, toIstIsoDate } from '@/lib/dateFilter';
 import {
   getWebPushStatus,
   subscribeToWebPush,
@@ -126,7 +126,10 @@ interface ProfileDrawerProps {
     designation?: string;
   }) => Promise<void> | void;
   onUploadPhoto: (file: File) => Promise<UploadPhotoResult | void> | UploadPhotoResult | void;
-  onChangePassword: (newPassword: string) => Promise<void> | void;
+  onChangePassword: (
+    newPassword: string,
+    currentPassword?: string
+  ) => Promise<{ ok: boolean; error?: string } | void> | { ok: boolean; error?: string } | void;
   onLogout: () => void;
 }
 
@@ -215,11 +218,7 @@ export default function ProfileDrawer({
   ).length;
   const paidCount = todayCalls.filter((c) => c.disposition === 'closed_won').length;
 
-  const now = new Date();
-  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-    2,
-    '0'
-  )}-${String(now.getDate()).padStart(2, '0')}`;
+  const todayIso = toIstIsoDate(new Date());
   const todayAttendance = attendanceRecords.find(
     (r) => r.userId === currentUser.id && r.date === todayIso
   );
@@ -270,8 +269,8 @@ export default function ProfileDrawer({
   };
 
   const handleSavePassword = async () => {
-    if (currentPwd !== currentUser.password) {
-      setPwdError('Current password is incorrect.');
+    if (!currentPwd.trim()) {
+      setPwdError('Enter your current password.');
       return;
     }
     if (newPwd.trim().length < 4) {
@@ -285,7 +284,11 @@ export default function ProfileDrawer({
     setPwdError('');
     setIsSavingPwd(true);
     try {
-      await onChangePassword(newPwd.trim());
+      const res = await onChangePassword(newPwd.trim(), currentPwd);
+      if (res && !res.ok) {
+        setPwdError(res.error || 'Could not update password.');
+        return;
+      }
       setShowPasswordBox(false);
       setCurrentPwd('');
       setNewPwd('');
@@ -641,7 +644,7 @@ export default function ProfileDrawer({
             <p className="text-[11px] text-slate-500 leading-relaxed">
               {pushStatus === 'android_app'
                 ? androidNeedsUpdate
-                  ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.5.0 APK.'
+                  ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.6.0 APK.'
                   : !androidHasNotifyPerm
                   ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
                   : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
@@ -660,7 +663,7 @@ export default function ProfileDrawer({
                   rel="noopener noreferrer"
                   className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
                 >
-                  Download Latest APK (v1.5.2)
+                  Download Latest APK (v1.6.0)
                 </a>
               )}
               {pushStatus === 'android_app' && !androidHasNotifyPerm && (
