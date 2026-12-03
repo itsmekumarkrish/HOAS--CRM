@@ -17,6 +17,7 @@ export default function CallAudioPlayer({
   compact = false,
 }: CallAudioPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [audioError, setAudioError] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.25 | 1.5 | 2>(1);
   const [totalDuration, setTotalDuration] = useState<number>(
@@ -26,6 +27,7 @@ export default function CallAudioPlayer({
 
   const isPlayableAudio = Boolean(
     recordingUrl &&
+      !audioError &&
       (recordingUrl.startsWith('blob:') ||
         recordingUrl.startsWith('data:') ||
         (recordingUrl.startsWith('http') && !recordingUrl.includes('cdn.keyown.com')))
@@ -35,6 +37,7 @@ export default function CallAudioPlayer({
     setTotalDuration(durationSeconds > 0 ? durationSeconds : 0);
     setCurrentTime(0);
     setIsPlaying(false);
+    setAudioError(false);
   }, [durationSeconds, recordingUrl]);
 
   const progressPercent =
@@ -46,14 +49,19 @@ export default function CallAudioPlayer({
     }
   }, [playbackRate]);
 
-  const togglePlay = () => {
+  const togglePlay = async () => {
     if (!isPlayableAudio || !audioRef.current) return;
     if (isPlaying) {
       audioRef.current.pause();
       setIsPlaying(false);
-    } else {
-      audioRef.current.play().catch(() => {});
+      return;
+    }
+    try {
+      await audioRef.current.play();
       setIsPlaying(true);
+    } catch {
+      setIsPlaying(false);
+      setAudioError(true);
     }
   };
 
@@ -101,7 +109,9 @@ export default function CallAudioPlayer({
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-semibold text-slate-600 truncate">
-            {totalDuration === 0
+            {audioError
+              ? 'Recording unavailable — open Edit Call to re-upload audio'
+              : totalDuration === 0
               ? 'No audio — call was not answered (0s)'
               : 'Sample call — no live audio file uploaded'}
           </p>
@@ -124,9 +134,14 @@ export default function CallAudioPlayer({
         <audio
           ref={audioRef}
           src={recordingUrl}
+          preload="metadata"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setTotalDuration(Math.round(d));
+          }}
+          onError={() => {
+            setIsPlaying(false);
+            setAudioError(true);
           }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onEnded={() => {

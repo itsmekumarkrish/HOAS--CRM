@@ -535,8 +535,13 @@ export default function HomePage() {
             nextFollowUpTime: c.nextFollowUpTime,
             note: c.note,
             tags: c.tags,
-            recordingUrl: c.recordingUrl,
-            hasRecording: c.hasRecording,
+            recordingUrl:
+              c.recordingUrl && !c.recordingUrl.startsWith('blob:')
+                ? c.recordingUrl
+                : undefined,
+            hasRecording: Boolean(
+              c.recordingUrl && !c.recordingUrl.startsWith('blob:')
+            ),
             trustScore: c.trustScore,
           })),
         }),
@@ -757,8 +762,11 @@ export default function HomePage() {
         durationSeconds: call.durationSeconds,
         ringDurationSeconds: call.ringDurationSeconds,
         timestamp: call.timestamp,
-        hasRecording: call.hasRecording,
-        recordingUrl: call.recordingUrl,
+        hasRecording: Boolean(call.recordingUrl && !call.recordingUrl.startsWith('blob:')),
+        recordingUrl:
+          call.recordingUrl && !call.recordingUrl.startsWith('blob:')
+            ? call.recordingUrl
+            : undefined,
         disposition: call.disposition,
         trustScore: call.trustScore,
         note: call.note,
@@ -774,7 +782,6 @@ export default function HomePage() {
     const nowIso = new Date().toISOString();
     const targetId = callData.id || postCallPrefill?.id || `call-${Date.now()}`;
     const existingCall = calls.find((c) => c.id === targetId);
-    const shouldRecord = Boolean(callData.recordingUrl);
 
     // Match lead first so leadId & customer profile stay linked immediately
     const cleanTargetPhone = callData.callerNumber.replace(/\D/g, '').slice(-10);
@@ -810,8 +817,16 @@ export default function HomePage() {
       agentId: existingCall?.agentId || currentUser.id,
       agentName: existingCall?.agentName || currentUser.name,
       simSlot: existingCall?.simSlot ?? 1,
-      recordingUrl: callData.recordingUrl ?? existingCall?.recordingUrl,
-      hasRecording: shouldRecord || Boolean(existingCall?.recordingUrl),
+      recordingUrl:
+        callData.recordingUrl && !callData.recordingUrl.startsWith('blob:')
+          ? callData.recordingUrl
+          : existingCall?.recordingUrl && !existingCall.recordingUrl.startsWith('blob:')
+          ? existingCall.recordingUrl
+          : undefined,
+      hasRecording: Boolean(
+        (callData.recordingUrl && !callData.recordingUrl.startsWith('blob:')) ||
+          (existingCall?.recordingUrl && !existingCall.recordingUrl.startsWith('blob:'))
+      ),
       trustScore:
         callData.trustScore !== undefined && callData.trustScore !== null
           ? callData.trustScore

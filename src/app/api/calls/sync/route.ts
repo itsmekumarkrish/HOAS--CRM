@@ -143,8 +143,13 @@ export async function POST(request: Request) {
         agentId,
         agentName,
         simSlot: (item.simSlot === 2 || item.simId === 2 ? 2 : 1) as 1 | 2,
-        recordingUrl: item.recordingUrl || undefined,
-        hasRecording: Boolean(item.hasRecording ?? item.recordingUrl),
+        recordingUrl:
+          item.recordingUrl && !String(item.recordingUrl).startsWith('blob:')
+            ? String(item.recordingUrl)
+            : undefined,
+        hasRecording: Boolean(
+          item.recordingUrl && !String(item.recordingUrl).startsWith('blob:')
+        ),
         trustScore:
           item.trustScore !== undefined &&
           item.trustScore !== null &&

@@ -73,8 +73,10 @@ export async function POST(request: Request) {
     const agentId = String(body.agentId || 'agent-1');
     const agentName = String(body.agentName || 'Rahul Sharma');
     const simSlot = Number(body.simSlot) === 2 ? 2 : 1;
-    const recordingUrl = body.recordingUrl ? String(body.recordingUrl) : null;
-    const hasRecording = Boolean(body.hasRecording ?? recordingUrl);
+    const rawRecordingUrl = body.recordingUrl ? String(body.recordingUrl).trim() : null;
+    const recordingUrl =
+      rawRecordingUrl && !rawRecordingUrl.startsWith('blob:') ? rawRecordingUrl : null;
+    const hasRecording = Boolean(recordingUrl);
     const leadId = body.leadId ? String(body.leadId) : null;
     const rawTrust = body.trustScore;
     const trustScore =

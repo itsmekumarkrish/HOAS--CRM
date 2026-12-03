@@ -194,6 +194,24 @@ export async function ensureDbReady(): Promise<void> {
       WHERE disposition = 'closed_won' AND (trust_score IS NULL OR trust_score = 0)
     `;
 
+    // Clear broken local browser blob: URLs that were previously saved before cloud upload hardening
+    await sql`
+      UPDATE crm_calls
+      SET recording_url = NULL, has_recording = false
+      WHERE recording_url LIKE 'blob:%'
+    `;
+    await sql`
+      UPDATE crm_leads l
+      SET has_recording = false
+      WHERE l.has_recording = true
+        AND NOT EXISTS (
+          SELECT 1 FROM crm_calls c
+          WHERE RIGHT(REGEXP_REPLACE(c.caller_number, '[^0-9]', '', 'g'), 10) =
+                RIGHT(REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g'), 10)
+            AND c.has_recording = true
+        )
+    `;
+
     await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_ref TEXT`;
     await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_screenshot_url TEXT`;
     await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;

@@ -23,6 +23,7 @@ import {
   IndianRupee,
   ShieldCheck,
 } from 'lucide-react';
+import { upload } from '@vercel/blob/client';
 import { LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { getOrdinalLabel } from '@/lib/callSequence';
@@ -159,6 +160,7 @@ export default function RunoPostCallModal({
   const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [recordedUrl, setRecordedUrl] = useState<string | undefined>(prefill?.recordingUrl);
   const [recordedFile, setRecordedFile] = useState<File | null>(null);
+  const [recordingUploadError, setRecordingUploadError] = useState('');
   const [recordedDuration, setRecordedDuration] = useState<number>(prefill?.durationSeconds ?? 0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -192,6 +194,7 @@ export default function RunoPostCallModal({
 
     setRecordedUrl(prefill?.recordingUrl);
     setRecordedFile(null);
+    setRecordingUploadError('');
     setRecordedDuration(prefill?.durationSeconds ?? 0);
     setSelectedDisp(prefill?.disposition ?? (isZeroSecNative ? 'rnr' : null));
     setTrustScore(
@@ -271,6 +274,7 @@ export default function RunoPostCallModal({
   const handleAttachAudioFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setRecordingUploadError('');
     const url = URL.createObjectURL(file);
     setRecordedFile(file);
     setRecordedUrl(url);
@@ -311,6 +315,7 @@ export default function RunoPostCallModal({
       return;
     }
     setTrustError('');
+    setRecordingUploadError('');
     setIsSaving(true);
 
     const finalDuration =
@@ -320,29 +325,68 @@ export default function RunoPostCallModal({
         ? 0
         : recordedDuration;
 
-    let uploadedUrl = recordedUrl;
-    if (recordedFile && navigator.onLine) {
-      try {
-        const formData = new FormData();
-        formData.append('file', recordedFile);
-        formData.append('agentId', agentId);
-        formData.append('callerNumber', callerNumber || 'unknown');
-        const res = await fetch('/api/recordings/upload', {
-          method: 'POST',
-          body: formData,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.recordingUrl) {
-            uploadedUrl = data.recordingUrl;
-          }
-        }
-      } catch {
-        // Keep local blob URL if cloud upload fails
+    let uploadedUrl =
+      recordedUrl && !recordedUrl.startsWith('blob:') ? recordedUrl : undefined;
+    if (recordedFile) {
+      if (!navigator.onLine) {
+        setRecordingUploadError(
+          'You are offline — connect to upload the audio file, or clear attachment to save details.'
+        );
+        setIsSaving(false);
+        return;
       }
+
+      let cloudUrl: string | undefined;
+      if (recordedFile.size <= 3_800_000) {
+        try {
+          const formData = new FormData();
+          formData.append('file', recordedFile);
+          formData.append('agentId', agentId);
+          formData.append('callerNumber', callerNumber || 'unknown');
+          const res = await fetch('/api/recordings/upload', {
+            method: 'POST',
+            body: formData,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.recordingUrl && !String(data.recordingUrl).startsWith('blob:')) {
+              cloudUrl = String(data.recordingUrl);
+            }
+          }
+        } catch {
+          // Fall back to direct client blob upload below
+        }
+      }
+
+      if (!cloudUrl) {
+        try {
+          const cleanPhone = (callerNumber || 'unknown').replace(/[^\d+]/g, '') || 'unknown';
+          const ext = recordedFile.name.split('.').pop() || 'm4a';
+          const safeAgent = agentId.replace(/[^a-zA-Z0-9_-]/g, '') || 'agent';
+          const pathname = `recordings/${safeAgent}/${Date.now()}_${cleanPhone}.${ext}`;
+          const blob = await upload(pathname, recordedFile, {
+            access: 'public',
+            handleUploadUrl: '/api/recordings/client-upload',
+            multipart: recordedFile.size > 5_000_000,
+          });
+          cloudUrl = blob.url;
+        } catch {
+          setRecordingUploadError(
+            'Audio file upload failed. Tap Save again to retry, or clear attachment.'
+          );
+          setIsSaving(false);
+          return;
+        }
+      }
+
+      uploadedUrl = cloudUrl;
     }
 
-    const finalUrl = prefill?.recordingUrl && !recordedFile ? prefill.recordingUrl : uploadedUrl;
+    const existingCloudUrl =
+      prefill?.recordingUrl && !prefill.recordingUrl.startsWith('blob:')
+        ? prefill.recordingUrl
+        : undefined;
+    const finalUrl = existingCloudUrl && !recordedFile ? existingCloudUrl : uploadedUrl;
     const finalSource = (
       leadSource === 'Other' ? customLeadSource.trim() || 'Other' : leadSource
     ) as LeadSource;
@@ -690,7 +734,9 @@ export default function RunoPostCallModal({
                   }
                   compact={false}
                 />
-                {prefill?.recordingUrl && !recordedFile && (
+                {prefill?.recordingUrl &&
+                  !prefill.recordingUrl.startsWith('blob:') &&
+                  !recordedFile && (
                   <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5 bg-emerald-50/70 border border-emerald-100 rounded-xl px-2.5 py-1.5">
                     <CheckCircle className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                     Saved automatically to cloud — update details below anytime.
@@ -1010,10 +1056,29 @@ export default function RunoPostCallModal({
         {/* Sticky Footer */}
         <div className="bg-white border-t border-slate-200/80 shrink-0">
           <div className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-3.5 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
-          {trustError && (
-            <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left lg:flex-1">
-              {trustError}
-            </p>
+          {(trustError || recordingUploadError) && (
+            <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap lg:flex-1">
+              <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left">
+                {trustError || recordingUploadError}
+              </p>
+              {recordingUploadError && recordedFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecordedFile(null);
+                    setRecordedUrl(
+                      prefill?.recordingUrl && !prefill.recordingUrl.startsWith('blob:')
+                        ? prefill.recordingUrl
+                        : undefined
+                    );
+                    setRecordingUploadError('');
+                  }}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                >
+                  Clear Attachment
+                </button>
+              )}
+            </div>
           )}
           <button
             type="button"
