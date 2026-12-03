@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 const APK_BUILDS_URL =
-  'https://github.com/itsmekumarkrish/HOAS--CRM/actions/workflows/build-android-apk.yml';
+  'https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk';
 
 export default function AndroidAppGuideView() {
   return (
@@ -80,8 +80,8 @@ export default function AndroidAppGuideView() {
             <div>
               <p className="font-bold text-slate-900">Install the APK on your Android Phone</p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Open the latest build from <strong>Download Latest Android APK</strong>, download{' '}
-                <strong>hoas-crm-android-debug-apk</strong>, tap to install, and allow Chrome/Files when prompted.
+                Tap <strong>Download Latest Android APK</strong> above to download{' '}
+                <strong>hoas-crm-app.apk</strong> directly, tap it to install/update, and allow Chrome/Files when prompted.
               </p>
             </div>
           </div>

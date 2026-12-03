@@ -652,6 +652,16 @@ export default function ProfileDrawer({
             </p>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {pushStatus === 'android_app' && androidNeedsUpdate && (
+                <a
+                  href="https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
+                >
+                  Download Latest APK (v1.5.1)
+                </a>
+              )}
               {pushStatus === 'android_app' && !androidHasNotifyPerm && (
                 <button
                   type="button"

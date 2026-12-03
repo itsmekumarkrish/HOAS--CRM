@@ -100,7 +100,7 @@ class RecordingSyncWorker(
             val dateIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DATE)
 
             var checked = 0
-            while (cursor.moveToNext() && checked < 15) {
+            while (cursor.moveToNext() && checked < 50) {
                 checked += 1
                 val id = cursor.getString(idIdx) ?: continue
                 val num = cursor.getString(numIdx) ?: ""

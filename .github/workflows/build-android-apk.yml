@@ -7,6 +7,9 @@ on:
       - 'android-app/**'
       - '.github/workflows/build-android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -40,3 +43,14 @@ jobs:
         with:
           name: hoas-crm-android-debug-apk
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish Direct Download APK Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk /tmp/hoas-crm-app.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest /tmp/hoas-crm-app.apk --clobber
+          else
+            gh release create latest /tmp/hoas-crm-app.apk --title "HOAS- CRM Android App (Latest)" --notes "Latest Android Companion APK with 50-call catch-up sync and native alerts."
+          fi
