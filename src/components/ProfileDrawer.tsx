@@ -722,7 +722,7 @@ export default function ProfileDrawer({
                 </button>
               )}
 
-              {(pushStatus === 'enabled' || pushStatus === 'android_app') && (
+              {(pushStatus === 'enabled' || (pushStatus === 'android_app' && !androidNeedsUpdate)) && (
                 <button
                   type="button"
                   disabled={isUpdatingPush}
@@ -734,8 +734,15 @@ export default function ProfileDrawer({
                         const bridge = (window as unknown as {
                           HoasAndroidBridge?: { showTestReminder?: () => void };
                         }).HoasAndroidBridge;
-                        bridge?.showTestReminder?.();
-                        setPushMsg({ type: 'success', text: 'Test Android notification triggered.' });
+                        if (typeof bridge?.showTestReminder === 'function') {
+                          bridge.showTestReminder();
+                          setPushMsg({ type: 'success', text: 'Test Android notification triggered.' });
+                        } else {
+                          setPushMsg({
+                            type: 'error',
+                            text: 'Update APK to v1.5.1 first to test Android notifications.',
+                          });
+                        }
                       } else {
                         const res = await fetch('/api/push/test', {
                           method: 'POST',
