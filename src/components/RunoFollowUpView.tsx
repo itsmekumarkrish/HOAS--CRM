@@ -246,12 +246,6 @@ export default function RunoFollowUpView({
     return map;
   }, [scopedFollowUps]);
 
-  const scheduledDates = useMemo(() => {
-    return Object.entries(countByDate)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(0, 6);
-  }, [countByDate]);
-
   const summaryCounts = useMemo(() => {
     let overdue = 0;
     let completed = 0;
@@ -551,7 +545,7 @@ export default function RunoFollowUpView({
         )}
       </div>
 
-      {/* Desktop-Only: Schedule Summary & Active Dates */}
+      {/* Desktop-Only: Schedule Summary */}
       <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3.5">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
@@ -576,48 +570,6 @@ export default function RunoFollowUpView({
             <div className="text-[10px] font-bold text-emerald-600 mt-0.5">Called</div>
           </div>
         </div>
-
-        {scheduledDates.length > 0 && (
-          <div className="border-t border-slate-100 pt-3 space-y-2">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Jump to Scheduled Date
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {scheduledDates.map(([iso, cnt]) => {
-                const isSel = iso === selectedDate;
-                const [y, m, d] = iso.split('-').map(Number);
-                const label = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                });
-                return (
-                  <button
-                    key={iso}
-                    type="button"
-                    onClick={() => {
-                      setSelectedDate(iso);
-                      setAnchorDate(new Date(y, (m || 1) - 1, d || 1));
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      isSel
-                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    <span>{iso === todayStr ? `Today (${label})` : label}</span>
-                    <span
-                      className={`text-[10px] px-1.5 rounded-full tabular-nums ${
-                        isSel ? 'bg-blue-500 text-white' : 'bg-white text-slate-600 border border-slate-200'
-                      }`}
-                    >
-                      {cnt}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
       </div>
 
