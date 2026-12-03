@@ -19,7 +19,7 @@ import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/Custom
 import ProfileDrawer from '@/components/ProfileDrawer';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
-import { computeFollowUpItems, normalizePhone10 } from '@/lib/followUps';
+import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import { getCustomerCalls } from '@/lib/callSequence';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
 
@@ -1251,6 +1251,23 @@ export default function HomePage() {
     showToast(`Trust Score (${safe}%) saved & synced.`);
   };
 
+  const handleRescheduleFollowUp = (
+    leadId: string,
+    nextFollowUp: { date: string; time: string; note: string }
+  ) => {
+    setLeads((prev) => {
+      const next = prev.map((l) => (l.id === leadId ? { ...l, nextFollowUp } : l));
+      try {
+        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    apiSyncJson('/api/leads', 'PATCH', { id: leadId, nextFollowUp });
+    showToast(`Follow-up rescheduled to ${nextFollowUp.date} at ${formatTimeDisplay(nextFollowUp.time)}.`);
+  };
+
   const handleStartSimCall = (target: { name?: string; phone: string }) => {
     const cleanTel = target.phone.replace(/[^\d+]/g, '');
     setAgentStatus('calling');
@@ -1617,6 +1634,7 @@ export default function HomePage() {
             calls={visibleCalls}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
+            onRescheduleFollowUp={handleRescheduleFollowUp}
           />
         )}
         {activeTab === 'attendance' && (

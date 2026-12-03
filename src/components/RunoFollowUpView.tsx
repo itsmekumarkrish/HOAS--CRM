@@ -14,11 +14,15 @@ import {
   AlertTriangle,
   CheckCircle,
   History,
+  CalendarClock,
+  Check,
+  X,
 } from 'lucide-react';
 import { CallLog, CRMUser, Lead } from '@/types/crm';
 import {
   computeFollowUpItems,
   FollowUpAlertItem,
+  parseTimeTo24h,
   toIsoDate,
 } from '@/lib/followUps';
 
@@ -30,6 +34,10 @@ interface RunoFollowUpViewProps {
   calls?: CallLog[];
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  onRescheduleFollowUp?: (
+    leadId: string,
+    nextFollowUp: { date: string; time: string; note: string }
+  ) => void;
 }
 
 export default function RunoFollowUpView({
@@ -38,12 +46,175 @@ export default function RunoFollowUpView({
   calls = [],
   onCallLead,
   onViewHistory,
+  onRescheduleFollowUp,
 }: RunoFollowUpViewProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const todayStr = useMemo(() => toIsoDate(new Date(nowMs)), [nowMs]);
   const [selectedDate, setSelectedDate] = useState<string>(() => toIsoDate(new Date()));
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>('');
+  const [rescheduleTime, setRescheduleTime] = useState<string>('11:00');
+  const [rescheduleNote, setRescheduleNote] = useState<string>('');
+
+  const openReschedule = (f: FollowUpAlertItem) => {
+    if (editingId === f.id) {
+      setEditingId(null);
+      return;
+    }
+    const parsed = parseTimeTo24h(f.time);
+    setEditingId(f.id);
+    setRescheduleDate(f.date || todayStr);
+    setRescheduleTime(
+      `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`
+    );
+    setRescheduleNote(f.note || '');
+  };
+
+  const applyQuickPreset = (mode: 'plus2h' | 'tomorrow11' | 'plus3days') => {
+    const base = new Date();
+    if (mode === 'plus2h') {
+      base.setHours(base.getHours() + 2);
+      const mins = Math.ceil(base.getMinutes() / 15) * 15;
+      base.setMinutes(mins, 0, 0);
+      setRescheduleDate(toIsoDate(base));
+      setRescheduleTime(
+        `${String(base.getHours()).padStart(2, '0')}:${String(base.getMinutes()).padStart(2, '0')}`
+      );
+      return;
+    }
+    if (mode === 'tomorrow11') {
+      base.setDate(base.getDate() + 1);
+      setRescheduleDate(toIsoDate(base));
+      setRescheduleTime('11:00');
+      return;
+    }
+    base.setDate(base.getDate() + 3);
+    setRescheduleDate(toIsoDate(base));
+    setRescheduleTime('11:00');
+  };
+
+  const handleSaveReschedule = (f: FollowUpAlertItem) => {
+    if (!onRescheduleFollowUp || !rescheduleDate) return;
+    const cleanTime = rescheduleTime || '11:00';
+    onRescheduleFollowUp(f.id, {
+      date: rescheduleDate,
+      time: cleanTime,
+      note: rescheduleNote.trim() || f.note || 'Follow-up call',
+    });
+    setEditingId(null);
+    if (rescheduleDate !== selectedDate) {
+      const [y, m, d] = rescheduleDate.split('-').map(Number);
+      setSelectedDate(rescheduleDate);
+      if (y && m && d) setAnchorDate(new Date(y, m - 1, d));
+    }
+  };
+
+  const renderReschedulePanel = (f: FollowUpAlertItem) => {
+    if (editingId !== f.id || !onRescheduleFollowUp) return null;
+    return (
+      <div className="bg-blue-50/70 border border-blue-200/90 rounded-2xl p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0B1B3D]">
+            <CalendarClock className="w-3.5 h-3.5 text-blue-600" />
+            Reschedule Follow-up
+          </span>
+          <button
+            type="button"
+            onClick={() => setEditingId(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
+            aria-label="Close reschedule editor"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Quick 1-Tap Presets */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => applyQuickPreset('plus2h')}
+            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+          >
+            In 2 Hours
+          </button>
+          <button
+            type="button"
+            onClick={() => applyQuickPreset('tomorrow11')}
+            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+          >
+            Tomorrow 11 AM
+          </button>
+          <button
+            type="button"
+            onClick={() => applyQuickPreset('plus3days')}
+            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+          >
+            In 3 Days
+          </button>
+        </div>
+
+        {/* Date & Time Inputs */}
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+              Date
+            </label>
+            <input
+              type="date"
+              value={rescheduleDate}
+              onChange={(e) => setRescheduleDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+              Time
+            </label>
+            <input
+              type="time"
+              value={rescheduleTime}
+              onChange={(e) => setRescheduleTime(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+            Follow-up Note
+          </label>
+          <input
+            type="text"
+            value={rescheduleNote}
+            onChange={(e) => setRescheduleNote(e.target.value)}
+            placeholder="Reason or next step…"
+            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => setEditingId(null)}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSaveReschedule(f)}
+            disabled={!rescheduleDate}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white text-[11px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <Check className="w-3 h-3 text-emerald-400" />
+            Save Date &amp; Time
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 30000);
@@ -516,46 +687,70 @@ export default function RunoFollowUpView({
                 {f.note}
               </div>
 
+              {renderReschedulePanel(f)}
+
               {/* Actions */}
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    if (onCallLead) {
-                      onCallLead({ name: f.leadName, phone: f.phone });
-                    } else {
-                      window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
-                    }
-                  }}
-                  className={`flex-1 flex items-center justify-center gap-1.5 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer ${
-                    isOverdue
-                      ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
-                      : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
-                  }`}
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  Call Now
-                </button>
-                <button
-                  onClick={() => {
-                    const msg = encodeURIComponent(
-                      `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
-                    );
-                    window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
-                  }}
-                  className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  WhatsApp
-                </button>
-                {onViewHistory && (
+              <div className="space-y-2">
+                <div className="flex gap-2">
                   <button
-                    type="button"
-                    onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
-                    className="p-2.5 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition-colors cursor-pointer"
-                    title="View 1st, 2nd, 3rd Call History"
+                    onClick={() => {
+                      if (onCallLead) {
+                        onCallLead({ name: f.leadName, phone: f.phone });
+                      } else {
+                        window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                      }
+                    }}
+                    className={`flex-1 flex items-center justify-center gap-1.5 text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer ${
+                      isOverdue
+                        ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700'
+                        : 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700'
+                    }`}
                   >
-                    <History className="w-3.5 h-3.5" />
+                    <Phone className="w-3.5 h-3.5" />
+                    Call Now
                   </button>
+                  <button
+                    onClick={() => {
+                      const msg = encodeURIComponent(
+                        `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
+                      );
+                      window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                    }}
+                    className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </button>
+                </div>
+
+                {(onRescheduleFollowUp || onViewHistory) && (
+                  <div className="flex gap-2">
+                    {onRescheduleFollowUp && (
+                      <button
+                        type="button"
+                        onClick={() => openReschedule(f)}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                          editingId === f.id
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
+                        }`}
+                      >
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        Reschedule
+                      </button>
+                    )}
+                    {onViewHistory && (
+                      <button
+                        type="button"
+                        onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                        title="View 1st, 2nd, 3rd Call History"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        Call History
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -572,7 +767,7 @@ export default function RunoFollowUpView({
               return (
                 <div
                   key={`desk-fu-row-${f.id}`}
-                  className={`flex items-center justify-between gap-4 px-4 py-3.5 transition-colors ${
+                  className={`px-4 py-3.5 space-y-3 transition-colors ${
                     isOverdue
                       ? 'bg-rose-50/60 hover:bg-rose-50'
                       : isDone
@@ -580,6 +775,7 @@ export default function RunoFollowUpView({
                       : 'hover:bg-slate-50/80'
                   }`}
                 >
+                <div className="flex items-center justify-between gap-4">
                   {/* Time Pill */}
                   <div className="shrink-0 w-24">
                     <span
@@ -662,6 +858,21 @@ export default function RunoFollowUpView({
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                     </button>
+                    {onRescheduleFollowUp && (
+                      <button
+                        type="button"
+                        onClick={() => openReschedule(f)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                          editingId === f.id
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
+                        }`}
+                        title="Reschedule Date & Time"
+                      >
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        <span>Reschedule</span>
+                      </button>
+                    )}
                     {onViewHistory && (
                       <button
                         type="button"
@@ -673,6 +884,8 @@ export default function RunoFollowUpView({
                       </button>
                     )}
                   </div>
+                </div>
+                {renderReschedulePanel(f)}
                 </div>
               );
             })}
