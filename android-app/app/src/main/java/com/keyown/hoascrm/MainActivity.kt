@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -56,6 +57,14 @@ class MainActivity : AppCompatActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != RecordingSyncWorker.ACTION_CALL_SYNCED) return
             deliverPendingPostCallIfReady()
+            if (isPageLoaded) {
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.hoasCheckAppUpdate && window.hoasCheckAppUpdate();",
+                        null
+                    )
+                }
+            }
         }
     }
 
@@ -73,7 +82,7 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_NO_CACHE
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = "$userAgentString HoasAndroidApp/1.0"
+            userAgentString = "$userAgentString HoasAndroidApp/${BuildConfig.VERSION_NAME}"
         }
         webView.clearCache(true)
 
@@ -174,6 +183,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.clearCache(true)
+        RecordingSyncWorker.enqueueCatchUpSync(this)
+        FollowUpReminderScheduler.triggerImmediateSync(this)
         deliverPendingPostCallIfReady()
         if (isPageLoaded) {
             webView.post {
@@ -251,6 +262,35 @@ class MainActivity : AppCompatActivity() {
     inner class HoasAndroidBridge(private val context: Context) {
         @JavascriptInterface
         fun isAndroidApp(): Boolean = true
+
+        @JavascriptInterface
+        fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun hasNotificationPermission(): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+
+        @JavascriptInterface
+        fun syncCallsNow() {
+            RecordingSyncWorker.enqueueCatchUpSync(context)
+        }
 
         @JavascriptInterface
         fun setAgentSession(agentId: String, agentName: String) {

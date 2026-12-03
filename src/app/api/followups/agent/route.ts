@@ -4,6 +4,7 @@ import {
   getSql,
   hasDatabaseConfigured,
   mapCallRow,
+  mapInvoiceRequestRow,
   mapLeadRow,
 } from '@/lib/db';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
@@ -25,13 +26,15 @@ export async function GET(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
-    const [leadRows, callRows] = await Promise.all([
+    const [leadRows, callRows, invoiceRows] = await Promise.all([
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`SELECT * FROM crm_invoice_requests ORDER BY updated_at DESC LIMIT 30`,
     ]);
 
     const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
     const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
+    const invoices = (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
     const nowMs = Date.now();
     const all = computeIstFollowUps(leads, calls, nowMs);
 
@@ -43,10 +46,42 @@ export async function GET(request: Request) {
       return item.agentName.trim().toLowerCase() === agentName.toLowerCase();
     });
 
+    const cutoffMs = nowMs - 12 * 3600 * 1000;
+    const invoiceAlerts = invoices
+      .filter((inv) => {
+        const updatedMs = new Date(inv.updatedAt).getTime();
+        if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) return false;
+        if (role === 'admin') {
+          return inv.status === 'pending';
+        }
+        return (
+          (inv.status === 'uploaded' || inv.status === 'sent') &&
+          Boolean(agentName) &&
+          inv.requestedByName.trim().toLowerCase() === agentName.toLowerCase()
+        );
+      })
+      .map((inv) => ({
+        id: inv.id,
+        status: inv.status,
+        title:
+          inv.status === 'pending'
+            ? `Invoice Request: ${inv.customerName}`
+            : inv.status === 'uploaded'
+            ? `Invoice Ready: ${inv.customerName}`
+            : `Invoice Sent: ${inv.customerName}`,
+        body:
+          inv.status === 'pending'
+            ? `${inv.requestedByName} requested ${inv.amountLabel} invoice.`
+            : inv.status === 'uploaded'
+            ? `${inv.uploadedBy || 'Admin'} uploaded the invoice PDF.`
+            : `${inv.sentBy || 'Admin'} marked this invoice as Sent.`,
+      }));
+
     return NextResponse.json({
       success: true,
       serverNowMs: nowMs,
       reminders,
+      invoiceAlerts,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load agent follow-ups';

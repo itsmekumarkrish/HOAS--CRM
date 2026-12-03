@@ -11,8 +11,14 @@ import android.os.Build
 import android.provider.CallLog
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -44,6 +50,15 @@ class RecordingSyncWorker(
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    private data class RawCallLogRow(
+        val callLogId: String,
+        val number: String,
+        val cachedName: String,
+        val callType: Int,
+        val durationSec: Int,
+        val callDateMs: Long
+    )
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val prefs = PrefsManager(applicationContext)
         val hasCallLogPerm = ContextCompat.checkSelfPermission(
@@ -57,13 +72,8 @@ class RecordingSyncWorker(
 
         val callEndMs = inputData.getLong("callEndMs", System.currentTimeMillis())
         val callStartMs = inputData.getLong("callStartMs", callEndMs - 30_000L)
-
-        var callLogId: String? = null
-        var number = ""
-        var cachedName = ""
-        var callType = 2
-        var durationSec = 0
-        var callDateMs = callStartMs
+        val fromCallEnd = inputData.getBoolean("fromCallEnd", false)
+        val cutoffMs = System.currentTimeMillis() - 24L * 3600L * 1000L
 
         val projection = arrayOf(
             CallLog.Calls._ID,
@@ -74,47 +84,136 @@ class RecordingSyncWorker(
             CallLog.Calls.DATE
         )
 
+        val candidates = mutableListOf<RawCallLogRow>()
         applicationContext.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
             projection,
-            null,
-            null,
+            "${CallLog.Calls.DATE} >= ?",
+            arrayOf(cutoffMs.toString()),
             "${CallLog.Calls.DATE} DESC"
         )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                callLogId = cursor.getString(cursor.getColumnIndexOrThrow(CallLog.Calls._ID))
-                number = cursor.getString(cursor.getColumnIndexOrThrow(CallLog.Calls.NUMBER)) ?: ""
-                cachedName = cursor.getString(cursor.getColumnIndexOrThrow(CallLog.Calls.CACHED_NAME)) ?: ""
-                callType = cursor.getInt(cursor.getColumnIndexOrThrow(CallLog.Calls.TYPE))
-                durationSec = cursor.getInt(cursor.getColumnIndexOrThrow(CallLog.Calls.DURATION))
-                callDateMs = cursor.getLong(cursor.getColumnIndexOrThrow(CallLog.Calls.DATE))
+            val idIdx = cursor.getColumnIndexOrThrow(CallLog.Calls._ID)
+            val numIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.NUMBER)
+            val nameIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.CACHED_NAME)
+            val typeIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.TYPE)
+            val durIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DURATION)
+            val dateIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DATE)
+
+            var checked = 0
+            while (cursor.moveToNext() && checked < 15) {
+                checked += 1
+                val id = cursor.getString(idIdx) ?: continue
+                val num = cursor.getString(numIdx) ?: ""
+                if (num.isBlank() || prefs.isCallLogSynced(id)) continue
+                candidates.add(
+                    RawCallLogRow(
+                        callLogId = id,
+                        number = num,
+                        cachedName = cursor.getString(nameIdx) ?: "",
+                        callType = cursor.getInt(typeIdx),
+                        durationSec = cursor.getInt(durIdx),
+                        callDateMs = cursor.getLong(dateIdx)
+                    )
+                )
             }
         }
 
-        if (callLogId == null || number.isBlank()) {
+        if (candidates.isEmpty()) {
             return@withContext Result.success()
         }
 
-        if (callLogId == prefs.getLastSyncedCallLogId()) {
-            return@withContext Result.success()
+        // Sync oldest skipped call first so Call Sequence (1st, 2nd, 3rd...) stays in order
+        val ordered = candidates.reversed()
+        var newestPayload: JSONObject? = null
+        var newestRow: RawCallLogRow? = null
+        var newestUploadedUrl = ""
+        var syncedCount = 0
+        var hadFailure = false
+
+        for ((index, row) in ordered.withIndex()) {
+            val isLastInBatch = index == ordered.lastIndex
+            val isTriggerCall = fromCallEnd && isLastInBatch
+            val result = syncSingleCall(
+                row = row,
+                prefs = prefs,
+                callStartMs = callStartMs,
+                callEndMs = if (isTriggerCall) callEndMs else row.callDateMs + row.durationSec * 1000L,
+                waitForRecording = isLastInBatch && row.durationSec > 0 &&
+                    (System.currentTimeMillis() - row.callDateMs) < 180_000L
+            )
+            if (result != null) {
+                syncedCount += 1
+                newestPayload = result.first
+                newestUploadedUrl = result.second
+                newestRow = row
+            } else {
+                hadFailure = true
+            }
         }
 
+        if (syncedCount > 0) {
+            if (fromCallEnd && newestPayload != null && newestRow != null) {
+                prefs.setPendingPostCallJson(newestPayload.toString())
+                val uiIntent = Intent(ACTION_CALL_SYNCED).apply {
+                    setPackage(applicationContext.packageName)
+                    putExtra("payload", newestPayload.toString())
+                }
+                applicationContext.sendBroadcast(uiIntent)
+
+                val ringDurationSec = newestPayload.optInt("ringDurationSeconds", 0)
+                showDispositionNotification(
+                    title = if (newestRow.cachedName.isNotBlank()) {
+                        "Log Call: ${newestRow.cachedName}"
+                    } else {
+                        "Log Call: ${newestRow.number}"
+                    },
+                    body = when {
+                        newestUploadedUrl.isNotBlank() ->
+                            "Call recording synced (${newestRow.durationSec}s). Tap to set details."
+                        newestRow.durationSec == 0 && ringDurationSec > 0 ->
+                            "Rang ${ringDurationSec}s (Not Answered). Tap to set outcome."
+                        else ->
+                            "Call logged (${newestRow.durationSec}s). Tap to set details."
+                    }
+                )
+            } else {
+                // Silent catch-up sync completed -> ask open WebView to refresh synced calls
+                val uiIntent = Intent(ACTION_CALL_SYNCED).apply {
+                    setPackage(applicationContext.packageName)
+                }
+                applicationContext.sendBroadcast(uiIntent)
+            }
+        }
+
+        if (hadFailure && runAttemptCount < 2) {
+            Result.retry()
+        } else {
+            Result.success()
+        }
+    }
+
+    private suspend fun syncSingleCall(
+        row: RawCallLogRow,
+        prefs: PrefsManager,
+        callStartMs: Long,
+        callEndMs: Long,
+        waitForRecording: Boolean
+    ): Pair<JSONObject, String>? {
         val totalAttemptSec = ((callEndMs - callStartMs) / 1000L).toInt().coerceAtLeast(0)
-        val ringDurationSec = if (durationSec == 0) {
+        val ringDurationSec = if (row.durationSec == 0) {
             totalAttemptSec
         } else {
-            (totalAttemptSec - durationSec).coerceAtLeast(0)
+            (totalAttemptSec - row.durationSec).coerceAtLeast(0)
         }
 
-        // Wait & retry up to 6 times (~15s total) on connected calls so long 10-20 min recordings finish flushing
         var matchedRecording: MatchedRecording? = null
-        val maxAttempts = if (durationSec > 0) 6 else 1
+        val maxAttempts = if (waitForRecording) 6 else 1
         for (attempt in 0 until maxAttempts) {
             matchedRecording = RecordingFinder.findLatestRecording(
                 applicationContext,
-                callDateMs,
-                callEndMs,
-                number
+                row.callDateMs,
+                maxOf(callEndMs, row.callDateMs + row.durationSec * 1000L + 30_000L),
+                row.number
             )
             if (matchedRecording != null) break
             if (attempt < maxAttempts - 1) kotlinx.coroutines.delay(2500L)
@@ -123,10 +222,10 @@ class RecordingSyncWorker(
         val agentId = prefs.getAgentId()
         val agentName = prefs.getAgentName()
         val deviceId = "${Build.MANUFACTURER}-${Build.MODEL}"
-        val callId = "android-$callLogId"
+        val callId = "android-${row.callLogId}"
 
         var tempCopyFile: File? = null
-        try {
+        return try {
             val recording = matchedRecording
             val audioFileName = recording?.fileName ?: "call.m4a"
             val audioMime = recording?.mimeType ?: "audio/mp4"
@@ -138,7 +237,7 @@ class RecordingSyncWorker(
                 if (directFile != null && directFile.exists() && directFile.canRead()) {
                     directFile
                 } else if (recUri != null) {
-                    val tmp = File(applicationContext.cacheDir, recording.fileName)
+                    val tmp = File(applicationContext.cacheDir, "${row.callLogId}_${recording.fileName}")
                     applicationContext.contentResolver.openInputStream(recUri)?.use { input ->
                         tmp.outputStream().use { output -> input.copyTo(output) }
                     }
@@ -153,7 +252,6 @@ class RecordingSyncWorker(
                 }
             }
 
-            // Try direct Vercel Blob streaming upload first (supports 10-20+ min / up to 100MB recordings)
             val directBlobUrl: String? =
                 if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
                     uploadAudioDirectToVercelBlob(
@@ -161,7 +259,7 @@ class RecordingSyncWorker(
                         fileName = audioFileName,
                         mimeType = audioMime,
                         agentId = agentId,
-                        callerNumber = number
+                        callerNumber = row.number
                     )
                 } else {
                     null
@@ -169,22 +267,20 @@ class RecordingSyncWorker(
 
             if (audioFile != null &&
                 audioFile.length() > 3_500_000L &&
-                directBlobUrl == null &&
-                runAttemptCount < 2
+                directBlobUrl == null
             ) {
-                return@withContext Result.retry()
+                return null
             }
 
             val response = if (directBlobUrl != null || audioFile == null || audioFile.length() > 3_500_000L) {
-                // Send compact JSON payload (no 4.5MB serverless bottleneck)
                 val itemJson = JSONObject().apply {
                     put("id", callId)
-                    put("number", number)
-                    put("cachedName", cachedName)
-                    put("type", callType)
-                    put("duration", durationSec)
+                    put("number", row.number)
+                    put("cachedName", row.cachedName)
+                    put("type", row.callType)
+                    put("duration", row.durationSec)
                     put("ringDuration", ringDurationSec)
-                    put("date", callDateMs)
+                    put("date", row.callDateMs)
                     if (!directBlobUrl.isNullOrBlank()) {
                         put("recordingUrl", directBlobUrl)
                         put("hasRecording", true)
@@ -202,18 +298,17 @@ class RecordingSyncWorker(
                     .build()
                 httpClient.newCall(jsonReq).execute()
             } else {
-                // Small recording (<= 3.5MB) direct fallback via /api/calls/sync multipart
                 val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("deviceId", deviceId)
                     .addFormDataPart("agentId", agentId)
                     .addFormDataPart("agentName", agentName)
                     .addFormDataPart("id", callId)
-                    .addFormDataPart("number", number)
-                    .addFormDataPart("cachedName", cachedName)
-                    .addFormDataPart("type", callType.toString())
-                    .addFormDataPart("duration", durationSec.toString())
+                    .addFormDataPart("number", row.number)
+                    .addFormDataPart("cachedName", row.cachedName)
+                    .addFormDataPart("type", row.callType.toString())
+                    .addFormDataPart("duration", row.durationSec.toString())
                     .addFormDataPart("ringDuration", ringDurationSec.toString())
-                    .addFormDataPart("date", callDateMs.toString())
+                    .addFormDataPart("date", row.callDateMs.toString())
                     .addFormDataPart(
                         "file",
                         audioFileName,
@@ -230,7 +325,7 @@ class RecordingSyncWorker(
 
             if (!response.isSuccessful) {
                 response.close()
-                return@withContext Result.retry()
+                return null
             }
 
             val bodyStr = response.body?.string() ?: "{}"
@@ -240,43 +335,25 @@ class RecordingSyncWorker(
             val syncedItem = if (dataArr != null && dataArr.length() > 0) dataArr.getJSONObject(0) else null
             val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: (directBlobUrl ?: "")
 
-            prefs.setLastSyncedCallLogId(callLogId!!)
+            prefs.setLastSyncedCallLogId(row.callLogId)
+            FollowUpReminderScheduler.cancelForPhone(applicationContext, row.number)
 
             val payload = JSONObject().apply {
                 put("id", callId)
-                put("callerNumber", number)
-                put("callerName", cachedName)
-                put("durationSeconds", durationSec)
+                put("callerNumber", row.number)
+                put("callerName", row.cachedName)
+                put("durationSeconds", row.durationSec)
                 put("ringDurationSeconds", ringDurationSec)
-                put("callType", if (callType == 1) "incoming" else "outgoing")
+                put("callType", when (row.callType) {
+                    1 -> "incoming"
+                    3 -> "missed"
+                    else -> "outgoing"
+                })
                 put("recordingUrl", uploadedRecordingUrl)
             }
-            prefs.setPendingPostCallJson(payload.toString())
-            FollowUpReminderScheduler.cancelForPhone(applicationContext, number)
-
-            // Broadcast immediately in case MainActivity is already alive
-            val uiIntent = Intent(ACTION_CALL_SYNCED).apply {
-                setPackage(applicationContext.packageName)
-                putExtra("payload", payload.toString())
-            }
-            applicationContext.sendBroadcast(uiIntent)
-
-            // Post notification so telecaller can tap to open Post-Call Disposition directly
-            showDispositionNotification(
-                title = if (cachedName.isNotBlank()) "Log Call: $cachedName" else "Log Call: $number",
-                body = when {
-                    uploadedRecordingUrl.isNotBlank() ->
-                        "Call recording synced (${durationSec}s). Tap to set details."
-                    durationSec == 0 && ringDurationSec > 0 ->
-                        "Rang ${ringDurationSec}s (Not Answered). Tap to set outcome."
-                    else ->
-                        "Call logged (${durationSec}s). Tap to set details."
-                }
-            )
-
-            Result.success()
+            payload to uploadedRecordingUrl
         } catch (_: Exception) {
-            Result.retry()
+            null
         } finally {
             tempCopyFile?.delete()
         }
@@ -389,5 +466,20 @@ class RecordingSyncWorker(
 
     companion object {
         const val ACTION_CALL_SYNCED = "com.keyown.hoascrm.CALL_SYNCED"
+
+        fun enqueueCatchUpSync(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val req = OneTimeWorkRequestBuilder<RecordingSyncWorker>()
+                .setConstraints(constraints)
+                .setInputData(workDataOf("fromCallEnd" to false))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "hoas_call_catchup_sync",
+                ExistingWorkPolicy.KEEP,
+                req
+            )
+        }
     }
 }

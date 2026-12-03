@@ -65,7 +65,8 @@ class CallStateReceiver : BroadcastReceiver() {
                         .setInputData(
                             workDataOf(
                                 "callStartMs" to callStartMs,
-                                "callEndMs" to callEndMs
+                                "callEndMs" to callEndMs,
+                                "fromCallEnd" to true
                             )
                         )
                         .build()

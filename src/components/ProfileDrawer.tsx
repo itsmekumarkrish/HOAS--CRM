@@ -295,6 +295,27 @@ export default function ProfileDrawer({
     }
   };
 
+  const androidBridge =
+    typeof window !== 'undefined'
+      ? (window as unknown as {
+          HoasAndroidBridge?: {
+            getAppVersion?: () => string;
+            hasNotificationPermission?: () => boolean;
+            openNotificationSettings?: () => void;
+            syncCallsNow?: () => void;
+            showTestReminder?: () => void;
+          };
+        }).HoasAndroidBridge
+      : undefined;
+  const androidVersion = androidBridge?.getAppVersion?.();
+  const androidHasNotifyPerm =
+    pushStatus === 'android_app'
+      ? androidBridge?.hasNotificationPermission
+        ? androidBridge.hasNotificationPermission()
+        : true
+      : true;
+  const androidNeedsUpdate = pushStatus === 'android_app' && !androidVersion;
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
@@ -587,7 +608,13 @@ export default function ProfileDrawer({
               </span>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                  pushStatus === 'enabled' || pushStatus === 'android_app'
+                  pushStatus === 'android_app'
+                    ? androidNeedsUpdate
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : !androidHasNotifyPerm
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : pushStatus === 'enabled'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : pushStatus === 'denied'
                     ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -595,7 +622,11 @@ export default function ProfileDrawer({
                 }`}
               >
                 {pushStatus === 'android_app'
-                  ? 'Android Native Active'
+                  ? androidNeedsUpdate
+                    ? 'Update APK to v1.5'
+                    : !androidHasNotifyPerm
+                    ? 'OS Alerts Off'
+                    : `Android v${androidVersion} Active`
                   : pushStatus === 'enabled'
                   ? 'Active'
                   : pushStatus === 'denied'
@@ -608,7 +639,11 @@ export default function ProfileDrawer({
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
               {pushStatus === 'android_app'
-                ? 'Follow-up alarms & reminder notifications run natively in the background on this Android app.'
+                ? androidNeedsUpdate
+                  ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.5.0 APK.'
+                  : !androidHasNotifyPerm
+                  ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
+                  : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
                 : pushStatus === 'denied'
                 ? 'Notifications are blocked in browser site settings. Allow notifications for this site in Chrome settings, then refresh.'
                 : pushStatus === 'unsupported'
@@ -617,6 +652,27 @@ export default function ProfileDrawer({
             </p>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {pushStatus === 'android_app' && !androidHasNotifyPerm && (
+                <button
+                  type="button"
+                  onClick={() => androidBridge?.openNotificationSettings?.()}
+                  className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
+                >
+                  Allow Notifications in Settings
+                </button>
+              )}
+              {pushStatus === 'android_app' && androidBridge?.syncCallsNow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    androidBridge.syncCallsNow?.();
+                    setPushMsg({ type: 'success', text: 'Scanning recent phone calls to sync missed items…' });
+                  }}
+                  className="py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                >
+                  Sync Phone Calls Now
+                </button>
+              )}
               {pushStatus !== 'android_app' && pushStatus !== 'unsupported' && (
                 <button
                   type="button"

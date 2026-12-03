@@ -20,6 +20,9 @@ class FollowUpSyncWorker(
         .build()
 
     override suspend fun doWork(): Result {
+        // Always catch up any calls missed due to back-to-back dialing or OEM battery restrictions
+        RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
+
         val prefs = PrefsManager(applicationContext)
         val agentName = prefs.getAgentName().trim()
         val agentRole = prefs.getAgentRole().trim()
@@ -45,6 +48,28 @@ class FollowUpSyncWorker(
                 val reminders = json.optJSONArray("reminders")
                 if (reminders != null) {
                     FollowUpReminderScheduler.syncFromJson(applicationContext, reminders.toString())
+                }
+
+                val invoiceAlerts = json.optJSONArray("invoiceAlerts")
+                if (invoiceAlerts != null) {
+                    for (i in 0 until invoiceAlerts.length()) {
+                        val inv = invoiceAlerts.optJSONObject(i) ?: continue
+                        val id = inv.optString("id", "")
+                        val status = inv.optString("status", "")
+                        val title = inv.optString("title", "")
+                        val body = inv.optString("body", "")
+                        if (id.isBlank() || title.isBlank()) continue
+                        val key = "inv_${id}_$status"
+                        if (!prefs.isReminderNotified(key)) {
+                            prefs.markReminderNotified(key)
+                            FollowUpReminderScheduler.showInvoiceNotification(
+                                context = applicationContext,
+                                alertId = id,
+                                title = title,
+                                body = body
+                            )
+                        }
+                    }
                 }
             }
             Result.success()

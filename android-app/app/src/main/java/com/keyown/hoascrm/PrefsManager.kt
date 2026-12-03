@@ -60,9 +60,30 @@ class PrefsManager(context: Context) {
 
     fun setLastSyncedCallLogId(callLogId: String) {
         prefs.edit().putString("last_synced_call_id", callLogId).apply()
+        markCallLogSynced(callLogId)
     }
 
     fun getLastSyncedCallLogId(): String? = prefs.getString("last_synced_call_id", null)
+
+    fun isCallLogSynced(callLogId: String): Boolean {
+        if (callLogId == getLastSyncedCallLogId()) return true
+        val csv = prefs.getString("synced_call_ids_csv", "") ?: ""
+        if (csv.isBlank()) return false
+        return csv.split(',').contains(callLogId)
+    }
+
+    fun markCallLogSynced(callLogId: String) {
+        if (callLogId.isBlank()) return
+        val current = (prefs.getString("synced_call_ids_csv", "") ?: "")
+            .split(',')
+            .filter { it.isNotBlank() }
+            .toMutableList()
+        if (!current.contains(callLogId)) {
+            current.add(callLogId)
+        }
+        val trimmed = if (current.size > 250) current.takeLast(250) else current
+        prefs.edit().putString("synced_call_ids_csv", trimmed.joinToString(",")).apply()
+    }
 
     fun setPendingPostCallJson(payloadJson: String?) {
         val editor = prefs.edit()
