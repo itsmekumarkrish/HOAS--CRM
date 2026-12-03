@@ -15,19 +15,23 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
  * Reads the latest call from Android CallLog, attaches the matching OEM call recording,
- * uploads both to POST /api/calls/sync, saves the pending post-call payload, notifies
- * MainActivity, and displays a quick tap notification if CRM is in background.
+ * uploads large audio directly to Vercel Blob (> 3.5MB) or via /api/calls/sync (<= 3.5MB),
+ * saves the pending post-call payload, notifies MainActivity, and displays a quick notification.
  */
 class RecordingSyncWorker(
     appContext: Context,
@@ -36,8 +40,8 @@ class RecordingSyncWorker(
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(90, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(300, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -102,10 +106,9 @@ class RecordingSyncWorker(
             (totalAttemptSec - durationSec).coerceAtLeast(0)
         }
 
-        // Check RecordingFinder on 0s calls too (single check in case carrier/OEM saved a clip),
-        // and retry up to 4 times (2.5s apart) on connected calls for MediaStore to flush.
+        // Wait & retry up to 6 times (~15s total) on connected calls so long 10-20 min recordings finish flushing
         var matchedRecording: MatchedRecording? = null
-        val maxAttempts = if (durationSec > 0) 4 else 1
+        val maxAttempts = if (durationSec > 0) 6 else 1
         for (attempt in 0 until maxAttempts) {
             matchedRecording = RecordingFinder.findLatestRecording(
                 applicationContext,
@@ -117,66 +120,124 @@ class RecordingSyncWorker(
             if (attempt < maxAttempts - 1) kotlinx.coroutines.delay(2500L)
         }
 
-        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("deviceId", "${Build.MANUFACTURER}-${Build.MODEL}")
-            .addFormDataPart("agentId", prefs.getAgentId())
-            .addFormDataPart("agentName", prefs.getAgentName())
-            .addFormDataPart("id", "android-$callLogId")
-            .addFormDataPart("number", number)
-            .addFormDataPart("cachedName", cachedName)
-            .addFormDataPart("type", callType.toString())
-            .addFormDataPart("duration", durationSec.toString())
-            .addFormDataPart("ringDuration", ringDurationSec.toString())
-            .addFormDataPart("date", callDateMs.toString())
+        val agentId = prefs.getAgentId()
+        val agentName = prefs.getAgentName()
+        val deviceId = "${Build.MANUFACTURER}-${Build.MODEL}"
+        val callId = "android-$callLogId"
 
         var tempCopyFile: File? = null
-        val recording = matchedRecording
-        if (recording != null) {
-            val directFile = recording.directFile
-            val recUri = recording.uri
-            if (directFile != null && directFile.exists()) {
-                multipart.addFormDataPart(
-                    "file",
-                    recording.fileName,
-                    directFile.asRequestBody(recording.mimeType.toMediaTypeOrNull())
-                )
-            } else if (recUri != null) {
-                applicationContext.contentResolver.openInputStream(recUri)?.use { input ->
-                    val tmp = File(applicationContext.cacheDir, recording.fileName)
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                    tempCopyFile = tmp
-                    multipart.addFormDataPart(
-                        "file",
-                        recording.fileName,
-                        tmp.asRequestBody(recording.mimeType.toMediaTypeOrNull())
-                    )
+        try {
+            var audioFileToUpload: File? = null
+            var audioFileName = "call.m4a"
+            var audioMime = "audio/mp4"
+
+            val recording = matchedRecording
+            if (recording != null) {
+                audioFileName = recording.fileName
+                audioMime = recording.mimeType
+                val directFile = recording.directFile
+                val recUri = recording.uri
+                if (directFile != null && directFile.exists() && directFile.canRead()) {
+                    audioFileToUpload = directFile
+                } else if (recUri != null) {
+                    applicationContext.contentResolver.openInputStream(recUri)?.use { input ->
+                        val tmp = File(applicationContext.cacheDir, recording.fileName)
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                        tempCopyFile = tmp
+                        audioFileToUpload = tmp
+                    }
                 }
             }
-        }
 
-        val request = Request.Builder()
-            .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
-            .post(multipart.build())
-            .build()
+            // Try direct Vercel Blob streaming upload first (supports 10-20+ min / up to 100MB recordings)
+            var directBlobUrl: String? = null
+            if (audioFileToUpload != null && audioFileToUpload.exists() && audioFileToUpload.length() > 0L) {
+                directBlobUrl = uploadAudioDirectToVercelBlob(
+                    file = audioFileToUpload,
+                    fileName = audioFileName,
+                    mimeType = audioMime,
+                    agentId = agentId,
+                    callerNumber = number
+                )
+            }
 
-        return@withContext try {
-            val response = httpClient.newCall(request).execute()
-            tempCopyFile?.delete()
+            if (audioFileToUpload != null &&
+                audioFileToUpload.length() > 3_500_000L &&
+                directBlobUrl == null &&
+                runAttemptCount < 2
+            ) {
+                return@withContext Result.retry()
+            }
+
+            val response = if (directBlobUrl != null || audioFileToUpload == null || audioFileToUpload.length() > 3_500_000L) {
+                // Send compact JSON payload (no 4.5MB serverless bottleneck)
+                val itemJson = JSONObject().apply {
+                    put("id", callId)
+                    put("number", number)
+                    put("cachedName", cachedName)
+                    put("type", callType)
+                    put("duration", durationSec)
+                    put("ringDuration", ringDurationSec)
+                    put("date", callDateMs)
+                    if (!directBlobUrl.isNullOrBlank()) {
+                        put("recordingUrl", directBlobUrl)
+                        put("hasRecording", true)
+                    }
+                }
+                val batchBody = JSONObject().apply {
+                    put("deviceId", deviceId)
+                    put("agentId", agentId)
+                    put("agentName", agentName)
+                    put("batch", JSONArray().put(itemJson))
+                }
+                val jsonReq = Request.Builder()
+                    .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
+                    .post(batchBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                httpClient.newCall(jsonReq).execute()
+            } else {
+                // Small recording (<= 3.5MB) direct fallback via /api/calls/sync multipart
+                val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                    .addFormDataPart("deviceId", deviceId)
+                    .addFormDataPart("agentId", agentId)
+                    .addFormDataPart("agentName", agentName)
+                    .addFormDataPart("id", callId)
+                    .addFormDataPart("number", number)
+                    .addFormDataPart("cachedName", cachedName)
+                    .addFormDataPart("type", callType.toString())
+                    .addFormDataPart("duration", durationSec.toString())
+                    .addFormDataPart("ringDuration", ringDurationSec.toString())
+                    .addFormDataPart("date", callDateMs.toString())
+                    .addFormDataPart(
+                        "file",
+                        audioFileName,
+                        audioFileToUpload.asRequestBody(audioMime.toMediaTypeOrNull())
+                    )
+                    .build()
+
+                val mpReq = Request.Builder()
+                    .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
+                    .post(multipart)
+                    .build()
+                httpClient.newCall(mpReq).execute()
+            }
 
             if (!response.isSuccessful) {
+                response.close()
                 return@withContext Result.retry()
             }
 
             val bodyStr = response.body?.string() ?: "{}"
+            response.close()
             val json = JSONObject(bodyStr)
             val dataArr = json.optJSONArray("data")
             val syncedItem = if (dataArr != null && dataArr.length() > 0) dataArr.getJSONObject(0) else null
-            val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: ""
+            val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: (directBlobUrl ?: "")
 
             prefs.setLastSyncedCallLogId(callLogId!!)
 
             val payload = JSONObject().apply {
-                put("id", "android-$callLogId")
+                put("id", callId)
                 put("callerNumber", number)
                 put("callerName", cachedName)
                 put("durationSeconds", durationSec)
@@ -208,8 +269,72 @@ class RecordingSyncWorker(
 
             Result.success()
         } catch (_: Exception) {
-            tempCopyFile?.delete()
             Result.retry()
+        } finally {
+            tempCopyFile?.delete()
+        }
+    }
+
+    private fun uploadAudioDirectToVercelBlob(
+        file: File,
+        fileName: String,
+        mimeType: String,
+        agentId: String,
+        callerNumber: String
+    ): String? {
+        return try {
+            val cleanPhone = callerNumber.replace(Regex("[^0-9+]"), "").ifBlank { "unknown" }
+            val ext = fileName.substringAfterLast('.', "m4a").ifBlank { "m4a" }
+            val safeAgent = agentId.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank { "agent" }
+            val pathname = "recordings/$safeAgent/${System.currentTimeMillis()}_$cleanPhone.$ext"
+
+            val tokenPayload = JSONObject().apply {
+                put("type", "blob.generate-client-token")
+                put("payload", JSONObject().apply {
+                    put("pathname", pathname)
+                    put("multipart", false)
+                    put("clientPayload", JSONObject.NULL)
+                })
+            }
+
+            val tokenReq = Request.Builder()
+                .url("${BuildConfig.CRM_BASE_URL}/api/recordings/client-upload")
+                .post(tokenPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            val tokenResp = httpClient.newCall(tokenReq).execute()
+            val tokenStr = tokenResp.body?.string() ?: "{}"
+            val tokenOk = tokenResp.isSuccessful
+            tokenResp.close()
+            if (!tokenOk) return null
+
+            val clientToken = JSONObject(tokenStr).optString("clientToken", "")
+            if (clientToken.isBlank()) return null
+
+            val storeId = clientToken.split("_").getOrNull(3) ?: ""
+            val encodedPath = URLEncoder.encode(pathname, "UTF-8")
+            val putReq = Request.Builder()
+                .url("https://vercel.com/api/blob/?pathname=$encodedPath")
+                .put(file.asRequestBody(mimeType.toMediaTypeOrNull()))
+                .addHeader("Authorization", "Bearer $clientToken")
+                .addHeader("x-api-version", "13")
+                .addHeader("x-vercel-blob-access", "public")
+                .addHeader("x-content-type", mimeType)
+                .addHeader("x-vercel-blob-store-id", storeId)
+                .addHeader("x-api-blob-request-id", "$storeId:${System.currentTimeMillis()}:1")
+                .addHeader("x-api-blob-request-attempt", "0")
+                .build()
+
+            val putResp = httpClient.newCall(putReq).execute()
+            val putStr = putResp.body?.string() ?: "{}"
+            val putOk = putResp.isSuccessful
+            putResp.close()
+            if (!putOk) return null
+
+            val uploadedUrl = JSONObject(putStr).optString("url", "")
+            uploadedUrl.takeIf { it.startsWith("https://") }
+        } catch (_: Exception) {
+            null
         }
     }
 
