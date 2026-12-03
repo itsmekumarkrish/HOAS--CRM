@@ -272,6 +272,7 @@ export default function RunoFollowUpView({
         iso: toIsoDate(d),
         dayNum: d.getDate(),
         dayName: d.toLocaleDateString('en-IN', { weekday: 'short' }),
+        inMonth: d.getMonth() === anchorDate.getMonth(),
       };
     });
   }, [anchorDate]);
@@ -383,70 +384,85 @@ export default function RunoFollowUpView({
       {/* ── Left Column (Desktop): Calendar + Quick Overview ── */}
       <div className="lg:col-span-5 xl:col-span-4 space-y-4">
       {/* ── Calendar Card ── */}
-      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg space-y-4">
-        {/* Top Row: Title + Month/Year + Controls */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-500/20 rounded-xl border border-blue-400/20">
+      <div className="bg-[#0B1B3D] rounded-3xl p-4 sm:p-5 text-white shadow-lg border border-white/10 space-y-4">
+        {/* Top Row: Month/Year + Navigation Controls */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center shrink-0">
               <Calendar className="w-4 h-4 text-blue-300" />
             </div>
-            <div>
-              <h2 className="font-extrabold text-white text-sm sm:text-base leading-tight">
+            <div className="min-w-0">
+              <h2 className="font-extrabold text-white text-base tracking-tight truncate">
                 {monthLabel}
               </h2>
-              <p className="text-[11px] text-blue-300 font-medium">
-                {followUpsForDate.length} follow-up{followUpsForDate.length === 1 ? '' : 's'} ·{' '}
-                {selectedDate === todayStr ? 'Today' : selectedDateDisplay}
-              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {selectedDate !== todayStr && (
               <button
+                type="button"
                 onClick={handleJumpToday}
-                className="px-2.5 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-[11px] font-bold text-blue-200 transition-colors cursor-pointer"
+                className="px-2.5 h-8 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-[11px] font-bold text-blue-200 transition-colors cursor-pointer"
               >
                 Today
               </button>
             )}
 
-            {/* Week / Month Toggle */}
-            <div className="flex items-center bg-white/10 rounded-xl p-0.5">
+            <div className="inline-flex items-center bg-white/[0.08] border border-white/10 rounded-xl overflow-hidden divide-x divide-white/10">
               <button
-                onClick={() => setViewMode('week')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  viewMode === 'week' ? 'bg-blue-500 text-white shadow' : 'text-blue-200 hover:text-white'
-                }`}
+                type="button"
+                onClick={handlePrev}
+                className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
               >
-                <List className="w-3 h-3" />
-                Week
+                <ChevronLeft className="w-4 h-4 text-slate-200" />
               </button>
               <button
-                onClick={() => setViewMode('month')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  viewMode === 'month' ? 'bg-blue-500 text-white shadow' : 'text-blue-200 hover:text-white'
-                }`}
+                type="button"
+                onClick={handleNext}
+                className="w-8 h-8 flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                title={viewMode === 'week' ? 'Next week' : 'Next month'}
               >
-                <CalendarDays className="w-3 h-3" />
-                Month
+                <ChevronRight className="w-4 h-4 text-slate-200" />
               </button>
             </div>
+          </div>
+        </div>
 
-            {/* Prev / Next */}
+        {/* Sub-bar: Selected Date Summary + Week/Month Switch */}
+        <div className="flex items-center justify-between gap-2 pb-1 border-b border-white/10">
+          <p className="text-xs font-semibold text-blue-200/90 truncate">
+            {followUpsForDate.length} follow-up{followUpsForDate.length === 1 ? '' : 's'} ·{' '}
+            <span className="text-white font-bold">
+              {selectedDate === todayStr ? 'Today' : selectedDateDisplay}
+            </span>
+          </p>
+
+          <div className="inline-flex items-center bg-[#07132B] border border-white/10 rounded-xl p-0.5 shrink-0">
             <button
-              onClick={handlePrev}
-              className="p-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors cursor-pointer"
-              title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
+              type="button"
+              onClick={() => setViewMode('week')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                viewMode === 'week'
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-slate-300 hover:text-white'
+              }`}
             >
-              <ChevronLeft className="w-4 h-4 text-white" />
+              <List className="w-3 h-3" />
+              Week
             </button>
             <button
-              onClick={handleNext}
-              className="p-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors cursor-pointer"
-              title={viewMode === 'week' ? 'Next week' : 'Next month'}
+              type="button"
+              onClick={() => setViewMode('month')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                viewMode === 'month'
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-slate-300 hover:text-white'
+              }`}
             >
-              <ChevronRight className="w-4 h-4 text-white" />
+              <CalendarDays className="w-3 h-3" />
+              Month
             </button>
           </div>
         </div>
@@ -461,30 +477,41 @@ export default function RunoFollowUpView({
               return (
                 <button
                   key={d.iso}
+                  type="button"
                   onClick={() => setSelectedDate(d.iso)}
-                  className={`flex flex-col items-center justify-center py-2.5 rounded-2xl transition-all cursor-pointer relative ${
+                  className={`h-[76px] flex flex-col items-center justify-between py-2.5 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-500 text-white shadow-md ring-2 ring-blue-300/40'
+                      ? 'bg-blue-600 text-white border-blue-400/70 shadow-md'
                       : isToday
-                      ? 'bg-white/15 text-white border border-blue-400/40'
-                      : 'bg-white/5 text-blue-200 hover:bg-white/10'
+                      ? 'bg-white/12 text-white border-blue-400/50'
+                      : d.inMonth
+                      ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border-white/[0.07]'
+                      : 'bg-white/[0.025] hover:bg-white/[0.06] text-slate-400/60 border-white/[0.04]'
                   }`}
                 >
-                  <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider leading-none ${
+                      isSelected ? 'text-blue-100' : d.inMonth ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
                     {d.dayName}
                   </span>
-                  <span className="text-sm sm:text-base font-extrabold tabular-nums mt-0.5">
+                  <span className="text-[15px] font-extrabold tabular-nums leading-none">
                     {d.dayNum}
                   </span>
-                  <span
-                    className={`mt-1 w-1.5 h-1.5 rounded-full ${
-                      count > 0
-                        ? isSelected
-                          ? 'bg-white'
-                          : 'bg-amber-400'
-                        : 'bg-transparent'
-                    }`}
-                  />
+                  <div className="h-4 flex items-center justify-center">
+                    {count > 0 && (
+                      <span
+                        className={`min-w-4 h-4 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${
+                          isSelected
+                            ? 'bg-white text-blue-700'
+                            : 'bg-amber-400 text-[#0B1B3D]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
@@ -498,7 +525,7 @@ export default function RunoFollowUpView({
               {WEEKDAY_HEADERS.map((wd) => (
                 <div
                   key={wd}
-                  className="text-[10px] font-bold uppercase tracking-wider text-blue-300/80 py-1"
+                  className="text-[10px] font-bold uppercase tracking-wider text-slate-400 py-1"
                 >
                   {wd}
                 </div>
@@ -512,31 +539,34 @@ export default function RunoFollowUpView({
                 return (
                   <button
                     key={cell.iso}
+                    type="button"
                     onClick={() => setSelectedDate(cell.iso)}
-                    className={`flex flex-col items-center justify-center py-2 rounded-xl transition-all cursor-pointer ${
+                    className={`h-12 flex flex-col items-center justify-between py-1.5 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-blue-500 text-white font-extrabold shadow'
+                        ? 'bg-blue-600 text-white border-blue-400/70 font-extrabold shadow-sm'
                         : isToday
-                        ? 'bg-white/15 text-white border border-blue-400/50 font-bold'
+                        ? 'bg-white/12 text-white border-blue-400/50 font-bold'
                         : cell.inMonth
-                        ? 'bg-white/5 text-blue-100 hover:bg-white/10'
-                        : 'bg-transparent text-blue-300/35 hover:bg-white/5'
+                        ? 'bg-white/[0.06] hover:bg-white/[0.11] text-slate-100 border-white/[0.06]'
+                        : 'bg-transparent text-slate-500/60 border-transparent hover:bg-white/[0.04]'
                     }`}
                   >
-                    <span className="text-xs sm:text-sm tabular-nums">{cell.dayNum}</span>
-                    {count > 0 ? (
-                      <span
-                        className={`mt-0.5 text-[9px] font-extrabold px-1.5 rounded-full leading-tight ${
-                          isSelected
-                            ? 'bg-white text-blue-600'
-                            : 'bg-amber-400 text-[#0B1B3D]'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    ) : (
-                      <span className="mt-0.5 h-3" />
-                    )}
+                    <span className="text-xs sm:text-[13px] tabular-nums leading-none">
+                      {cell.dayNum}
+                    </span>
+                    <div className="h-3.5 flex items-center justify-center">
+                      {count > 0 && (
+                        <span
+                          className={`min-w-3.5 h-3.5 px-1 inline-flex items-center justify-center text-[9px] font-extrabold rounded-full leading-none tabular-nums ${
+                            isSelected
+                              ? 'bg-white text-blue-700'
+                              : 'bg-amber-400 text-[#0B1B3D]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
