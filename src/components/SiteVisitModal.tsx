@@ -72,14 +72,6 @@ const COMPLETION_OUTCOMES: { id: RunoDisposition; label: string }[] = [
   { id: 'not_interested', label: 'Not Interested' },
 ];
 
-const QUICK_TIME_SLOTS = [
-  { value: '10:00', label: '10:00 AM' },
-  { value: '11:30', label: '11:30 AM' },
-  { value: '14:30', label: '02:30 PM' },
-  { value: '16:30', label: '04:30 PM' },
-  { value: '18:00', label: '06:00 PM' },
-];
-
 function toTimeInput24(raw?: string): string {
   if (!raw || !raw.trim()) return '11:00';
   const { hours, minutes } = parseTimeTo24h(raw);
@@ -436,24 +428,6 @@ export default function SiteVisitModal({
                         required
                       />
                     </div>
-                  </div>
-
-                  {/* Quick Time Slot Pills */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_TIME_SLOTS.map((slot) => (
-                      <button
-                        key={slot.value}
-                        type="button"
-                        onClick={() => setVisitTime(slot.value)}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                          visitTime === slot.value
-                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
-                            : 'bg-white text-slate-600 border-slate-200 hover:border-purple-300'
-                        }`}
-                      >
-                        {slot.label}
-                      </button>
-                    ))}
                   </div>
                 </div>
 
