@@ -215,7 +215,7 @@ export default function RunoDashboard({
   const todayStr = toIsoDate(new Date(nowMs));
   const allFollowUpItems = computeFollowUpItems(scopedLeads, scopedCalls, nowMs);
   const todayFollowUps = allFollowUpItems.filter(
-    (f) => f.status === 'overdue' || f.date <= todayStr
+    (f) => f.status === 'overdue' || f.date === todayStr
   );
   const overdueFollowUps = todayFollowUps.filter((f) => f.status === 'overdue');
 
