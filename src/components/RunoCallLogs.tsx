@@ -375,13 +375,33 @@ export default function RunoCallLogs({
                 {/* Expanded: Audio Player + Notes */}
                 {isExpanded && (
                   <div className="border-t border-slate-100 px-3.5 pb-3.5 pt-3 space-y-3 bg-slate-50/60">
-                    {call.hasRecording && (
+                    {call.hasRecording && call.recordingUrl ? (
                       <CallAudioPlayer
                         recordingUrl={call.recordingUrl}
                         fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
                         durationSeconds={call.durationSeconds}
                         compact
                       />
+                    ) : (
+                      call.durationSeconds > 0 && (
+                        <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-amber-800 truncate">
+                            Recording not uploaded to cloud yet
+                          </span>
+                          {onEditCall && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEditCall(call);
+                              }}
+                              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white shrink-0 cursor-pointer transition-colors"
+                            >
+                              Upload Audio
+                            </button>
+                          )}
+                        </div>
+                      )
                     )}
                     {call.note && (
                       <div className="bg-white rounded-xl border border-slate-200 p-2.5">
@@ -591,7 +611,7 @@ export default function RunoCallLogs({
 
                         {/* Recording */}
                         <td className="py-3 px-3 align-middle">
-                          {call.hasRecording ? (
+                          {call.hasRecording && call.recordingUrl ? (
                             <button
                               type="button"
                               onClick={() => setExpandedCallId(isRecExpanded ? null : call.id)}
@@ -603,6 +623,15 @@ export default function RunoCallLogs({
                             >
                               <Mic className="w-3 h-3" />
                               {isRecExpanded ? 'Hide Audio' : 'Play Rec'}
+                            </button>
+                          ) : call.durationSeconds > 0 && onEditCall ? (
+                            <button
+                              type="button"
+                              onClick={() => onEditCall(call)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                            >
+                              <Mic className="w-3 h-3" />
+                              Upload Audio
                             </button>
                           ) : (
                             <span className="text-[11px] text-slate-400">No audio</span>
