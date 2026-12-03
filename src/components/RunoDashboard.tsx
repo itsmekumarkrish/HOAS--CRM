@@ -765,13 +765,13 @@ export default function RunoDashboard({
           </div>
 
           {/* ── 6 Stat Cards (Compact Bento Grid) ── */}
-          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 content-start self-start">
+          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 auto-rows-fr">
             {statCards.map((card) => (
               <button
                 key={card.label}
                 type="button"
                 onClick={card.onClick}
-                className={`bg-gradient-to-br ${card.cardStyle} rounded-xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] p-2.5 sm:p-3 flex flex-col justify-between gap-2 text-left transition-all cursor-pointer group relative overflow-hidden`}
+                className={`h-full bg-gradient-to-br ${card.cardStyle} rounded-xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] p-2.5 sm:p-3 flex flex-col justify-between gap-2 text-left transition-all cursor-pointer group relative overflow-hidden`}
               >
                 {/* Top: Icon Badge + Trend Pill */}
                 <div className="flex items-center justify-between gap-1.5 w-full">

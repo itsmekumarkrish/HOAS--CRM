@@ -22,14 +22,15 @@ import {
   MapPin,
   IndianRupee,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { upload } from '@vercel/blob/client';
 import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { toIstIsoDate } from '@/lib/dateFilter';
+import { parseTimeTo24h } from '@/lib/followUps';
 import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
 import { getTrustScoreMeta } from '@/components/TrustScoreBar';
 
 export interface PostCallSaveData {
@@ -213,7 +214,14 @@ export default function RunoPostCallModal({
     );
     setTrustError('');
     setFollowUpDate(prefill?.nextFollowUpDate ?? '');
-    setFollowUpTime(prefill?.nextFollowUpTime ?? '');
+    setFollowUpTime(
+      prefill?.nextFollowUpTime
+        ? (() => {
+            const { hours, minutes } = parseTimeTo24h(prefill.nextFollowUpTime);
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+          })()
+        : ''
+    );
     setVisitAssignedToId(agentId || users.find((u) => u.isActive)?.id || '');
     setVisitLocationNotes('');
     setNote(prefill?.note ?? '');
@@ -914,32 +922,20 @@ export default function RunoPostCallModal({
                     </div>
 
                     {selectedDisp === 'site_visit_scheduled' && users.some((u) => u.isActive) && (
-                      <div className="space-y-2 pt-1 border-t border-blue-200/60">
-                        <div>
-                          <label className="text-[11px] text-purple-800 font-bold flex items-center gap-1 mb-1">
-                            <UserCheck className="w-3 h-3 shrink-0" />
-                            <span>Assign Visit To Employee</span>
-                          </label>
-                          <select
-                            value={visitAssignedToId}
-                            onChange={(e) => setVisitAssignedToId(e.target.value)}
-                            className="w-full h-9 border border-purple-200 rounded-xl px-2.5 text-xs font-semibold text-slate-800 bg-white outline-none focus:border-purple-500"
-                          >
-                            {users
-                              .filter((u) => u.isActive)
-                              .map((u) => (
-                                <option key={u.id} value={u.id}>
-                                  {u.name} {u.role === 'admin' ? '(Admin)' : u.designation ? `(${u.designation})` : ''}
-                                </option>
-                              ))}
-                          </select>
-                        </div>
+                      <div className="space-y-2 pt-2 border-t border-blue-200/60">
+                        <EmployeeSelectDropdown
+                          users={users}
+                          value={visitAssignedToId}
+                          onChange={setVisitAssignedToId}
+                          label="Assign Visit To Employee"
+                          accent="purple"
+                        />
                         <input
                           type="text"
                           value={visitLocationNotes}
                           onChange={(e) => setVisitLocationNotes(e.target.value)}
                           placeholder="Visit location / project / pickup instructions..."
-                          className="w-full h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
                         />
                       </div>
                     )}

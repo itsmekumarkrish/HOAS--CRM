@@ -2,19 +2,22 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
   MapPin,
   Phone,
   RefreshCw,
-  UserCheck,
   X,
   XCircle,
 } from 'lucide-react';
 import { CRMUser, Lead, RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
+import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
+import UserAvatar from '@/components/UserAvatar';
 
 export interface SiteVisitAssignPayload {
   existingVisitId?: string;
@@ -62,6 +65,36 @@ const COMPLETION_OUTCOMES: { id: RunoDisposition; label: string }[] = [
   { id: 'not_interested', label: 'Not Interested' },
 ];
 
+const QUICK_TIME_SLOTS = [
+  { value: '10:00', label: '10:00 AM' },
+  { value: '11:30', label: '11:30 AM' },
+  { value: '14:30', label: '02:30 PM' },
+  { value: '16:30', label: '04:30 PM' },
+  { value: '18:00', label: '06:00 PM' },
+];
+
+function toTimeInput24(raw?: string): string {
+  if (!raw || !raw.trim()) return '11:00';
+  const { hours, minutes } = parseTimeTo24h(raw);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function getTomorrowIstIso(): string {
+  return toIstIsoDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+}
+
+function formatReadableDate(iso: string, todayIso: string, tomorrowIso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Select date';
+  if (iso === todayIso) return 'Today';
+  if (iso === tomorrowIso) return 'Tomorrow';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function SiteVisitModal({
   mode,
   lead,
@@ -76,9 +109,11 @@ export default function SiteVisitModal({
   const customerName = visit?.customerName || lead?.name || '';
   const customerPhone = visit?.customerPhone || lead?.phone || '';
   const leadId = visit?.leadId || lead?.id || '';
+  const todayIso = toIstIsoDate();
+  const tomorrowIso = getTomorrowIstIso();
 
   const [assignedToId, setAssignedToId] = useState(currentUser.id);
-  const [visitDate, setVisitDate] = useState(toIstIsoDate());
+  const [visitDate, setVisitDate] = useState(todayIso);
   const [visitTime, setVisitTime] = useState('11:00');
   const [propertyInterest, setPropertyInterest] = useState('');
   const [locationNotes, setLocationNotes] = useState('');
@@ -98,8 +133,13 @@ export default function SiteVisitModal({
       activeStaff.find((u) => u.name.toLowerCase() === (lead?.assignedAgent || '').toLowerCase())?.id ||
       currentUser.id;
     setAssignedToId(defaultStaff);
-    setVisitDate(visit?.visitDate || lead?.nextFollowUp?.date || toIstIsoDate());
-    setVisitTime(visit?.visitTime || lead?.nextFollowUp?.time || '11:00');
+
+    const candidateDate = visit?.visitDate || lead?.nextFollowUp?.date || todayIso;
+    const normalizedDate =
+      visit?.visitDate || (candidateDate >= todayIso ? candidateDate : todayIso);
+    setVisitDate(normalizedDate);
+    setVisitTime(toTimeInput24(visit?.visitTime || lead?.nextFollowUp?.time || '11:00'));
+
     setPropertyInterest(visit?.propertyInterest || lead?.propertyInterest || '');
     setLocationNotes(visit?.locationNotes || '');
     setUpdateStatus('completed');
@@ -153,7 +193,6 @@ export default function SiteVisitModal({
       return;
     }
 
-    // Complete / update mode
     if (!visit || !onUpdateVisit) return;
     if (updateStatus === 'rescheduled' && !visitDate) {
       setErrorMsg('Select the rescheduled visit date.');
@@ -202,317 +241,374 @@ export default function SiteVisitModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4">
-      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
-        <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <MapPin className="w-4 h-4 text-purple-400 shrink-0" />
-            <h3 className="font-bold text-sm truncate">
-              {mode === 'assign'
-                ? visit
-                  ? 'Reassign / Edit Site Visit'
-                  : 'Schedule & Assign Site Visit'
-                : 'Update Site Visit Status'}
-            </h3>
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs sm:p-4">
+      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white px-5 py-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4 text-purple-300" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-bold text-sm truncate">
+                {mode === 'assign'
+                  ? visit
+                    ? 'Reassign / Edit Site Visit'
+                    : 'Schedule & Assign Site Visit'
+                  : 'Update Site Visit Status'}
+              </h3>
+              <p className="text-[11px] text-blue-200/90 truncate">
+                {mode === 'assign'
+                  ? 'Assignee gets an instant phone alert & visit alarm'
+                  : 'Log client feedback & notify Admin immediately'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer shrink-0 transition-colors"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs overflow-y-auto">
-          {/* Customer card */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="font-bold text-slate-900 text-sm truncate">{customerName}</div>
-              <div className="font-mono text-slate-600 mt-0.5 flex items-center gap-1">
-                <Phone className="w-3 h-3 text-slate-400" />
-                {customerPhone}
-              </div>
-              {visit?.propertyInterest && mode === 'complete' && (
-                <div className="text-[11px] text-purple-700 font-semibold mt-1 truncate">
-                  {visit.propertyInterest}
-                </div>
-              )}
-            </div>
-            {visit && (
-              <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
-                {visit.assignedToName}
-              </span>
-            )}
-          </div>
-
-          {errorMsg && (
-            <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
-              {errorMsg}
-            </div>
-          )}
-
-          {mode === 'assign' ? (
-            <>
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 mb-1">
-                  <UserCheck className="w-3.5 h-3.5 text-purple-600" />
-                  Assign Visit To Employee *
-                </label>
-                <select
-                  value={assignedToId}
-                  onChange={(e) => setAssignedToId(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-900 bg-white outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
-                >
-                  {activeStaff.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} {u.role === 'admin' ? '(Admin)' : u.designation ? `(${u.designation})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
-                    <Calendar className="w-3 h-3 text-purple-600" />
-                    Visit Date *
-                  </label>
-                  <input
-                    type="date"
-                    value={visitDate}
-                    onChange={(e) => setVisitDate(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 bg-white outline-none focus:border-purple-500"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
-                    <Clock className="w-3 h-3 text-purple-600" />
-                    Visit Time *
-                  </label>
-                  <input
-                    type="time"
-                    value={visitTime}
-                    onChange={(e) => setVisitTime(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 bg-white outline-none focus:border-purple-500"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Project / Property
-                </label>
-                <input
-                  type="text"
-                  value={propertyInterest}
-                  onChange={(e) => setPropertyInterest(e.target.value)}
-                  placeholder="e.g. Keyown Greens - 30x40 Plot / 3 BHK"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-purple-500"
+        {/* Scrollable Body */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
+            {/* Customer card */}
+            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserAvatar
+                  name={customerName || 'Client'}
+                  avatar={(customerName || 'CL').trim().slice(0, 2).toUpperCase()}
+                  sizeClass="w-9 h-9 text-xs"
+                  fallbackClass="bg-[#0B1B3D] text-white"
                 />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                  Pickup / Location Instructions
-                </label>
-                <textarea
-                  rows={2}
-                  value={locationNotes}
-                  onChange={(e) => setLocationNotes(e.target.value)}
-                  placeholder="Meeting point, gate details, customer preferences..."
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-purple-500 resize-none"
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
-                  Visit Result *
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUpdateStatus('completed')}
-                    className={`py-2 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
-                      updateStatus === 'completed'
-                        ? 'bg-emerald-600 text-white border-transparent shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Visited
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUpdateStatus('no_show')}
-                    className={`py-2 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
-                      updateStatus === 'no_show'
-                        ? 'bg-rose-600 text-white border-transparent shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    No-Show
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUpdateStatus('rescheduled')}
-                    className={`py-2 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
-                      updateStatus === 'rescheduled'
-                        ? 'bg-blue-600 text-white border-transparent shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Reschedule
-                  </button>
-                </div>
-              </div>
-
-              {updateStatus === 'completed' && (
-                <div>
-                  <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
-                    Customer Outcome After Visit *
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {COMPLETION_OUTCOMES.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setCompletionOutcome(opt.id)}
-                        className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border text-left cursor-pointer transition-all ${
-                          completionOutcome === opt.id
-                            ? `${RUNO_DISPOSITIONS[opt.id].color} border-transparent shadow-xs`
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 text-sm truncate">{customerName}</div>
+                  <div className="font-mono text-[11px] text-slate-600 mt-0.5 flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="truncate">{customerPhone}</span>
                   </div>
                 </div>
+              </div>
+              {visit && (
+                <span className="text-[10px] font-bold px-2.5 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
+                  {visit.assignedToName}
+                </span>
               )}
+            </div>
 
-              {updateStatus === 'rescheduled' ? (
-                <>
+            {errorMsg && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+                {errorMsg}
+              </div>
+            )}
+
+            {mode === 'assign' ? (
+              <>
+                <EmployeeSelectDropdown
+                  users={users}
+                  value={assignedToId}
+                  onChange={setAssignedToId}
+                  label="Assign Visit To Employee *"
+                  accent="purple"
+                />
+
+                {/* Date & Time Card */}
+                <div className="bg-purple-50/50 border border-purple-200/80 rounded-2xl p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-purple-900 uppercase tracking-wide flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-purple-600" />
+                      Visit Schedule
+                    </span>
+                    <span className="text-[11px] font-bold text-purple-700 bg-white border border-purple-200 px-2 py-0.5 rounded-lg">
+                      {formatReadableDate(visitDate, todayIso, tomorrowIso)} · {formatTimeDisplay(visitTime)}
+                    </span>
+                  </div>
+
+                  {/* Quick Day Pills */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVisitDate(todayIso)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        visitDate === todayIso
+                          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisitDate(tomorrowIso)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        visitDate === tomorrowIso
+                          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                      }`}
+                    >
+                      Tomorrow
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                        New Visit Date *
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                        <Calendar className="w-3 h-3 text-purple-600 shrink-0" />
+                        <span>Visit Date *</span>
                       </label>
                       <input
                         type="date"
                         value={visitDate}
                         onChange={(e) => setVisitDate(e.target.value)}
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 bg-white"
+                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
                         required
                       />
                     </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                        New Visit Time *
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                        <Clock className="w-3 h-3 text-purple-600 shrink-0" />
+                        <span>Visit Time *</span>
                       </label>
                       <input
                         type="time"
                         value={visitTime}
                         onChange={(e) => setVisitTime(e.target.value)}
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 bg-white"
+                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
                         required
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                      Assigned Employee
-                    </label>
-                    <select
-                      value={assignedToId}
-                      onChange={(e) => setAssignedToId(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 bg-white"
-                    >
-                      {activeStaff.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                      Reschedule Notes
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={locationNotes}
-                      onChange={(e) => setLocationNotes(e.target.value)}
-                      placeholder="Reason or new landmark..."
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 resize-none"
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                      Visit Feedback &amp; Notes {updateStatus === 'completed' ? '*' : ''}
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={feedbackNotes}
-                      onChange={(e) => setFeedbackNotes(e.target.value)}
-                      placeholder={
-                        updateStatus === 'completed'
-                          ? 'What unit/plot did the client like? Budget, objections, or token update...'
-                          : 'Reason customer missed / next contact plan...'
-                      }
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-purple-500 resize-none"
-                    />
-                  </div>
 
-                  {(updateStatus === 'no_show' ||
-                    completionOutcome === 'follow_up' ||
-                    completionOutcome === 'interested_hot') && (
-                    <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 space-y-2">
-                      <p className="text-[11px] font-bold text-blue-800">
-                        Optional Next Follow-up Call Reminder
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
+                  {/* Quick Time Slot Pills */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_TIME_SLOTS.map((slot) => (
+                      <button
+                        key={slot.value}
+                        type="button"
+                        onClick={() => setVisitTime(slot.value)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                          visitTime === slot.value
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-purple-300'
+                        }`}
+                      >
+                        {slot.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 mb-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Project / Property</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={propertyInterest}
+                    onChange={(e) => setPropertyInterest(e.target.value)}
+                    placeholder="e.g. Keyown Habitat - 3 BHK / Plot"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                    Pickup / Location Instructions
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={locationNotes}
+                    onChange={(e) => setLocationNotes(e.target.value)}
+                    placeholder="Meeting point, gate details, customer preferences..."
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 resize-none"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                    Visit Result *
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setUpdateStatus('completed')}
+                      className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                        updateStatus === 'completed'
+                          ? 'bg-emerald-600 text-white border-transparent shadow-xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Visited
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUpdateStatus('no_show')}
+                      className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                        updateStatus === 'no_show'
+                          ? 'bg-rose-600 text-white border-transparent shadow-xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      No-Show
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUpdateStatus('rescheduled')}
+                      className={`py-2.5 px-2 rounded-xl font-bold border text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                        updateStatus === 'rescheduled'
+                          ? 'bg-blue-600 text-white border-transparent shadow-xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Reschedule
+                    </button>
+                  </div>
+                </div>
+
+                {updateStatus === 'completed' && (
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                      Customer Outcome After Visit *
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {COMPLETION_OUTCOMES.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setCompletionOutcome(opt.id)}
+                          className={`px-2.5 py-2.5 rounded-xl text-[11px] font-bold border text-left cursor-pointer transition-all ${
+                            completionOutcome === opt.id
+                              ? `${RUNO_DISPOSITIONS[opt.id].color} border-transparent shadow-xs`
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {updateStatus === 'rescheduled' ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                          New Visit Date *
+                        </label>
                         <input
                           type="date"
-                          value={nextFollowUpDate}
-                          onChange={(e) => setNextFollowUpDate(e.target.value)}
-                          className="w-full border border-blue-200 rounded-xl px-2 py-1.5 text-xs bg-white"
+                          value={visitDate}
+                          onChange={(e) => setVisitDate(e.target.value)}
+                          className="w-full h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white"
+                          required
                         />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                          New Visit Time *
+                        </label>
                         <input
                           type="time"
-                          value={nextFollowUpTime}
-                          onChange={(e) => setNextFollowUpTime(e.target.value)}
-                          className="w-full border border-blue-200 rounded-xl px-2 py-1.5 text-xs bg-white"
+                          value={visitTime}
+                          onChange={(e) => setVisitTime(e.target.value)}
+                          className="w-full h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white"
+                          required
                         />
                       </div>
                     </div>
-                  )}
-                </>
-              )}
-            </>
-          )}
+                    <EmployeeSelectDropdown
+                      users={users}
+                      value={assignedToId}
+                      onChange={setAssignedToId}
+                      label="Assigned Employee"
+                      accent="blue"
+                    />
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                        Reschedule Notes
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={locationNotes}
+                        onChange={(e) => setLocationNotes(e.target.value)}
+                        placeholder="Reason or new landmark..."
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 resize-none"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                        Visit Feedback &amp; Notes {updateStatus === 'completed' ? '*' : ''}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={feedbackNotes}
+                        onChange={(e) => setFeedbackNotes(e.target.value)}
+                        placeholder={
+                          updateStatus === 'completed'
+                            ? 'What unit/plot did the client like? Budget, objections, or token update...'
+                            : 'Reason customer missed / next contact plan...'
+                        }
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:border-purple-500 resize-none"
+                      />
+                    </div>
 
-          <div className="flex gap-2 pt-1">
+                    {(updateStatus === 'no_show' ||
+                      completionOutcome === 'follow_up' ||
+                      completionOutcome === 'interested_hot') && (
+                      <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 space-y-2">
+                        <p className="text-[11px] font-bold text-blue-800">
+                          Optional Next Follow-up Call Reminder
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="date"
+                            value={nextFollowUpDate}
+                            onChange={(e) => setNextFollowUpDate(e.target.value)}
+                            className="w-full h-9 border border-blue-200 rounded-xl px-2 text-xs bg-white"
+                          />
+                          <input
+                            type="time"
+                            value={nextFollowUpTime}
+                            onChange={(e) => setNextFollowUpTime(e.target.value)}
+                            className="w-full h-9 border border-blue-200 rounded-xl px-2 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Sticky Action Footer */}
+          <div className="px-5 py-3.5 bg-slate-50/90 border-t border-slate-200/80 flex gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 cursor-pointer"
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold hover:bg-slate-100 cursor-pointer transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold shadow cursor-pointer"
+              className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold shadow-md shadow-purple-600/20 cursor-pointer transition-all"
             >
               {isSubmitting
                 ? 'Saving...'
