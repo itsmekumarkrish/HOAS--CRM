@@ -595,7 +595,8 @@ export default function ProfileDrawer({
             </div>
           </div>
 
-          {/* Phone Alerts & Follow-up Notifications */}
+          {/* Phone Alerts & Follow-up Notifications (Admin Only) */}
+          {currentUser.role === 'admin' && (
           <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -783,6 +784,7 @@ export default function ProfileDrawer({
               </p>
             )}
           </div>
+          )}
 
           {/* Change Password */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs">
