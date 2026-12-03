@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { getSql, hasDatabaseConfigured } from '@/lib/db';
 
 export interface PushPayload {
