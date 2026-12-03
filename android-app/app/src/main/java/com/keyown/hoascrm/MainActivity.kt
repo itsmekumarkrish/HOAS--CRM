@@ -150,7 +150,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         requestRequiredPermissions()
-        webView.loadUrl(BuildConfig.CRM_BASE_URL)
+        FollowUpReminderScheduler.ensurePeriodicSync(this)
+        val initialTab = intent?.getStringExtra("tab")?.takeIf { it.isNotBlank() }
+        val startUrl = if (initialTab != null) {
+            "${BuildConfig.CRM_BASE_URL}/?tab=$initialTab"
+        } else {
+            BuildConfig.CRM_BASE_URL
+        }
+        webView.loadUrl(startUrl)
     }
 
     override fun onStart() {
@@ -191,6 +198,10 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val requestedTab = intent.getStringExtra("tab")?.takeIf { it.isNotBlank() }
+        if (requestedTab != null) {
+            webView.loadUrl("${BuildConfig.CRM_BASE_URL}/?tab=$requestedTab")
+        }
         deliverPendingPostCallIfReady()
     }
 
@@ -244,6 +255,22 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setAgentSession(agentId: String, agentName: String) {
             PrefsManager(context).setAgentSession(agentId, agentName)
+        }
+
+        @JavascriptInterface
+        fun setAgentRole(role: String) {
+            PrefsManager(context).setAgentRole(role)
+            FollowUpReminderScheduler.ensurePeriodicSync(context)
+        }
+
+        @JavascriptInterface
+        fun syncFollowUpReminders(remindersJson: String) {
+            FollowUpReminderScheduler.syncFromJson(context, remindersJson)
+        }
+
+        @JavascriptInterface
+        fun showTestReminder() {
+            FollowUpReminderScheduler.showTestNotification(context)
         }
 
         @JavascriptInterface

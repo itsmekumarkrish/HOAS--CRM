@@ -11,8 +11,8 @@ android {
         applicationId = "com.keyown.hoascrm"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         buildConfigField("String", "CRM_BASE_URL", "\"https://hoas-crm-three.vercel.app\"")
     }

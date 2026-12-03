@@ -20,6 +20,8 @@ import ProfileDrawer from '@/components/ProfileDrawer';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
+import { computeIstFollowUps } from '@/lib/followUpSchedule';
+import { getWebPushStatus, isAndroidCompanionWrapper, subscribeToWebPush } from '@/lib/pushClient';
 import { getCustomerCalls } from '@/lib/callSequence';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, UserRole } from '@/types/crm';
 
@@ -58,6 +60,8 @@ export default function HomePage() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRefreshingApp, setIsRefreshingApp] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showPushPromptBanner, setShowPushPromptBanner] = useState(false);
+  const pushPromptDismissedRef = useRef(false);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
   );
@@ -290,6 +294,24 @@ export default function HomePage() {
       if (savedInvoices) setInvoiceRequests(JSON.parse(savedInvoices));
 
       setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const tabParam = urlParams.get('tab') as TabId | null;
+      const validTabs: TabId[] = [
+        'dashboard',
+        'leads',
+        'calls',
+        'followups',
+        'attendance',
+        'team',
+        'analytics',
+        'missed',
+        'users',
+        'mobile_guide',
+      ];
+      if (tabParam && validTabs.includes(tabParam)) {
+        setActiveTab(tabParam);
+      }
     } catch {
       // fallback to defaults
     } finally {
@@ -377,6 +399,84 @@ export default function HomePage() {
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, [currentUser?.id, currentUser?.name]);
+
+  // Keep Web Push subscription user mapping synced & prompt once if disabled on web/PWA
+  useEffect(() => {
+    if (!currentUser) {
+      setShowPushPromptBanner(false);
+      return;
+    }
+
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: {
+        setAgentRole?: (role: string) => void;
+      };
+    }).HoasAndroidBridge;
+    bridge?.setAgentRole?.(currentUser.role);
+
+    if (isAndroidCompanionWrapper()) {
+      setShowPushPromptBanner(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      const status = await getWebPushStatus();
+      if (cancelled) return;
+      if (status === 'enabled') {
+        setShowPushPromptBanner(false);
+        await subscribeToWebPush(currentUser);
+      } else if (status === 'disabled' && !pushPromptDismissedRef.current) {
+        setShowPushPromptBanner(true);
+      } else {
+        setShowPushPromptBanner(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, currentUser?.name, currentUser?.role]);
+
+  // Push live follow-up reminder schedules to Native Android AlarmManager whenever leads/calls update
+  useEffect(() => {
+    if (!currentUser) return;
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: {
+        syncFollowUpReminders?: (json: string) => void;
+      };
+    }).HoasAndroidBridge;
+    if (!bridge?.syncFollowUpReminders) return;
+
+    const scopedLeads =
+      currentUser.role === 'admin'
+        ? leads
+        : leads.filter((l) => l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase());
+    const scopedCalls =
+      currentUser.role === 'admin'
+        ? calls
+        : calls.filter((c) => c.agentName.toLowerCase() === currentUser.name.toLowerCase());
+
+    const reminders = computeIstFollowUps(scopedLeads, scopedCalls)
+      .filter((item) => !item.completed && item.scheduledAtMs > Date.now() - 2 * 3600000)
+      .slice(0, 25)
+      .map((item) => ({
+        leadId: item.leadId,
+        leadName: item.leadName,
+        phone: item.phone,
+        scheduledAtMs: item.scheduledAtMs,
+        date: item.date,
+        timeLabel: item.timeLabel,
+        agentName: item.agentName,
+        note: item.note,
+      }));
+
+    try {
+      bridge.syncFollowUpReminders(JSON.stringify(reminders));
+    } catch {
+      // Ignore bridge serialization errors on older APKs
+    }
+  }, [currentUser?.id, currentUser?.name, currentUser?.role, leads, calls]);
 
   // Listen for return from native SIM dialer & native Android background recording sync
   useEffect(() => {
@@ -1562,6 +1662,44 @@ export default function HomePage() {
           {!isOnline
             ? `Offline Mode — ${pendingSyncQueue.length} pending change(s) saved locally`
             : `Syncing ${pendingSyncQueue.length} pending item(s)…`}
+        </div>
+      )}
+
+      {/* Compact Web Push Opt-In Banner (browser / installed PWA) */}
+      {showPushPromptBanner && (
+        <div className="w-full bg-indigo-50 border-b border-indigo-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
+          <p className="text-indigo-900 font-semibold truncate">
+            Get lock-screen alerts on your phone for due follow-ups &amp; invoices.
+          </p>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                if (!currentUser) return;
+                const res = await subscribeToWebPush(currentUser);
+                if (res.ok) {
+                  setShowPushPromptBanner(false);
+                  showToast('Phone notifications enabled!');
+                } else {
+                  setShowPushPromptBanner(false);
+                  showToast(res.error || 'Enable notifications in Profile.');
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700 transition cursor-pointer"
+            >
+              Enable Alerts
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pushPromptDismissedRef.current = true;
+                setShowPushPromptBanner(false);
+              }}
+              className="px-2 py-1 rounded-lg text-indigo-700 hover:bg-indigo-100 font-semibold cursor-pointer"
+            >
+              Later
+            </button>
+          </div>
         </div>
       )}
 

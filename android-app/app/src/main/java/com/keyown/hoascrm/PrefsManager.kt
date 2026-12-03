@@ -15,6 +15,34 @@ class PrefsManager(context: Context) {
     fun getAgentId(): String = prefs.getString("agent_id", "agent-1") ?: "agent-1"
     fun getAgentName(): String = prefs.getString("agent_name", "Telecaller") ?: "Telecaller"
 
+    fun setAgentRole(role: String) {
+        prefs.edit().putString("agent_role", role).apply()
+    }
+
+    fun getAgentRole(): String = prefs.getString("agent_role", "employee") ?: "employee"
+
+    fun setPendingRemindersJson(json: String) {
+        prefs.edit().putString("pending_followup_reminders_json", json).apply()
+    }
+
+    fun getPendingRemindersJson(): String =
+        prefs.getString("pending_followup_reminders_json", "[]") ?: "[]"
+
+    fun isReminderNotified(key: String): Boolean {
+        val notified = prefs.getStringSet("notified_followup_keys", emptySet()) ?: emptySet()
+        return notified.contains(key)
+    }
+
+    fun markReminderNotified(key: String) {
+        val current = (prefs.getStringSet("notified_followup_keys", emptySet()) ?: emptySet())
+            .toMutableList()
+        if (!current.contains(key)) {
+            current.add(key)
+        }
+        val trimmed = if (current.size > 120) current.takeLast(120) else current
+        prefs.edit().putStringSet("notified_followup_keys", trimmed.toSet()).apply()
+    }
+
     fun setCallState(state: String, startTimeMs: Long? = null) {
         val editor = prefs.edit().putString("last_phone_state", state)
         if (startTimeMs != null) {

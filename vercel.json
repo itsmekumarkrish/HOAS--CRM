@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/schedules/followup-reminders/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "followup-reminders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Kolkata",
+      "function": "api/schedules/followup-reminders"
+    }
+  }
+}

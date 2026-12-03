@@ -219,6 +219,27 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;
 
     await sql`
+      CREATE TABLE IF NOT EXISTS crm_push_subscriptions (
+        id TEXT PRIMARY KEY,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        user_role TEXT NOT NULL DEFAULT 'employee',
+        user_agent TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_followup_notifications (
+        dedupe_key TEXT PRIMARY KEY,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
       INSERT INTO crm_sync_meta (key, version_ms)
       VALUES ('data', (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
       ON CONFLICT (key) DO NOTHING

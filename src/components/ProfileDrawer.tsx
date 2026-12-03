@@ -15,10 +15,18 @@ import {
   LogOut,
   Clock,
   CheckCircle2,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 import { AttendanceRecord, CallLog, CRMUser, PresenceStatus } from '@/types/crm';
 import { PRESENCE_BADGE } from '@/lib/presence';
 import { filterCallsByDateRange } from '@/lib/dateFilter';
+import {
+  getWebPushStatus,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+  WebPushStatus,
+} from '@/lib/pushClient';
 
 interface UploadPhotoResult {
   ok: boolean;
@@ -158,6 +166,10 @@ export default function ProfileDrawer({
   const [pwdError, setPwdError] = useState('');
   const [isSavingPwd, setIsSavingPwd] = useState(false);
 
+  const [pushStatus, setPushStatus] = useState<WebPushStatus>('disabled');
+  const [isUpdatingPush, setIsUpdatingPush] = useState(false);
+  const [pushMsg, setPushMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     setPhone(currentUser.phone || '');
@@ -169,6 +181,8 @@ export default function ProfileDrawer({
     setEmailError('');
     setPhotoFeedback(null);
     setFailedPhotoUrl(null);
+    setPushMsg(null);
+    getWebPushStatus().then(setPushStatus).catch(() => {});
     setShowPasswordBox(false);
     setCurrentPwd('');
     setNewPwd('');
@@ -558,6 +572,143 @@ export default function ProfileDrawer({
                 <span className="font-semibold text-slate-500">Not checked in yet</span>
               )}
             </div>
+          </div>
+
+          {/* Phone Alerts & Follow-up Notifications */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {pushStatus === 'denied' || pushStatus === 'unsupported' ? (
+                  <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5 text-blue-600" />
+                )}
+                Phone Notifications
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  pushStatus === 'enabled' || pushStatus === 'android_app'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : pushStatus === 'denied'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                {pushStatus === 'android_app'
+                  ? 'Android Native Active'
+                  : pushStatus === 'enabled'
+                  ? 'Active'
+                  : pushStatus === 'denied'
+                  ? 'Blocked'
+                  : pushStatus === 'unsupported'
+                  ? 'Not Supported'
+                  : 'Off'}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              {pushStatus === 'android_app'
+                ? 'Follow-up alarms & reminder notifications run natively in the background on this Android app.'
+                : pushStatus === 'denied'
+                ? 'Notifications are blocked in browser site settings. Allow notifications for this site in Chrome settings, then refresh.'
+                : pushStatus === 'unsupported'
+                ? 'This browser does not support Web Push notifications. On iPhone, tap Share → Add to Home Screen first.'
+                : 'Get mobile phone alerts for due/missed follow-ups & invoice updates even when Chrome is closed.'}
+            </p>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {pushStatus !== 'android_app' && pushStatus !== 'unsupported' && (
+                <button
+                  type="button"
+                  disabled={isUpdatingPush || pushStatus === 'denied'}
+                  onClick={async () => {
+                    setIsUpdatingPush(true);
+                    setPushMsg(null);
+                    try {
+                      if (pushStatus === 'enabled') {
+                        const res = await unsubscribeFromWebPush();
+                        setPushStatus(res.status);
+                        setPushMsg({ type: 'success', text: 'Phone alerts paused for this device.' });
+                      } else {
+                        const res = await subscribeToWebPush(currentUser);
+                        setPushStatus(res.status);
+                        if (res.ok) {
+                          setPushMsg({ type: 'success', text: 'Phone alerts enabled on this device!' });
+                        } else if (res.error) {
+                          setPushMsg({ type: 'error', text: res.error });
+                        }
+                      }
+                    } finally {
+                      setIsUpdatingPush(false);
+                    }
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                    pushStatus === 'enabled'
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                      : 'bg-[#0B1B3D] hover:bg-[#142b5c] text-white border-transparent'
+                  }`}
+                >
+                  {isUpdatingPush
+                    ? 'Updating…'
+                    : pushStatus === 'enabled'
+                    ? 'Disable Alerts'
+                    : 'Enable Phone Alerts'}
+                </button>
+              )}
+
+              {(pushStatus === 'enabled' || pushStatus === 'android_app') && (
+                <button
+                  type="button"
+                  disabled={isUpdatingPush}
+                  onClick={async () => {
+                    setIsUpdatingPush(true);
+                    setPushMsg(null);
+                    try {
+                      if (pushStatus === 'android_app') {
+                        const bridge = (window as unknown as {
+                          HoasAndroidBridge?: { showTestReminder?: () => void };
+                        }).HoasAndroidBridge;
+                        bridge?.showTestReminder?.();
+                        setPushMsg({ type: 'success', text: 'Test Android notification triggered.' });
+                      } else {
+                        const res = await fetch('/api/push/test', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            userId: currentUser.id,
+                            userName: currentUser.name,
+                          }),
+                        });
+                        const json = await res.json().catch(() => null);
+                        if (res.ok && json?.success) {
+                          setPushMsg({ type: 'success', text: 'Test push sent! Check notification tray.' });
+                        } else {
+                          setPushMsg({
+                            type: 'error',
+                            text: json?.error || 'Could not send test push.',
+                          });
+                        }
+                      }
+                    } finally {
+                      setIsUpdatingPush(false);
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Send Test Alert
+                </button>
+              )}
+            </div>
+
+            {pushMsg && (
+              <p
+                className={`text-[11px] font-semibold ${
+                  pushMsg.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
+                }`}
+              >
+                {pushMsg.text}
+              </p>
+            )}
           </div>
 
           {/* Change Password */}

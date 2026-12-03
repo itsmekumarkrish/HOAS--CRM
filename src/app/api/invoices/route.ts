@@ -7,6 +7,7 @@ import {
   touchDataSyncVersion,
 } from '@/lib/db';
 import { InvoiceRequest, InvoiceRequestStatus } from '@/types/crm';
+import { sendWebPushToTargets } from '@/lib/webPush';
 
 export const dynamic = 'force-dynamic';
 
@@ -104,10 +105,21 @@ export async function POST(request: Request) {
     `) as Record<string, unknown>[];
 
     await touchDataSyncVersion(sql);
+    const created = mapInvoiceRequestRow(rows[0]);
+    await sendWebPushToTargets(
+      { role: 'admin' },
+      {
+        title: `New Invoice Request: ${created.customerName}`,
+        body: `${created.requestedByName} requested ${created.amountLabel} invoice (${created.customerPhone}).`,
+        url: '/',
+        tag: `invoice-req-${created.id}`,
+      }
+    ).catch(() => {});
+
     return NextResponse.json({
       success: true,
       message: 'Invoice request submitted to Accounts.',
-      data: mapInvoiceRequestRow(rows[0]),
+      data: created,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create invoice request';
@@ -171,6 +183,22 @@ export async function PATCH(request: Request) {
     const rows = (await sql`
       SELECT * FROM crm_invoice_requests WHERE id = ${id}
     `) as Record<string, unknown>[];
+
+    const updated = rows[0] ? mapInvoiceRequestRow(rows[0]) : null;
+    if (updated && (updated.status === 'uploaded' || updated.status === 'sent')) {
+      await sendWebPushToTargets(
+        { userName: updated.requestedByName },
+        {
+          title:
+            updated.status === 'sent'
+              ? `Invoice Sent: ${updated.customerName}`
+              : `Invoice Uploaded: ${updated.customerName}`,
+          body: `${updated.amountLabel} invoice is now ${updated.status} by Accounts.`,
+          url: '/?tab=leads',
+          tag: `invoice-upd-${updated.id}-${updated.status}`,
+        }
+      ).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

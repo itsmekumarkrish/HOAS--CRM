@@ -252,6 +252,7 @@ class RecordingSyncWorker(
                 put("recordingUrl", uploadedRecordingUrl)
             }
             prefs.setPendingPostCallJson(payload.toString())
+            FollowUpReminderScheduler.cancelForPhone(applicationContext, number)
 
             // Broadcast immediately in case MainActivity is already alive
             val uiIntent = Intent(ACTION_CALL_SYNCED).apply {
