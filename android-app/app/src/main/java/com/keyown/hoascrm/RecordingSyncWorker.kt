@@ -165,7 +165,6 @@ class RecordingSyncWorker(
             row.resolvedSimSlot = if (privacy.resolvedSimSlot == 2) 2 else 1
 
             val isTriggerCall = fromCallEnd && isLastInBatch
-            val isTriggerCall = fromCallEnd && isLastInBatch
             val estimatedCallEndMs = row.callDateMs + row.durationSec * 1000L
             val result = syncSingleCall(
                 row = row,
