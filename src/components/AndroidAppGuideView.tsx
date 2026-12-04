@@ -103,9 +103,9 @@ export default function AndroidAppGuideView() {
               3
             </span>
             <div>
-              <p className="font-bold text-slate-900">Turn On Auto-Call Recording in Dialer</p>
+              <p className="font-bold text-slate-900">Turn On Auto-Call Recording &amp; Company SIM Filter</p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Keep native SIM call recording enabled in your Android Phone dialer settings. After every call ends, the CRM automatically saves duration, audio recording, and opens Post-Call Details.
+                Keep native SIM call recording enabled in your Android Phone dialer settings. In <strong>APK v1.7.0+</strong>, only your assigned <strong>Company SIM</strong> calls and recordings sync automatically — personal SIM calls are never recorded or uploaded. If your carrier hides the SIM number on a Dual-SIM phone, confirm <strong>SIM 1</strong> or <strong>SIM 2</strong> inside your CRM Profile once.
               </p>
             </div>
           </div>

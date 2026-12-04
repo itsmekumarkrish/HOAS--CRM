@@ -132,6 +132,7 @@ export interface CRMUser {
   liveStatus?: PresenceStatus;
   lastSeenAt?: string;
   phone?: string;
+  workSimSlot?: 0 | 1 | 2;
   email?: string;
   designation?: string;
   photoUrl?: string;

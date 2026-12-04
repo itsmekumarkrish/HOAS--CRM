@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Bell,
   BellOff,
+  Smartphone,
 } from 'lucide-react';
 import { AttendanceRecord, CallLog, CRMUser, PresenceStatus } from '@/types/crm';
 import { PRESENCE_BADGE } from '@/lib/presence';
@@ -122,6 +123,7 @@ interface ProfileDrawerProps {
   onChangeStatus: (status: PresenceStatus) => void;
   onUpdateProfile: (updates: {
     phone?: string;
+    workSimSlot?: 0 | 1 | 2;
     email?: string;
     designation?: string;
   }) => Promise<void> | void;
@@ -259,7 +261,7 @@ export default function ProfileDrawer({
     setIsSavingProfile(true);
     try {
       await onUpdateProfile({
-        phone: phone.trim(),
+        ...(currentUser.role === 'admin' ? { phone: phone.trim() } : {}),
         email: trimmedEmail,
         designation: designation.trim(),
       });
@@ -307,6 +309,7 @@ export default function ProfileDrawer({
           openNotificationSettings?: () => void;
           syncCallsNow?: () => void;
           showTestReminder?: () => void;
+          getDeviceSimInfo?: () => string;
         };
       }).HoasAndroidBridge
       : undefined;
@@ -317,7 +320,30 @@ export default function ProfileDrawer({
         ? androidBridge.hasNotificationPermission()
         : true
       : true;
-  const androidNeedsUpdate = pushStatus === 'android_app' && !androidVersion;
+  const androidNeedsUpdate =
+    pushStatus === 'android_app' && (!androidVersion || typeof androidBridge?.getDeviceSimInfo !== 'function');
+
+  interface DeviceSimEntry {
+    slot: 1 | 2;
+    label: string;
+    number?: string;
+  }
+  let detectedSims: DeviceSimEntry[] = [];
+  let autoMatchedSimSlot: 1 | 2 | null = null;
+  if (pushStatus === 'android_app' && androidBridge?.getDeviceSimInfo) {
+    try {
+      const parsed = JSON.parse(androidBridge.getDeviceSimInfo()) as {
+        sims?: DeviceSimEntry[];
+        matchedSlot?: number | null;
+      };
+      if (Array.isArray(parsed.sims)) detectedSims = parsed.sims;
+      if (parsed.matchedSlot === 1 || parsed.matchedSlot === 2) {
+        autoMatchedSimSlot = parsed.matchedSlot;
+      }
+    } catch {
+      // Ignore bridge JSON error
+    }
+  }
 
   return (
     <div
@@ -489,16 +515,22 @@ export default function ProfileDrawer({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 mb-1">
-                  <Phone className="w-3 h-3 text-slate-400" />
-                  Phone Number
+                <label className="text-[11px] font-semibold text-slate-600 flex items-center justify-between gap-1 mb-1">
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-slate-400" />
+                    Company SIM Number
+                  </span>
+                  {currentUser.role !== 'admin' && (
+                    <span className="text-[10px] font-medium text-slate-400">Admin managed</span>
+                  )}
                 </label>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. +91 98765 43210"
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  disabled={currentUser.role !== 'admin'}
+                  placeholder={currentUser.role === 'admin' ? 'e.g. +91 98765 43210' : 'Set by Admin'}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-70 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -593,6 +625,63 @@ export default function ProfileDrawer({
             </div>
           </div>
 
+          {/* Company SIM Privacy Lock Card */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+                Company SIM Privacy Filter
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+                {autoMatchedSimSlot
+                  ? `Auto: SIM ${autoMatchedSimSlot}`
+                  : currentUser.workSimSlot === 1
+                  ? 'SIM 1 Only'
+                  : currentUser.workSimSlot === 2
+                  ? 'SIM 2 Only'
+                  : currentUser.phone
+                  ? 'Auto by Number'
+                  : 'Default'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Only calls and recordings from your assigned{' '}
+              <strong className="text-slate-700">{currentUser.phone || 'Company SIM'}</strong>{' '}
+              sync to CRM. Personal SIM calls stay private.
+            </p>
+            {pushStatus === 'android_app' && detectedSims.length > 1 && !autoMatchedSimSlot && (
+              <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Select which SIM holds your Company Number:
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {detectedSims.map((sim) => {
+                    const active = currentUser.workSimSlot === sim.slot;
+                    return (
+                      <button
+                        key={sim.slot}
+                        type="button"
+                        onClick={() => onUpdateProfile({ workSimSlot: sim.slot })}
+                        className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div>SIM {sim.slot} · {sim.label}</div>
+                        {sim.number && (
+                          <div className={`text-[10px] font-mono ${active ? 'text-blue-200' : 'text-slate-500'}`}>
+                            {sim.number}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Phone Alerts & Follow-up Notifications (Admin Only) */}
           {currentUser.role === 'admin' && (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
@@ -638,7 +727,7 @@ export default function ProfileDrawer({
               <p className="text-[11px] text-slate-500 leading-relaxed">
                 {pushStatus === 'android_app'
                   ? androidNeedsUpdate
-                    ? 'This phone is running an older APK without background follow-up/invoice alarms or catch-up call sync. Install the latest v1.6.0 APK.'
+                    ? 'This phone is running an older APK without Company SIM filtering & 3+ min call recording fixes. Install the latest v1.7.0 APK.'
                     : !androidHasNotifyPerm
                       ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
                       : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
@@ -657,7 +746,7 @@ export default function ProfileDrawer({
                     rel="noopener noreferrer"
                     className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
                   >
-                    Download Latest APK (v1.6.0)
+                    Download Latest APK (v1.7.0)
                   </a>
                 )}
                 {pushStatus === 'android_app' && !androidHasNotifyPerm && (

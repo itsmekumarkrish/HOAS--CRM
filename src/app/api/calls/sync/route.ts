@@ -248,10 +248,42 @@ export async function POST(request: Request) {
       }
     }
 
+    // Enforce server-side Company SIM slot filter if the agent has an explicit work_sim_slot (1 or 2)
+    let allowedSimSlot = 0;
+    if (agentId) {
+      const userSlotRows = (await sql`
+        SELECT work_sim_slot FROM crm_users WHERE id = ${agentId} LIMIT 1
+      `) as Record<string, unknown>[];
+      const rawSlot = Number(userSlotRows[0]?.work_sim_slot ?? 0);
+      if (rawSlot === 1 || rawSlot === 2) {
+        allowedSimSlot = rawSlot;
+      }
+    }
+
+    const filteredCalls =
+      allowedSimSlot === 1 || allowedSimSlot === 2
+        ? normalized.filter((c) => {
+            const isMobileSync = deviceId !== 'web-browser' && !c.id.startsWith('manual-');
+            return !isMobileSync || c.simSlot === allowedSimSlot;
+          })
+        : normalized;
+
+    const skippedPersonalCount = normalized.length - filteredCalls.length;
+    if (filteredCalls.length === 0) {
+      return NextResponse.json({
+        success: true,
+        syncedCount: 0,
+        skippedPersonalCount,
+        updatedLeads: [],
+        message: 'Skipped non-company SIM call(s) for employee privacy.',
+        data: [],
+      });
+    }
+
     const saved: CallLog[] = [];
     const updatedLeadsMap = new Map<string, Lead>();
 
-    for (const c of normalized) {
+    for (const c of filteredCalls) {
       const rows = (await sql`
         INSERT INTO crm_calls (
           id, lead_id, caller_number, caller_name, callee_number, callee_name,
@@ -299,6 +331,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       syncedCount: saved.length,
+      skippedPersonalCount,
       updatedLeads: Array.from(updatedLeadsMap.values()),
       message: `Synchronized ${saved.length} call logs from ${deviceId}`,
       data: saved,

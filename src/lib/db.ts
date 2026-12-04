@@ -129,6 +129,7 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS email TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS designation TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS photo_url TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS work_sim_slot SMALLINT NOT NULL DEFAULT 0`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS admin_enc_password TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS managed_agent_ids JSONB NOT NULL DEFAULT '[]'::jsonb`;
@@ -364,6 +365,10 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     liveStatus,
     lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
     phone: row.phone ? String(row.phone) : undefined,
+    workSimSlot: (Number(row.work_sim_slot) === 1 ? 1 : Number(row.work_sim_slot) === 2 ? 2 : 0) as
+      | 0
+      | 1
+      | 2,
     email: row.email ? String(row.email) : undefined,
     designation: row.designation ? String(row.designation) : undefined,
     photoUrl: row.photo_url ? String(row.photo_url) : undefined,

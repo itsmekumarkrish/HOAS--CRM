@@ -56,7 +56,10 @@ class RecordingSyncWorker(
         val cachedName: String,
         val callType: Int,
         val durationSec: Int,
-        val callDateMs: Long
+        val callDateMs: Long,
+        val phoneAccountId: String,
+        val viaNumber: String,
+        var resolvedSimSlot: Int = 1
     )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -85,7 +88,9 @@ class RecordingSyncWorker(
             CallLog.Calls.CACHED_NAME,
             CallLog.Calls.TYPE,
             CallLog.Calls.DURATION,
-            CallLog.Calls.DATE
+            CallLog.Calls.DATE,
+            CallLog.Calls.PHONE_ACCOUNT_ID,
+            CallLog.Calls.VIA_NUMBER
         )
 
         val candidates = mutableListOf<RawCallLogRow>()
@@ -102,6 +107,8 @@ class RecordingSyncWorker(
             val typeIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.TYPE)
             val durIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DURATION)
             val dateIdx = cursor.getColumnIndexOrThrow(CallLog.Calls.DATE)
+            val acctIdx = cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
+            val viaIdx = cursor.getColumnIndex(CallLog.Calls.VIA_NUMBER)
 
             var checked = 0
             while (cursor.moveToNext() && checked < 200) {
@@ -116,7 +123,9 @@ class RecordingSyncWorker(
                         cachedName = cursor.getString(nameIdx) ?: "",
                         callType = cursor.getInt(typeIdx),
                         durationSec = cursor.getInt(durIdx),
-                        callDateMs = cursor.getLong(dateIdx)
+                        callDateMs = cursor.getLong(dateIdx),
+                        phoneAccountId = if (acctIdx >= 0) cursor.getString(acctIdx) ?: "" else "",
+                        viaNumber = if (viaIdx >= 0) cursor.getString(viaIdx) ?: "" else ""
                     )
                 )
             }
@@ -132,10 +141,30 @@ class RecordingSyncWorker(
         var newestRow: RawCallLogRow? = null
         var newestUploadedUrl = ""
         var syncedCount = 0
+        var lastRowAllowed = false
         var hadFailure = false
 
         for ((index, row) in ordered.withIndex()) {
             val isLastInBatch = index == ordered.lastIndex
+            // Fail-closed dual-SIM privacy filter: never touch personal SIM calls or recordings
+            val privacy = SimResolver.evaluateCallPrivacy(
+                applicationContext,
+                prefs,
+                row.phoneAccountId,
+                row.viaNumber
+            )
+            if (!privacy.shouldSync) {
+                if (privacy.markPermanentlySkipped) {
+                    prefs.markCallLogSynced(row.callLogId)
+                }
+                continue
+            }
+            if (isLastInBatch) {
+                lastRowAllowed = true
+            }
+            row.resolvedSimSlot = if (privacy.resolvedSimSlot == 2) 2 else 1
+
+            val isTriggerCall = fromCallEnd && isLastInBatch
             val isTriggerCall = fromCallEnd && isLastInBatch
             val estimatedCallEndMs = row.callDateMs + row.durationSec * 1000L
             val result = syncSingleCall(
@@ -158,7 +187,7 @@ class RecordingSyncWorker(
         }
 
         if (syncedCount > 0) {
-            if (fromCallEnd && newestPayload != null && newestRow != null) {
+            if (fromCallEnd && lastRowAllowed && newestPayload != null && newestRow != null) {
                 prefs.setPendingPostCallJson(newestPayload.toString())
                 val uiIntent = Intent(ACTION_CALL_SYNCED).apply {
                     setPackage(applicationContext.packageName)
@@ -287,6 +316,8 @@ class RecordingSyncWorker(
                     put("duration", row.durationSec)
                     put("ringDuration", ringDurationSec)
                     put("date", row.callDateMs)
+                    put("simSlot", row.resolvedSimSlot)
+                    put("simId", row.resolvedSimSlot)
                     if (!directBlobUrl.isNullOrBlank()) {
                         put("recordingUrl", directBlobUrl)
                         put("hasRecording", true)
@@ -319,6 +350,8 @@ class RecordingSyncWorker(
                     .addFormDataPart("duration", row.durationSec.toString())
                     .addFormDataPart("ringDuration", ringDurationSec.toString())
                     .addFormDataPart("date", row.callDateMs.toString())
+                    .addFormDataPart("simSlot", row.resolvedSimSlot.toString())
+                    .addFormDataPart("simId", row.resolvedSimSlot.toString())
                     .addFormDataPart(
                         "file",
                         audioFileName,
@@ -366,6 +399,7 @@ class RecordingSyncWorker(
                     else -> "outgoing"
                 })
                 put("recordingUrl", uploadedRecordingUrl)
+                put("simSlot", row.resolvedSimSlot)
             }
             payload to uploadedRecordingUrl
         } catch (_: Exception) {

@@ -121,6 +121,37 @@ export default function HomePage() {
   agentStatusRef.current = agentStatus;
   const dataVersionRef = useRef<number>(0);
 
+  const [simBannerDismissed, setSimBannerDismissed] = useState(false);
+
+  const syncAndroidSession = (user: CRMUser, token?: string | null) => {
+    if (typeof window === 'undefined') return;
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: {
+        setAgentSession?: (id: string, name: string) => void;
+        setAgentSessionWithToken?: (id: string, name: string, token: string) => void;
+        setAgentSessionWithConfig?: (
+          id: string,
+          name: string,
+          token: string,
+          companyPhone: string,
+          workSimSlot: number
+        ) => void;
+      };
+    }).HoasAndroidBridge;
+    if (!bridge) return;
+    const effectiveToken = token ?? authTokenRef.current ?? '';
+    const companyPhone = user.phone || '';
+    const workSimSlot = typeof user.workSimSlot === 'number' ? user.workSimSlot : 0;
+    if (bridge.setAgentSessionWithConfig) {
+      bridge.setAgentSessionWithConfig(user.id, user.name, effectiveToken, companyPhone, workSimSlot);
+    } else {
+      bridge.setAgentSession?.(user.id, user.name);
+      if (effectiveToken) {
+        bridge.setAgentSessionWithToken?.(user.id, user.name, effectiveToken);
+      }
+    }
+  };
+
   const sendPresenceHeartbeat = async (
     status: PresenceStatus,
     userId: string | undefined = currentUserRef.current?.id
@@ -415,12 +446,7 @@ export default function HomePage() {
           } catch {
             // ignore
           }
-          const bridge = (window as unknown as {
-            HoasAndroidBridge?: { setAgentSessionWithToken?: (id: string, name: string, token: string) => void };
-          }).HoasAndroidBridge;
-          if (authTokenRef.current) {
-            bridge?.setAgentSessionWithToken?.(authUser.id, authUser.name, authTokenRef.current);
-          }
+          syncAndroidSession(authUser, authTokenRef.current);
           await refreshFromCloud(authUser.id);
         } else if (meJson && meJson.authenticated === false) {
           setCurrentUser(null);
@@ -458,13 +484,15 @@ export default function HomePage() {
     };
   }, []);
 
-  // Sync active user session to native Android Companion App & maintain automatic WhatsApp-style presence heartbeat
+  // Sync active user session & Company SIM filter config to native Android Companion App
   useEffect(() => {
     if (!currentUser) return;
-    const bridge = (window as unknown as {
-      HoasAndroidBridge?: { setAgentSession?: (id: string, name: string) => void };
-    }).HoasAndroidBridge;
-    bridge?.setAgentSession?.(currentUser.id, currentUser.name);
+    syncAndroidSession(currentUser, authTokenRef.current);
+  }, [currentUser?.id, currentUser?.name, currentUser?.phone, currentUser?.workSimSlot]);
+
+  // Maintain automatic WhatsApp-style presence heartbeat
+  useEffect(() => {
+    if (!currentUser) return;
 
     const activeUserId = currentUser.id;
     const initialStatus: PresenceStatus =
@@ -920,16 +948,7 @@ export default function HomePage() {
     } catch {
       // ignore
     }
-    const bridge = (window as unknown as {
-      HoasAndroidBridge?: {
-        setAgentSession?: (id: string, name: string) => void;
-        setAgentSessionWithToken?: (id: string, name: string, token: string) => void;
-      };
-    }).HoasAndroidBridge;
-    bridge?.setAgentSession?.(user.id, user.name);
-    if (token) {
-      bridge?.setAgentSessionWithToken?.(user.id, user.name, token);
-    }
+    syncAndroidSession(user, token);
     void refreshFromCloud(user.id);
     sendPresenceHeartbeat('online', user.id);
     showToast(`Signed in as ${user.name} (${getRoleLabel(user.role)})`);
@@ -1003,6 +1022,29 @@ export default function HomePage() {
     }
     apiSyncJson('/api/users', 'PATCH', { id: userId, permissions, managedAgentIds });
     showToast('Manager permissions & team saved.');
+  };
+
+  const handleUpdateUserSim = (
+    userId: string,
+    phone: string,
+    workSimSlot: 0 | 1 | 2
+  ) => {
+    const cleanedPhone = phone.trim() || undefined;
+    const next = users.map((u) =>
+      u.id === userId ? { ...u, phone: cleanedPhone, workSimSlot } : u
+    );
+    persistUsers(next);
+    if (currentUser?.id === userId) {
+      const updated = { ...currentUser, phone: cleanedPhone, workSimSlot };
+      setCurrentUser(updated);
+      syncAndroidSession(updated, authTokenRef.current);
+    }
+    apiSyncJson('/api/users', 'PATCH', {
+      id: userId,
+      phone: cleanedPhone ?? '',
+      workSimSlot,
+    });
+    showToast('Company SIM settings saved & synced.');
   };
 
   const handleReassignLead = (leadId: string, newAgentName: string) => {
@@ -2147,16 +2189,22 @@ export default function HomePage() {
     phone?: string;
     email?: string;
     designation?: string;
+    workSimSlot?: 0 | 1 | 2;
   }) => {
     const active = currentUserRef.current;
     if (!active) return;
     const updatedUser: CRMUser = {
       ...active,
-      phone: updates.phone || undefined,
-      email: updates.email || undefined,
-      designation: updates.designation || undefined,
+      ...(updates.phone !== undefined ? { phone: updates.phone || undefined } : {}),
+      ...(updates.email !== undefined ? { email: updates.email || undefined } : {}),
+      ...(updates.designation !== undefined ? { designation: updates.designation || undefined } : {}),
+      ...(updates.workSimSlot !== undefined ? { workSimSlot: updates.workSimSlot } : {}),
     };
     setCurrentUser(updatedUser);
+    syncAndroidSession(updatedUser, authTokenRef.current);
+    if (updates.workSimSlot !== undefined) {
+      setSimBannerDismissed(false);
+    }
     setUsers((prev) => {
       const next = prev.map((u) => (u.id === active.id ? updatedUser : u));
       try {
@@ -2169,20 +2217,21 @@ export default function HomePage() {
     showToast('Profile details saved & synced.');
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const payload: Record<string, unknown> = { id: active.id };
+      if (updates.phone !== undefined) payload.phone = updates.phone;
+      if (updates.email !== undefined) payload.email = updates.email;
+      if (updates.designation !== undefined) payload.designation = updates.designation;
+      if (updates.workSimSlot !== undefined) payload.workSimSlot = updates.workSimSlot;
       const res = await fetch('/api/users', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: active.id,
-          phone: updates.phone ?? '',
-          email: updates.email ?? '',
-          designation: updates.designation ?? '',
-        }),
+        body: JSON.stringify(payload),
       });
       const json = res.ok ? await res.json() : null;
       if (json?.success && json.data) {
         const saved = json.data as CRMUser;
         setCurrentUser(saved);
+        syncAndroidSession(saved, authTokenRef.current);
         setUsers((prev) => {
           const next = prev.map((u) => (u.id === active.id ? saved : u));
           try {
@@ -2323,6 +2372,52 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      {/* Android Dual-SIM Company Filter Confirmation Banner */}
+      {(() => {
+        if (simBannerDismissed || typeof window === 'undefined' || !currentUser) return null;
+        if (currentUser.workSimSlot === 1 || currentUser.workSimSlot === 2) return null;
+        const bridge = (window as unknown as {
+          HoasAndroidBridge?: { getDeviceSimInfo?: () => string };
+        }).HoasAndroidBridge;
+        if (!bridge?.getDeviceSimInfo) return null;
+        try {
+          const parsed = JSON.parse(bridge.getDeviceSimInfo()) as {
+            sims?: Array<{ slot: number }>;
+            matchedSlot?: number | null;
+          };
+          const simCount = Array.isArray(parsed.sims) ? parsed.sims.length : 0;
+          const autoMatched = parsed.matchedSlot === 1 || parsed.matchedSlot === 2;
+          if (simCount <= 1 || autoMatched) return null;
+          return (
+            <div className="w-full bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
+              <p className="text-amber-950 font-semibold truncate">
+                {currentUser.phone
+                  ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
+                  : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
+              </p>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileOpen(true)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition cursor-pointer"
+                >
+                  Select SIM
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSimBannerDismissed(true)}
+                  className="px-2 py-1 rounded-lg text-amber-800 hover:bg-amber-100 font-semibold cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          );
+        } catch {
+          return null;
+        }
+      })()}
 
       {/* Floating Toast */}
       {toastMessage && (
@@ -2478,6 +2573,7 @@ export default function HomePage() {
             onAddUser={handleAddUser}
             onUpdateUserRole={handleUpdateUserRole}
             onUpdateManagerAccess={handleUpdateManagerAccess}
+            onUpdateUserSim={handleUpdateUserSim}
             onToggleUserActive={handleToggleUserActive}
             onResetPassword={handleResetPassword}
           />

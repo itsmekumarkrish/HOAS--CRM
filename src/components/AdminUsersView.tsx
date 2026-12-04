@@ -16,6 +16,7 @@ import {
   Target,
   SlidersHorizontal,
   UserCog,
+  Smartphone,
 } from 'lucide-react';
 import { CRMUser, ManagerPermissionKey, ManagerPermissions, UserRole } from '@/types/crm';
 import {
@@ -39,6 +40,7 @@ interface AdminUsersViewProps {
     permissions: ManagerPermissions,
     managedAgentIds: string[]
   ) => void;
+  onUpdateUserSim?: (userId: string, phone: string, workSimSlot: 0 | 1 | 2) => void;
   onToggleUserActive: (userId: string) => void;
   onResetPassword: (userId: string, newPassword: string) => void;
 }
@@ -139,6 +141,7 @@ export default function AdminUsersView({
   onAddUser,
   onUpdateUserRole,
   onUpdateManagerAccess,
+  onUpdateUserSim,
   onToggleUserActive,
   onResetPassword,
 }: AdminUsersViewProps) {
@@ -146,6 +149,8 @@ export default function AdminUsersView({
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [companyPhone, setCompanyPhone] = useState('');
+  const [workSimSlot, setWorkSimSlot] = useState<0 | 1 | 2>(0);
   const [role, setRole] = useState<UserRole>('employee');
   const [targetCalls, setTargetCalls] = useState(100);
   const [formError, setFormError] = useState<string | null>(null);
@@ -156,6 +161,9 @@ export default function AdminUsersView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [editingSimUserId, setEditingSimUserId] = useState<string | null>(null);
+  const [simPhoneInput, setSimPhoneInput] = useState('');
+  const [simSlotInput, setSimSlotInput] = useState<0 | 1 | 2>(0);
 
   // Manager access creation state & editing modal state
   const [createPermissions, setCreatePermissions] = useState<ManagerPermissions>({
@@ -249,6 +257,8 @@ export default function AdminUsersView({
       role,
       targetCalls: Number(targetCalls) || 100,
       isActive: true,
+      ...(companyPhone.trim() ? { phone: companyPhone.trim() } : {}),
+      workSimSlot,
       ...(role === 'manager'
         ? { permissions: createPermissions, managedAgentIds: createManagedIds }
         : {}),
@@ -257,6 +267,8 @@ export default function AdminUsersView({
     setName('');
     setUsername('');
     setPassword('');
+    setCompanyPhone('');
+    setWorkSimSlot(0);
     setRole('employee');
     setTargetCalls(100);
     setCreatePermissions({ ...DEFAULT_MANAGER_PERMISSIONS });
@@ -523,6 +535,21 @@ export default function AdminUsersView({
                             </button>
                           )}
                         </div>
+                        <div className="flex items-center gap-1.5 mt-1 text-[10px]">
+                          <Smartphone className="w-3 h-3 text-slate-400 shrink-0" />
+                          {u.phone ? (
+                            <span className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                              Work SIM: {u.phone}
+                              {u.workSimSlot === 1 ? ' (SIM 1)' : u.workSimSlot === 2 ? ' (SIM 2)' : ' (Auto)'}
+                            </span>
+                          ) : u.workSimSlot ? (
+                            <span className="font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">
+                              SIM {u.workSimSlot} Only
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Company SIM not set</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -592,6 +619,7 @@ export default function AdminUsersView({
                         type="button"
                         onClick={() => {
                           setResetUserId(resetUserId === u.id ? null : u.id);
+                          setEditingSimUserId(null);
                           setNewPasswordInput('');
                         }}
                         className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
@@ -602,6 +630,28 @@ export default function AdminUsersView({
                         title="Reset Password"
                       >
                         <KeyRound className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingSimUserId === u.id) {
+                            setEditingSimUserId(null);
+                          } else {
+                            setEditingSimUserId(u.id);
+                            setResetUserId(null);
+                            setSimPhoneInput(u.phone || '');
+                            setSimSlotInput(u.workSimSlot ?? 0);
+                          }
+                        }}
+                        className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                          editingSimUserId === u.id
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                        }`}
+                        title="Set Company SIM Number & Slot"
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
                       </button>
 
                       {!isSelf && (
@@ -620,6 +670,43 @@ export default function AdminUsersView({
                       )}
                     </div>
                   </div>
+
+                  {/* Inline Company SIM Editor */}
+                  {editingSimUserId === u.id && (
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-2.5 space-y-2">
+                      <div className="text-[11px] font-bold text-emerald-900">
+                        Company SIM Filter (Personal SIM stays unrecorded)
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="tel"
+                          placeholder="+91 98450 11223"
+                          value={simPhoneInput}
+                          onChange={(e) => setSimPhoneInput(e.target.value)}
+                          className="flex-1 bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-500"
+                        />
+                        <select
+                          value={simSlotInput}
+                          onChange={(e) => setSimSlotInput(Number(e.target.value) as 0 | 1 | 2)}
+                          className="bg-white border border-emerald-200 rounded-xl px-2 py-1.5 text-xs font-bold text-slate-700 outline-none"
+                        >
+                          <option value={0}>Auto (By Number)</option>
+                          <option value={1}>SIM 1</option>
+                          <option value={2}>SIM 2</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
+                            setEditingSimUserId(null);
+                          }}
+                          className="bg-[#0B1B3D] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Inline Password Reset */}
                   {resetUserId === u.id && (
@@ -692,6 +779,21 @@ export default function AdminUsersView({
                                   <span className="text-[11px] text-blue-600 font-semibold">
                                     (You)
                                   </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1">
+                                <Smartphone className="w-3 h-3 text-slate-400" />
+                                {u.phone ? (
+                                  <span className="font-mono font-semibold text-emerald-700">
+                                    {u.phone}
+                                    {u.workSimSlot === 1
+                                      ? ' · SIM 1'
+                                      : u.workSimSlot === 2
+                                      ? ' · SIM 2'
+                                      : ' · Auto'}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">Company SIM not set</span>
                                 )}
                               </div>
                             </div>
@@ -803,12 +905,35 @@ export default function AdminUsersView({
                               type="button"
                               onClick={() => {
                                 setResetUserId(resetUserId === u.id ? null : u.id);
+                                setEditingSimUserId(null);
                                 setNewPasswordInput('');
                               }}
                               className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 cursor-pointer"
                               title="Reset Password"
                             >
                               <KeyRound className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingSimUserId === u.id) {
+                                  setEditingSimUserId(null);
+                                } else {
+                                  setEditingSimUserId(u.id);
+                                  setResetUserId(null);
+                                  setSimPhoneInput(u.phone || '');
+                                  setSimSlotInput(u.workSimSlot ?? 0);
+                                }
+                              }}
+                              className={`p-1.5 rounded-lg border cursor-pointer ${
+                                editingSimUserId === u.id
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                              }`}
+                              title="Set Company SIM Number & Slot"
+                            >
+                              <Smartphone className="w-3.5 h-3.5" />
                             </button>
 
                             {!isSelf && (
@@ -828,6 +953,43 @@ export default function AdminUsersView({
                           </div>
                         </td>
                       </tr>
+                      {editingSimUserId === u.id && (
+                        <tr className="bg-emerald-50/50">
+                          <td colSpan={6} className="px-4 py-2.5">
+                            <div className="flex items-center gap-2 max-w-lg ml-auto">
+                              <span className="text-[11px] font-bold text-emerald-900 whitespace-nowrap">
+                                Company SIM:
+                              </span>
+                              <input
+                                type="tel"
+                                placeholder="+91 98450 11223"
+                                value={simPhoneInput}
+                                onChange={(e) => setSimPhoneInput(e.target.value)}
+                                className="flex-1 bg-white border border-emerald-200 rounded-xl px-3 py-1.5 text-xs font-mono outline-none focus:border-emerald-500"
+                              />
+                              <select
+                                value={simSlotInput}
+                                onChange={(e) => setSimSlotInput(Number(e.target.value) as 0 | 1 | 2)}
+                                className="bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none"
+                              >
+                                <option value={0}>Auto (By Number)</option>
+                                <option value={1}>SIM 1 Only</option>
+                                <option value={2}>SIM 2 Only</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
+                                  setEditingSimUserId(null);
+                                }}
+                                className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                              >
+                                Save SIM
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                       {resetUserId === u.id && (
                         <tr className="bg-blue-50/40">
                           <td colSpan={6} className="px-4 py-2.5">
@@ -924,6 +1086,38 @@ export default function AdminUsersView({
                   required
                 />
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Company SIM Number
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +91 98450 11223"
+                    value={companyPhone}
+                    onChange={(e) => setCompanyPhone(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none focus:border-blue-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Recording SIM Filter
+                  </label>
+                  <select
+                    value={workSimSlot}
+                    onChange={(e) => setWorkSimSlot(Number(e.target.value) as 0 | 1 | 2)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 bg-white outline-none focus:border-blue-400"
+                  >
+                    <option value={0}>Auto-Detect by Company Number</option>
+                    <option value={1}>SIM 1 Only</option>
+                    <option value={2}>SIM 2 Only</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-400 -mt-1">
+                Personal SIM calls &amp; recordings stay strictly excluded from CRM.
+              </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>

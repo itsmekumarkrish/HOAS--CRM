@@ -24,9 +24,32 @@ class PrefsManager(context: Context) {
         editor.apply()
     }
 
+    fun setAgentSessionWithConfig(
+        agentId: String,
+        agentName: String,
+        token: String,
+        companyPhone: String,
+        workSimSlot: Int
+    ) {
+        val cleanSlot = if (workSimSlot == 1 || workSimSlot == 2) workSimSlot else 0
+        val editor = prefs.edit()
+            .putString("agent_id", agentId)
+            .putString("agent_name", agentName)
+            .putString("company_phone", companyPhone.trim())
+            .putInt("work_sim_slot", cleanSlot)
+        if (token.isNotBlank()) {
+            editor.putString("agent_token", token)
+        } else {
+            editor.remove("agent_token")
+        }
+        editor.apply()
+    }
+
     fun getAgentId(): String = prefs.getString("agent_id", "") ?: ""
     fun getAgentName(): String = prefs.getString("agent_name", "") ?: ""
     fun getAgentToken(): String = prefs.getString("agent_token", "") ?: ""
+    fun getCompanyPhone(): String = prefs.getString("company_phone", "") ?: ""
+    fun getWorkSimSlot(): Int = prefs.getInt("work_sim_slot", 0)
 
     fun hasValidAgentSession(): Boolean {
         val id = getAgentId().trim()

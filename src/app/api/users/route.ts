@@ -58,6 +58,7 @@ export async function POST(request: Request) {
     const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
     const createdAt = body.createdAt || new Date().toISOString();
     const phone = body.phone ? String(body.phone).trim() : null;
+    const workSimSlot = Number(body.workSimSlot) === 1 ? 1 : Number(body.workSimSlot) === 2 ? 2 : 0;
     const email = body.email ? String(body.email).trim() : null;
     const designation = body.designation ? String(body.designation).trim() : null;
     const photoUrl = body.photoUrl ? String(body.photoUrl).trim() : null;
@@ -87,11 +88,11 @@ export async function POST(request: Request) {
       const rows = (await sql`
         INSERT INTO crm_users (
           id, name, username, password, admin_enc_password, role, avatar, target_calls, is_active, created_at,
-          phone, email, designation, photo_url, permissions, managed_agent_ids
+          phone, work_sim_slot, email, designation, photo_url, permissions, managed_agent_ids
         )
         VALUES (
           ${id}, ${name}, ${username}, ${passwordHash}, ${adminEncPassword}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
-          ${phone}, ${email}, ${designation}, ${photoUrl},
+          ${phone}, ${workSimSlot}, ${email}, ${designation}, ${photoUrl},
           ${JSON.stringify(permissions)}::jsonb, ${JSON.stringify(managedAgentIds)}::jsonb
         )
         RETURNING *
@@ -223,8 +224,12 @@ export async function PATCH(request: Request) {
         await sql`UPDATE crm_users SET target_calls = ${Math.round(t)} WHERE id = ${id}`;
       }
     }
-    if (body.phone !== undefined) {
+    if (body.phone !== undefined && isAdmin) {
       await sql`UPDATE crm_users SET phone = ${body.phone ? String(body.phone).trim() : null} WHERE id = ${id}`;
+    }
+    if (body.workSimSlot !== undefined) {
+      const nextSlot = Number(body.workSimSlot) === 1 ? 1 : Number(body.workSimSlot) === 2 ? 2 : 0;
+      await sql`UPDATE crm_users SET work_sim_slot = ${nextSlot} WHERE id = ${id}`;
     }
     if (body.email !== undefined) {
       await sql`UPDATE crm_users SET email = ${body.email ? String(body.email).trim() : null} WHERE id = ${id}`;

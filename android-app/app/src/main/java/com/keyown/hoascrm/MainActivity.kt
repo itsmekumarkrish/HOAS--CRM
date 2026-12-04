@@ -280,6 +280,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestRequiredPermissions() {
         val needed = mutableListOf(
             Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_NUMBERS,
             Manifest.permission.READ_CALL_LOG,
             Manifest.permission.CALL_PHONE
         )
@@ -353,6 +354,27 @@ class MainActivity : AppCompatActivity() {
                 RecordingSyncWorker.enqueueCatchUpSync(context)
                 FollowUpReminderScheduler.triggerImmediateSync(context)
             }
+        }
+
+        @JavascriptInterface
+        fun setAgentSessionWithConfig(
+            agentId: String,
+            agentName: String,
+            token: String,
+            companyPhone: String,
+            workSimSlot: Int
+        ) {
+            val prefs = PrefsManager(context)
+            prefs.setAgentSessionWithConfig(agentId, agentName, token, companyPhone, workSimSlot)
+            if (prefs.hasValidAgentSession()) {
+                RecordingSyncWorker.enqueueCatchUpSync(context)
+                FollowUpReminderScheduler.triggerImmediateSync(context)
+            }
+        }
+
+        @JavascriptInterface
+        fun getDeviceSimInfo(): String {
+            return SimResolver.buildDeviceSimInfoJson(context, PrefsManager(context))
         }
 
         @JavascriptInterface
