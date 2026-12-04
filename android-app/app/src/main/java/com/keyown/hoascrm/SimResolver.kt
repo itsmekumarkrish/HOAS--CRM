@@ -160,6 +160,25 @@ object SimResolver {
      * so Profile Drawer can show SIM 1 / SIM 2 labels & auto-match status.
      */
     fun buildDeviceSimInfoJson(context: Context, prefs: PrefsManager): String {
+        val hasPhoneState = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasPhoneNumbers = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_NUMBERS
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasAudio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
         val sims = getActiveSims(context)
         val matchedSlot = matchCompanyNumberToSlot(sims, prefs.getCompanyPhone())
         val simsArray = JSONArray()
@@ -176,6 +195,8 @@ object SimResolver {
         }
         return JSONObject().apply {
             put("sims", simsArray)
+            put("hasPhonePermission", hasPhoneState && hasPhoneNumbers)
+            put("hasAudioPermission", hasAudio)
             if (matchedSlot != null) {
                 put("matchedSlot", matchedSlot)
             } else {
@@ -293,11 +314,27 @@ object SimResolver {
         phoneAccountId: String?,
         viaNumber: String?
     ): CallPrivacyDecision {
+        val hasPhoneState = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
         val sims = getActiveSims(context)
         val configuredWorkSlot = prefs.getWorkSimSlot() // 0 = auto, 1 = SIM 1, 2 = SIM 2
         val companyPhone = prefs.getCompanyPhone()
         val companyKey = normalizePhoneKey(companyPhone)
         val viaKey = normalizePhoneKey(viaNumber)
+
+        // Fail-closed: if READ_PHONE_STATE is missing or no active SIMs could be read,
+        // never fall through into single_sim_allowed and accidentally sync personal calls.
+        if (!hasPhoneState || sims.isEmpty()) {
+            return CallPrivacyDecision(
+                shouldSync = false,
+                resolvedSimSlot = 0,
+                markPermanentlySkipped = false,
+                reason = "phone_permission_or_sim_unavailable"
+            )
+        }
+
         val callSlot = resolveCallSimSlot(context, sims, phoneAccountId, viaNumber)
 
         // Direct VIA_NUMBER confirmation when auto-detecting by Company Phone
@@ -325,9 +362,9 @@ object SimResolver {
             else -> null
         }
 
-        // Single-SIM device (<= 1 SIM): safe only if not explicitly locked to another slot
-        if (sims.size <= 1) {
-            val activeSlot = sims.firstOrNull()?.slot ?: callSlot ?: 1
+        // Positively verified single-SIM device (exactly 1 active SIM): safe unless locked to another slot
+        if (sims.size == 1) {
+            val activeSlot = sims[0].slot
             if (allowedSlot != null && callSlot != null && callSlot != allowedSlot) {
                 return CallPrivacyDecision(
                     shouldSync = false,

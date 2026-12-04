@@ -378,6 +378,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun openAppSettings() {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // Ignore when settings screen is unavailable
+            }
+        }
+
+        @JavascriptInterface
         fun setAgentRole(role: String) {
             PrefsManager(context).setAgentRole(role)
             FollowUpReminderScheduler.ensurePeriodicSync(context)

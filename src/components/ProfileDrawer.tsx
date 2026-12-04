@@ -310,6 +310,7 @@ export default function ProfileDrawer({
           syncCallsNow?: () => void;
           showTestReminder?: () => void;
           getDeviceSimInfo?: () => string;
+          openAppSettings?: () => void;
         };
       }).HoasAndroidBridge
       : undefined;
@@ -321,7 +322,7 @@ export default function ProfileDrawer({
         : true
       : true;
   const androidNeedsUpdate =
-    pushStatus === 'android_app' && (!androidVersion || typeof androidBridge?.getDeviceSimInfo !== 'function');
+    pushStatus === 'android_app' && (!androidVersion || typeof androidBridge?.openAppSettings !== 'function');
 
   interface DeviceSimEntry {
     slot: 1 | 2;
@@ -330,16 +331,22 @@ export default function ProfileDrawer({
   }
   let detectedSims: DeviceSimEntry[] = [];
   let autoMatchedSimSlot: 1 | 2 | null = null;
+  let androidHasPhonePerm = true;
+  let androidHasAudioPerm = true;
   if (pushStatus === 'android_app' && androidBridge?.getDeviceSimInfo) {
     try {
       const parsed = JSON.parse(androidBridge.getDeviceSimInfo()) as {
         sims?: DeviceSimEntry[];
         matchedSlot?: number | null;
+        hasPhonePermission?: boolean;
+        hasAudioPermission?: boolean;
       };
       if (Array.isArray(parsed.sims)) detectedSims = parsed.sims;
       if (parsed.matchedSlot === 1 || parsed.matchedSlot === 2) {
         autoMatchedSimSlot = parsed.matchedSlot;
       }
+      if (parsed.hasPhonePermission === false) androidHasPhonePerm = false;
+      if (parsed.hasAudioPermission === false) androidHasAudioPerm = false;
     } catch {
       // Ignore bridge JSON error
     }
@@ -649,6 +656,24 @@ export default function ProfileDrawer({
               <strong className="text-slate-700">{currentUser.phone || 'Company SIM'}</strong>{' '}
               sync to CRM. Personal SIM calls stay private.
             </p>
+            {pushStatus === 'android_app' && (!androidHasPhonePerm || !androidHasAudioPerm) && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-amber-900">
+                  {!androidHasPhonePerm
+                    ? 'Missing Phone / SIM permission'
+                    : 'Missing Music & Audio recording permission'}
+                </span>
+                {androidBridge?.openAppSettings && (
+                  <button
+                    type="button"
+                    onClick={() => androidBridge.openAppSettings?.()}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
+                  >
+                    Allow Now
+                  </button>
+                )}
+              </div>
+            )}
             {pushStatus === 'android_app' && detectedSims.length > 1 && !autoMatchedSimSlot && (
               <div className="space-y-1.5 pt-1 border-t border-slate-100">
                 <p className="text-[11px] font-semibold text-amber-800">

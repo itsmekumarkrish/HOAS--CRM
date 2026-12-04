@@ -30,6 +30,9 @@ object RecordingFinder {
         "MIUI/sound_recorder",
         "SoundRecorder",
         "CallRecordings",
+        "CallRecord",
+        "VivoRecorder",
+        "Documents/Recordings",
         "Sounds",
         "Recorder",
         "PhoneRecord",
@@ -170,7 +173,7 @@ object RecordingFinder {
 
         for (dir in candidateDirs) {
             if (!dir.exists() || !dir.isDirectory) continue
-            val matched = findNewestAudioRecursive(dir, 0, 3, windowStartMs, windowEndMs, lastDigits)
+            val matched = findNewestAudioRecursive(dir, 0, 4, windowStartMs, windowEndMs, lastDigits)
             if (matched != null) {
                 if (!lastDigits.isNullOrEmpty() && matched.name.contains(lastDigits)) {
                     return MatchedRecording(matched.name, guessMime(matched.extension.lowercase()), null, matched)

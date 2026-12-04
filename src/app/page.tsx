@@ -2373,36 +2373,57 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Android Dual-SIM Company Filter Confirmation Banner */}
+      {/* Android Dual-SIM & Permission Privacy Guard Banner */}
       {(() => {
         if (simBannerDismissed || typeof window === 'undefined' || !currentUser) return null;
-        if (currentUser.workSimSlot === 1 || currentUser.workSimSlot === 2) return null;
         const bridge = (window as unknown as {
-          HoasAndroidBridge?: { getDeviceSimInfo?: () => string };
+          HoasAndroidBridge?: {
+            getDeviceSimInfo?: () => string;
+            openAppSettings?: () => void;
+          };
         }).HoasAndroidBridge;
         if (!bridge?.getDeviceSimInfo) return null;
         try {
           const parsed = JSON.parse(bridge.getDeviceSimInfo()) as {
             sims?: Array<{ slot: number }>;
             matchedSlot?: number | null;
+            hasPhonePermission?: boolean;
+            hasAudioPermission?: boolean;
           };
           const simCount = Array.isArray(parsed.sims) ? parsed.sims.length : 0;
           const autoMatched = parsed.matchedSlot === 1 || parsed.matchedSlot === 2;
-          if (simCount <= 1 || autoMatched) return null;
+          const missingPhonePerm = parsed.hasPhonePermission === false;
+          const missingAudioPerm = parsed.hasAudioPermission === false;
+          const needSlotConfirm =
+            currentUser.workSimSlot !== 1 &&
+            currentUser.workSimSlot !== 2 &&
+            simCount > 1 &&
+            !autoMatched;
+          if (!missingPhonePerm && !missingAudioPerm && !needSlotConfirm) return null;
           return (
             <div className="w-full bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
               <p className="text-amber-950 font-semibold truncate">
-                {currentUser.phone
+                {missingPhonePerm
+                  ? 'Allow Phone & Phone Numbers permission so Company SIM calls can sync privately.'
+                  : missingAudioPerm
+                  ? 'Allow Music & Audio permission in App Settings so call recordings can upload.'
+                  : currentUser.phone
                   ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
                   : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
               </p>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsProfileOpen(true)}
+                  onClick={() => {
+                    if ((missingPhonePerm || missingAudioPerm) && bridge.openAppSettings) {
+                      bridge.openAppSettings();
+                    } else {
+                      setIsProfileOpen(true);
+                    }
+                  }}
                   className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition cursor-pointer"
                 >
-                  Select SIM
+                  {missingPhonePerm || missingAudioPerm ? 'Open Settings' : 'Select SIM'}
                 </button>
                 <button
                   type="button"
