@@ -36,6 +36,7 @@ interface RunoFollowUpViewProps {
   users?: CRMUser[];
   leads: Lead[];
   calls?: CallLog[];
+  focusTarget?: { date?: string; leadId?: string; nonce: number } | null;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
   onRescheduleFollowUp?: (
@@ -49,6 +50,7 @@ export default function RunoFollowUpView({
   users = [],
   leads,
   calls = [],
+  focusTarget = null,
   onCallLead,
   onViewHistory,
   onRescheduleFollowUp,
@@ -59,6 +61,7 @@ export default function RunoFollowUpView({
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [statusFilter, setStatusFilter] = useState<'all' | 'overdue' | 'upcoming' | 'completed'>('all');
+  const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>('');
   const [rescheduleTime, setRescheduleTime] = useState<string>('11:00');
@@ -226,6 +229,30 @@ export default function RunoFollowUpView({
     const id = setInterval(() => setNowMs(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const nextDate =
+      focusTarget.date && /^\d{4}-\d{2}-\d{2}$/.test(focusTarget.date)
+        ? focusTarget.date
+        : todayStr;
+    setSelectedDate(nextDate);
+    const [y, m, d] = nextDate.split('-').map(Number);
+    if (y && m && d) setAnchorDate(new Date(y, m - 1, d));
+    setStatusFilter('all');
+    setHighlightedLeadId(focusTarget.leadId || null);
+  }, [focusTarget, todayStr]);
+
+  useEffect(() => {
+    if (!highlightedLeadId) return;
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`followup-card-${highlightedLeadId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [highlightedLeadId, selectedDate]);
 
   // Derive follow-ups dynamically with call-sync & overdue comparison
   const dynamicFollowUps: FollowUpAlertItem[] = useMemo(() => {
@@ -657,14 +684,19 @@ export default function RunoFollowUpView({
               {filteredFollowUps.map((f) => {
                 const isOverdue = f.status === 'overdue';
                 const isDone = f.status === 'completed';
+                const isFocused = Boolean(highlightedLeadId) && f.id === highlightedLeadId;
                 return (
                   <div
                     key={f.id}
-                    className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-colors ${isOverdue
-                      ? 'border-rose-200/90'
-                      : isDone
-                        ? 'border-emerald-200/90'
-                        : 'border-slate-200/90'
+                    id={`followup-card-${f.id}`}
+                    className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-all ${
+                      isFocused
+                        ? 'border-blue-500 ring-2 ring-blue-500/35 shadow-md'
+                        : isOverdue
+                        ? 'border-rose-200/90'
+                        : isDone
+                          ? 'border-emerald-200/90'
+                          : 'border-slate-200/90'
                       }`}
                   >
                     {/* Status Accent Bar */}

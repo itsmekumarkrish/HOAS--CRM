@@ -58,6 +58,11 @@ export default function HomePage() {
   const [customFrom, setCustomFrom] = useState<string>('2026-11-25');
   const [customTo, setCustomTo] = useState<string>('2026-12-02');
   const [leadBucket, setLeadBucket] = useState<BucketKey>('fresh');
+  const [followUpFocus, setFollowUpFocus] = useState<{
+    date?: string;
+    leadId?: string;
+    nonce: number;
+  } | null>(null);
   const [callLogFilter, setCallLogFilter] = useState<CallLogFilterKey>('all');
   const [callLogAgentFilter, setCallLogAgentFilter] = useState<string>('all');
   const [calls, setCalls] = useState<CallLog[]>(INITIAL_CALL_LOGS);
@@ -1979,6 +1984,22 @@ export default function HomePage() {
     if (tab === 'leads' && subFilter) {
       setLeadBucket(subFilter as BucketKey);
     }
+    if (tab === 'followups') {
+      if (subFilter && subFilter.includes('|')) {
+        const [date, leadId] = subFilter.split('|');
+        setFollowUpFocus({
+          date: date || undefined,
+          leadId: leadId || undefined,
+          nonce: Date.now(),
+        });
+      } else {
+        setFollowUpFocus({
+          date: subFilter || toIstIsoDate(),
+          leadId: undefined,
+          nonce: Date.now(),
+        });
+      }
+    }
     if (tab === 'calls' && subFilter) {
       setCallLogFilter(subFilter as CallLogFilterKey);
     }
@@ -2291,6 +2312,7 @@ export default function HomePage() {
             users={users}
             leads={visibleLeads}
             calls={calls}
+            focusTarget={followUpFocus}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
             onRescheduleFollowUp={handleRescheduleFollowUp}

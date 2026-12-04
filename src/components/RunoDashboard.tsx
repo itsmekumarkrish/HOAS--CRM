@@ -961,9 +961,14 @@ export default function RunoDashboard({
                     >
                       <button
                         type="button"
-                        onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                        onClick={() =>
+                          onNavigate(
+                            'followups',
+                            `${f.status === 'overdue' && f.date < todayStr ? todayStr : f.date}|${f.id}`
+                          )
+                        }
                         className="flex-1 min-w-0 text-left group cursor-pointer"
-                        title={`View ${f.leadName}'s full call history`}
+                        title={`Open ${f.leadName} in Follow-ups`}
                       >
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
@@ -1363,9 +1368,14 @@ export default function RunoDashboard({
                     >
                       <button
                         type="button"
-                        onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
+                        onClick={() =>
+                          onNavigate(
+                            'followups',
+                            `${f.status === 'overdue' && f.date < todayStr ? todayStr : f.date}|${f.id}`
+                          )
+                        }
                         className="flex-1 min-w-0 text-left group cursor-pointer"
-                        title={`View ${f.leadName}'s full call history`}
+                        title={`Open ${f.leadName} in Follow-ups`}
                       >
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
