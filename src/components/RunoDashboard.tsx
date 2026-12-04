@@ -20,6 +20,8 @@ import {
   WifiOff,
   Calendar,
   AlertTriangle,
+  History,
+  Mic,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
@@ -96,6 +98,7 @@ export default function RunoDashboard({
   onOpenReassignVisit,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
+  const [followUpTab, setFollowUpTab] = useState<'all' | 'missed' | 'upcoming'>('all');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -279,6 +282,13 @@ export default function RunoDashboard({
     (f) => f.status === 'overdue' || (f.status === 'upcoming' && f.date === todayStr)
   );
   const overdueFollowUps = todayFollowUps.filter((f) => f.status === 'overdue');
+  const upcomingFollowUps = todayFollowUps.filter((f) => f.status !== 'overdue');
+  const filteredDesktopFollowUps =
+    followUpTab === 'missed'
+      ? overdueFollowUps
+      : followUpTab === 'upcoming'
+        ? upcomingFollowUps
+        : todayFollowUps;
 
   const buckets = [
     { key: 'fresh', label: 'Fresh', count: scopedLeads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
@@ -318,6 +328,9 @@ export default function RunoDashboard({
       value: me.todayCalls,
       icon: <Phone className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-blue-50 text-blue-700 border border-blue-200/80',
+      deskPillStyle: 'bg-blue-50 text-blue-700 border-blue-200/80',
+      deskBarColor: 'bg-blue-600',
       cardStyle: unifiedCardStyle,
       pill: `${Math.min(100, Math.round((me.todayCalls / Math.max(1, me.targetCalls)) * 100))}% goal`,
       pillStyle: unifiedPillStyle,
@@ -331,6 +344,9 @@ export default function RunoDashboard({
       value: me.connectedCalls,
       icon: <PhoneIncoming className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
+      deskPillStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+      deskBarColor: 'bg-emerald-500',
       cardStyle: unifiedCardStyle,
       pill: `${connectRatePct}% rate`,
       pillStyle: unifiedPillStyle,
@@ -344,6 +360,9 @@ export default function RunoDashboard({
       value: notConnectedCalls,
       icon: <PhoneMissed className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-rose-50 text-rose-700 border border-rose-200/80',
+      deskPillStyle: 'bg-rose-50 text-rose-700 border-rose-200/80',
+      deskBarColor: 'bg-rose-500',
       cardStyle: unifiedCardStyle,
       pill: `${notConnectedPct}% missed`,
       pillStyle: unifiedPillStyle,
@@ -357,6 +376,9 @@ export default function RunoDashboard({
       value: remainingTarget,
       icon: <PhoneOutgoing className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-sky-50 text-sky-700 border border-sky-200/80',
+      deskPillStyle: 'bg-sky-50 text-sky-700 border-sky-200/80',
+      deskBarColor: 'bg-sky-500',
       cardStyle: unifiedCardStyle,
       pill: remainingTarget === 0 ? 'Done' : 'To dial',
       pillStyle: unifiedPillStyle,
@@ -373,6 +395,9 @@ export default function RunoDashboard({
           : `${Math.floor(me.totalDurationSeconds / 60)}m ${me.totalDurationSeconds % 60}s`,
       icon: <Clock className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-amber-50 text-amber-700 border border-amber-200/80',
+      deskPillStyle: 'bg-amber-50 text-amber-700 border-amber-200/80',
+      deskBarColor: 'bg-amber-500',
       cardStyle: unifiedCardStyle,
       pill: `Avg ${avgTalkFmt}`,
       pillStyle: unifiedPillStyle,
@@ -386,6 +411,9 @@ export default function RunoDashboard({
       value: me.siteVisitsScheduled,
       icon: <MapPin className="w-4 h-4" />,
       iconBg: unifiedIconBg,
+      deskIconBg: 'bg-purple-50 text-purple-700 border border-purple-200/80',
+      deskPillStyle: 'bg-purple-50 text-purple-700 border-purple-200/80',
+      deskBarColor: 'bg-purple-600',
       cardStyle: unifiedCardStyle,
       pill:
         pendingAssignedVisitsCount > 0
@@ -404,6 +432,11 @@ export default function RunoDashboard({
       onClick: () => onNavigate('leads', 'site_visit'),
     },
   ];
+
+  const totalLeadsInScope = Math.max(1, scopedLeads.length);
+  const recentDesktopCalls = rangeCalls.slice(0, 6);
+  const showDesktopVisits = Boolean(onOpenUpdateVisit && siteVisits.length > 0);
+  const showDesktopBothBottom = showDesktopVisits && canManageInvoices;
 
   const statusDot: Record<PresenceStatus, string> = {
     calling: 'bg-blue-400 animate-pulse',
@@ -1149,222 +1182,330 @@ export default function RunoDashboard({
         )}
       </div>
 
-      {/* ── Redesigned Desktop Dashboard (lg+ only: Single-Screen 3-Column Workspace) ── */}
-      <div className="hidden lg:flex lg:flex-col gap-3.5">
-        {/* 1. Slim Top 6-KPI Strip */}
-        <div className="grid grid-cols-6 gap-2.5">
-          {statCards.map((card) => (
-            <button
-              key={`desk-${card.label}`}
-              type="button"
-              onClick={card.onClick}
-              className="bg-white rounded-xl border border-slate-200/90 hover:border-blue-300 shadow-2xs hover:shadow-sm px-3 py-2.5 flex flex-col justify-between gap-1.5 text-left transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between gap-1.5 w-full">
-                <div className={`w-6 h-6 rounded-lg ${card.iconBg} flex items-center justify-center shrink-0 [&>svg]:w-3.5 [&>svg]:h-3.5`}>
-                  {card.icon}
+      {/* ── Redesigned Desktop Dashboard (lg+ only: Executive Sales Cockpit) ── */}
+      <div className="hidden lg:flex lg:flex-col gap-4">
+        {/* Row 1: Hero Cockpit (4 cols) + 6 Color-Accented KPI Bento Cards (8 cols) */}
+        <div className="grid grid-cols-12 gap-4 items-stretch">
+          {/* Left Hero Target Cockpit */}
+          <div className="col-span-4 bg-gradient-to-br from-[#081533] via-[#0B1B3D] to-[#163472] rounded-2xl p-5 text-white relative overflow-hidden flex flex-col justify-between shadow-md">
+            <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/15 rounded-full pointer-events-none" />
+            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-indigo-500/15 rounded-full pointer-events-none" />
+
+            {/* Top Identity + Live Presence */}
+            <div className="flex items-start justify-between gap-2 relative z-10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserAvatar
+                  name={targetPresenceUser?.name || me.name}
+                  avatar={baseAvatar}
+                  photoUrl={targetPresenceUser?.photoUrl}
+                  sizeClass="w-10 h-10 text-xs border border-white/20"
+                  fallbackClass="bg-blue-500/30 text-white"
+                />
+                <div className="min-w-0">
+                  <p className="text-blue-200 text-[11px] font-semibold tracking-wide">{greeting}</p>
+                  <p className="text-white font-extrabold text-base leading-tight truncate">{me.name}</p>
+                  {targetLastSeenText && (
+                    <p className="text-[10px] text-blue-200/80 truncate mt-0.5">{targetLastSeenText}</p>
+                  )}
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/70 whitespace-nowrap">
-                  {card.pill}
-                </span>
               </div>
 
-              <div className="flex items-baseline justify-between gap-1.5">
-                <div>
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider leading-tight">
-                    {card.label}
-                  </div>
-                  <div className="text-lg font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-0.5">
-                    {card.value}
-                  </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  title={
+                    isViewingOtherAgent
+                      ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
+                      : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
+                  }
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold"
+                >
+                  <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]}`} />
+                  {PRESENCE_BADGE[liveStatus].label}
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <button
+                  type="button"
+                  onClick={onManualSync}
+                  title="Sync status"
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-blue-200 cursor-pointer transition-colors"
+                >
+                  {!isOnline ? (
+                    <WifiOff className="w-3.5 h-3.5" />
+                  ) : pendingSyncCount > 0 ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Center Gauge + Mini Metrics */}
+            <div className="flex items-center gap-4 my-4 relative z-10">
+              <div className="relative shrink-0">
+                <svg className="w-24 h-24" viewBox="0 0 110 110">
+                  <circle
+                    cx="55"
+                    cy="55"
+                    r={radius}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="9"
+                  />
+                  <circle
+                    cx="55"
+                    cy="55"
+                    r={radius}
+                    fill="none"
+                    stroke="#60A5FA"
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    strokeDashoffset={offset}
+                    transform="rotate(-90 55 55)"
+                    style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-xl font-extrabold tabular-nums leading-none">{me.todayCalls}</span>
+                  <span className="text-[10px] text-blue-200 font-semibold mt-0.5">
+                    {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-1 w-full">
-                <div className="text-[10px] text-slate-500 font-medium truncate">{card.sub}</div>
-                <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+              <div className="flex-1 grid grid-cols-2 gap-2">
+                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
+                  <div className="text-[10px] text-blue-200 font-medium">Connected</div>
+                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.connectedCalls}</div>
+                </div>
+                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
+                  <div className="text-[10px] text-blue-200 font-medium">Visits</div>
+                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.siteVisitsScheduled}</div>
+                </div>
+                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
+                  <div className="text-[10px] text-blue-200 font-medium">Paid</div>
+                  <div className="text-base font-extrabold tabular-nums text-emerald-300 mt-0.5">{me.dealsClosed}</div>
+                </div>
+                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
+                  <div className="text-[10px] text-blue-200 font-medium">
+                    {isSingleDay ? 'Target' : 'Connect'}
+                  </div>
+                  <div className="text-base font-extrabold tabular-nums mt-0.5">{progressPct}%</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Linear Progress + Action Buttons */}
+            <div className="space-y-3 relative z-10">
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="text-blue-200 font-medium">
+                    {isSingleDay ? 'Daily Target Progress' : 'Call Connect Rate'}
+                  </span>
+                  <span className="text-white font-bold tabular-nums">
+                    {isSingleDay
+                      ? `${me.todayCalls} / ${me.targetCalls} calls`
+                      : `${me.connectedCalls} / ${me.todayCalls} connected`}
+                  </span>
+                </div>
+                <div className="w-full bg-white/15 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${card.barColor}`}
-                    style={{ width: `${card.barPct}%` }}
+                    className="bg-gradient-to-r from-sky-400 to-blue-400 h-1.5 rounded-full transition-all duration-500"
+                    style={{ width: `${progressPct}%` }}
                   />
                 </div>
               </div>
-            </button>
-          ))}
-        </div>
 
-        {/* 2. Main 3-Column Desktop Cockpit (Target + Pipeline | Follow-ups | Team) */}
-        <div className="grid grid-cols-12 gap-3.5 items-stretch">
-          {/* Left Rail (3 cols): Daily Target Card + 2x3 Lead Pipeline */}
-          <div className="col-span-3 flex flex-col gap-3.5">
-            {/* Compact Navy Target Card */}
-            <div className="bg-gradient-to-br from-[#0B1B3D] to-[#132C63] rounded-2xl p-4 text-white relative overflow-hidden flex flex-col justify-between shadow-sm">
-              <div className="flex items-start justify-between gap-2 relative z-10">
-                <div className="min-w-0">
-                  <p className="text-blue-300 text-[11px] font-medium">{greeting}</p>
-                  <p className="text-white font-bold text-sm truncate">{me.name}</p>
-                  {targetLastSeenText && (
-                    <p className="text-[10px] text-blue-200/80 truncate">{targetLastSeenText}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <div
-                    title={
-                      isViewingOtherAgent
-                        ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
-                        : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
-                    }
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-semibold"
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${statusDot[liveStatus]}`} />
-                    {PRESENCE_BADGE[liveStatus].label}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onManualSync}
-                    title="Sync status"
-                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-200 cursor-pointer"
-                  >
-                    {!isOnline ? (
-                      <WifiOff className="w-3 h-3" />
-                    ) : pendingSyncCount > 0 ? (
-                      <RefreshCw className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Bell className="w-3 h-3" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 my-3 relative z-10">
-                <div className="relative shrink-0">
-                  <svg className="w-16 h-16" viewBox="0 0 110 110">
-                    <circle
-                      cx="55"
-                      cy="55"
-                      r={radius}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.12)"
-                      strokeWidth="10"
-                    />
-                    <circle
-                      cx="55"
-                      cy="55"
-                      r={radius}
-                      fill="none"
-                      stroke="#60A5FA"
-                      strokeWidth="10"
-                      strokeLinecap="round"
-                      strokeDasharray={circ}
-                      strokeDashoffset={offset}
-                      transform="rotate(-90 55 55)"
-                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-sm font-extrabold tabular-nums">{me.todayCalls}</span>
-                    <span className="text-[9px] text-blue-300 font-semibold">
-                      {isSingleDay ? `/${me.targetCalls}` : `${connectRatePct}%`}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex-1 grid grid-cols-1 gap-1.5">
-                  <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                    <span className="text-[10px] text-blue-200">Paid</span>
-                    <span className="text-xs font-extrabold tabular-nums">{me.dealsClosed}</span>
-                  </div>
-                  <div className="bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                    <span className="text-[10px] text-blue-200">
-                      {isSingleDay ? 'Target' : 'Connect'}
-                    </span>
-                    <span className="text-xs font-extrabold tabular-nums">{progressPct}%</span>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('leads')}
-                className="w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                Start Calling
-              </button>
-            </div>
-
-            {/* Compact 2x3 Lead Buckets */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 flex-1 flex flex-col">
-              <div className="flex items-center justify-between mb-2.5">
-                <h3 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-blue-600" />
-                  Lead Buckets
-                </h3>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('leads')}
-                  className="text-[11px] text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+                  className="bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
                 >
-                  All <ChevronRight className="w-3 h-3" />
+                  <Zap className="w-3.5 h-3.5" />
+                  Start Calling
                 </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2 flex-1 content-start">
-                {buckets.map((b) => (
-                  <button
-                    key={`desk-bucket-${b.key}`}
-                    type="button"
-                    onClick={() => onNavigate('leads', b.key === 'site' ? 'site_visit' : b.key)}
-                    className={`rounded-xl border px-2.5 py-2 text-left transition-all hover:shadow-xs cursor-pointer ${b.bg}`}
-                  >
-                    <div className={`text-base font-extrabold tabular-nums leading-tight ${b.text}`}>{b.count}</div>
-                    <div className={`text-[10px] font-bold truncate mt-0.5 ${b.text}`}>{b.label}</div>
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('followups')}
+                  className="bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <TrendingUp className="w-3.5 h-3.5 text-amber-300" />
+                  Follow-ups ({todayFollowUps.length})
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Center Work Queue: Today's Follow-ups */}
-          <div className={`${canViewTeamDashboard ? 'col-span-5' : 'col-span-9'} bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col`}>
-            <div className="flex items-center justify-between mb-3 gap-2">
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
-                <span>Today&apos;s Follow-ups</span>
-                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold tabular-nums">
-                  {todayFollowUps.length}
-                </span>
-                {overdueFollowUps.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold animate-pulse">
-                    <AlertTriangle className="w-3 h-3" />
-                    {overdueFollowUps.length} Missed
-                  </span>
-                )}
-              </h3>
+          {/* Right 3x2 Color-Accented KPI Grid */}
+          <div className="col-span-8 grid grid-cols-3 gap-3 auto-rows-fr">
+            {statCards.map((card) => (
               <button
+                key={`desk-${card.label}`}
                 type="button"
-                onClick={() => onNavigate('followups')}
-                className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+                onClick={card.onClick}
+                className="bg-white rounded-2xl border border-slate-200/90 hover:border-blue-300 shadow-2xs hover:shadow-md hover:-translate-y-0.5 p-4 flex flex-col justify-between gap-2.5 text-left transition-all cursor-pointer group"
               >
-                All <ChevronRight className="w-3.5 h-3.5" />
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <div className={`w-8 h-8 rounded-xl ${card.deskIconBg} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105`}>
+                    {card.icon}
+                  </div>
+                  <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap ${card.deskPillStyle}`}>
+                    {card.pill}
+                  </span>
+                </div>
+
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider leading-tight">
+                      {card.label}
+                    </div>
+                    <div className="text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight leading-none mt-1">
+                      {card.value}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0 mb-0.5" />
+                </div>
+
+                <div className="space-y-1.5 w-full">
+                  <div className="text-[11px] text-slate-500 font-medium truncate">{card.sub}</div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${card.deskBarColor}`}
+                      style={{ width: `${card.barPct}%` }}
+                    />
+                  </div>
+                </div>
               </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Row 2: Full-Width Horizontal Lead Pipeline Funnel */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4">
+          <div className="flex items-center justify-between mb-3 gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center">
+                <Users className="w-3.5 h-3.5 text-blue-600" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm leading-tight">Lead Pipeline</h3>
+                <p className="text-[11px] text-slate-500">
+                  {scopedLeads.length} active leads {selectedAgent !== 'all' ? `assigned to ${selectedAgent}` : 'across all stages'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('leads')}
+              className="text-xs text-blue-600 font-bold flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 transition-colors cursor-pointer"
+            >
+              View All Leads <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-6 gap-2.5">
+            {buckets.map((b) => {
+              const pct = Math.round((b.count / totalLeadsInScope) * 100);
+              return (
+                <button
+                  key={`desk-bucket-${b.key}`}
+                  type="button"
+                  onClick={() => onNavigate('leads', b.key === 'site' ? 'site_visit' : b.key)}
+                  className={`rounded-xl border px-3.5 py-3 text-left transition-all hover:shadow-sm hover:-translate-y-0.5 cursor-pointer group ${b.bg}`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${b.color}`} />
+                    <span className={`text-[10px] font-bold opacity-80 tabular-nums ${b.text}`}>
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className={`text-xl font-extrabold tabular-nums leading-none mt-2 ${b.text}`}>
+                    {b.count}
+                  </div>
+                  <div className={`text-xs font-bold truncate mt-1 ${b.text}`}>{b.label}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 3: Priority Follow-ups Queue (7 cols) + Team Report / Recent Call Activity (5 cols) */}
+        <div className="grid grid-cols-12 gap-4 items-stretch">
+          {/* Left 7 cols: Actionable Follow-up Queue */}
+          <div className="col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
+            <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-slate-900 text-sm">Today&apos;s Follow-ups</h3>
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold tabular-nums">
+                    {todayFollowUps.length}
+                  </span>
+                  {overdueFollowUps.length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold animate-pulse">
+                      <AlertTriangle className="w-3 h-3" />
+                      {overdueFollowUps.length} Missed
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl text-[11px] font-bold">
+                  {(
+                    [
+                      { id: 'all', label: `All (${todayFollowUps.length})` },
+                      { id: 'missed', label: `Missed (${overdueFollowUps.length})` },
+                      { id: 'upcoming', label: `Upcoming (${upcomingFollowUps.length})` },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setFollowUpTab(t.id)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${followUpTab === t.id
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('followups')}
+                  className="text-xs text-blue-600 font-bold flex items-center gap-0.5 hover:underline cursor-pointer"
+                >
+                  Open All <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-2 flex-1">
-              {todayFollowUps.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs text-slate-400 py-10">
-                  No pending follow-ups for today.
+            <div className="space-y-2 flex-1 max-h-[390px] overflow-y-auto pr-1">
+              {filteredDesktopFollowUps.length === 0 ? (
+                <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-xs text-slate-400 py-10 gap-1">
+                  <Check className="w-6 h-6 text-emerald-500" />
+                  <span>
+                    {followUpTab === 'missed'
+                      ? 'Zero missed follow-ups right now.'
+                      : 'No pending follow-ups in this view.'}
+                  </span>
                 </div>
               ) : (
-                todayFollowUps.slice(0, 6).map((f) => {
+                filteredDesktopFollowUps.slice(0, 12).map((f) => {
                   const isOverdue = f.status === 'overdue';
                   return (
                     <div
                       key={`desk-fu-${f.id}`}
-                      className={`flex items-center justify-between px-3 py-2.5 rounded-xl border gap-3 transition-colors ${isOverdue
-                          ? 'bg-rose-50/90 border-rose-200'
-                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-50'
-                      }`}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border gap-3 transition-colors ${isOverdue
+                          ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
+                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/70'
+                        }`}
                     >
                       <button
                         type="button"
@@ -1377,33 +1518,47 @@ export default function RunoDashboard({
                         className="flex-1 min-w-0 text-left group cursor-pointer"
                         title={`Open ${f.leadName} in Follow-ups`}
                       >
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
                             {f.leadName}
                           </span>
                           {f.hot && <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
+                          <span className="text-[11px] font-mono text-slate-500">{f.phone}</span>
                           {isOverdue && (
                             <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
                               Missed
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        <div className="text-[11px] text-slate-600 truncate mt-0.5">
                           {isOverdue
                             ? `Scheduled ${f.time} (${f.overdueLabel}) · Not called yet`
                             : f.note}
                         </div>
+                        <div className="mt-1">
+                          <TrustScoreBar score={f.trustScore} compact showUnmarked />
+                        </div>
                       </button>
 
-                      <div className="shrink-0 flex items-center gap-2">
+                      <div className="shrink-0 flex items-center gap-1.5">
                         <span
-                          className={`text-[10px] font-bold border px-2 py-0.5 rounded-lg whitespace-nowrap ${isOverdue
+                          className={`text-[10px] font-bold border px-2 py-1 rounded-lg whitespace-nowrap ${isOverdue
                               ? 'text-rose-700 bg-white border-rose-300'
                               : 'text-blue-700 bg-blue-50 border-blue-200'
-                          }`}
+                            }`}
                         >
                           {isOverdue ? f.overdueLabel : f.time}
                         </span>
+                        {onViewHistory && (
+                          <button
+                            type="button"
+                            onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                            title={`Customer history for ${f.leadName}`}
+                            className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -1414,12 +1569,13 @@ export default function RunoDashboard({
                             }
                           }}
                           title={`Call ${f.leadName}`}
-                          className={`p-1.5 rounded-lg text-white transition-colors cursor-pointer ${isOverdue
+                          className={`px-2.5 py-1.5 rounded-lg text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${isOverdue
                               ? 'bg-rose-600 hover:bg-rose-500'
                               : 'bg-emerald-600 hover:bg-emerald-500'
                             }`}
                         >
-                          <Phone className="w-3.5 h-3.5" />
+                          <Phone className="w-3 h-3" />
+                          Call
                         </button>
                       </div>
                     </div>
@@ -1429,26 +1585,42 @@ export default function RunoDashboard({
             </div>
           </div>
 
-          {/* Right Column (Admin & Permitted Manager): Employee Report */}
-          {canViewTeamDashboard && (
-            <div className="col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
+          {/* Right 5 cols: Team Employee Report (Admin/Manager) OR Recent Call Activity (Employee) */}
+          {canViewTeamDashboard ? (
+            <div className="col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3 gap-2">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <Users className="w-4 h-4 text-teal-600 shrink-0" />
-                  <span>Employee Report</span>
-                </h3>
-                {canViewAnalytics && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('analytics')}
-                    className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
-                  >
-                    Full Report <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+                    <Users className="w-3.5 h-3.5 text-teal-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm leading-tight">Employee Report</h3>
+                    <p className="text-[10px] text-slate-500">Click an employee to filter dashboard</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {selectedAgent !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAgent('all')}
+                      className="text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-lg cursor-pointer"
+                    >
+                      Show All
+                    </button>
+                  )}
+                  {canViewAnalytics && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('analytics')}
+                      className="text-xs text-blue-600 font-bold flex items-center gap-0.5 hover:underline cursor-pointer"
+                    >
+                      Full Report <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="space-y-2 flex-1">
+              <div className="space-y-2 flex-1 max-h-[390px] overflow-y-auto pr-1">
                 {employeeReports.map((agent) => {
                   const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
                   const empUser = users.find(
@@ -1470,8 +1642,8 @@ export default function RunoDashboard({
                       key={`desk-emp-${agent.id}`}
                       type="button"
                       onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
-                      className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer ${isSelected
-                          ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
+                      className={`w-full text-left flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer ${isSelected
+                          ? 'bg-blue-50/90 border-blue-400 ring-1 ring-blue-300'
                           : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/80'
                         }`}
                     >
@@ -1480,7 +1652,7 @@ export default function RunoDashboard({
                           name={agent.name}
                           avatar={agent.avatar}
                           photoUrl={empUser?.photoUrl || agent.photoUrl}
-                          sizeClass="w-8 h-8 text-[11px]"
+                          sizeClass="w-9 h-9 text-xs"
                         />
                         <span
                           className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
@@ -1489,18 +1661,18 @@ export default function RunoDashboard({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
+                          <span className="font-bold text-slate-900 text-xs truncate">{agent.name}</span>
                           {agent.role === 'admin' && (
                             <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
                               Admin
                             </span>
                           )}
-                          <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
+                          <span className={`text-[10px] font-bold ${presenceMeta.textClass}`}>
                             · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
-                          <span>{agent.connectedCalls} connected</span>
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
+                          <span className="font-semibold text-slate-700">{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
                             <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} visits</span>
@@ -1509,47 +1681,123 @@ export default function RunoDashboard({
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
                           )}
                         </div>
-                        <div className="w-full bg-slate-200 rounded-full h-1 mt-1.5">
+                        <div className="w-full bg-slate-200/80 rounded-full h-1.5 mt-1.5">
                           <div
-                            className="bg-blue-600 h-1 rounded-full transition-all"
+                            className="bg-blue-600 h-1.5 rounded-full transition-all"
                             style={{ width: `${agent.targetPct}%` }}
                           />
                         </div>
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.totalCalls}</div>
-                        <div className="text-[10px] text-slate-500 font-medium">/{agent.targetCalls}</div>
+                        <div className="text-base font-extrabold tabular-nums text-slate-900 leading-none">
+                          {agent.totalCalls}
+                        </div>
+                        <div className="text-[10px] text-slate-500 font-semibold mt-0.5">/{agent.targetCalls}</div>
                       </div>
                     </button>
                   );
                 })}
               </div>
             </div>
+          ) : (
+            <div className="col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-3 gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+                    <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm leading-tight">Recent Calls</h3>
+                    <p className="text-[10px] text-slate-500">{activeDateOptionLabel}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('calls', 'all')}
+                  className="text-xs text-blue-600 font-bold flex items-center gap-0.5 hover:underline cursor-pointer"
+                >
+                  All Logs <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-2 flex-1 max-h-[390px] overflow-y-auto pr-1">
+                {recentDesktopCalls.length === 0 ? (
+                  <div className="h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400">
+                    No calls logged in {activeDateOptionLabel.toLowerCase()} yet.
+                  </div>
+                ) : (
+                  recentDesktopCalls.map((c) => {
+                    const durFmt =
+                      c.durationSeconds >= 60
+                        ? `${Math.floor(c.durationSeconds / 60)}m ${c.durationSeconds % 60}s`
+                        : `${c.durationSeconds}s`;
+                    return (
+                      <div
+                        key={`desk-recent-${c.id}`}
+                        className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-xs text-slate-900 truncate">
+                              {c.callerName || c.callerNumber}
+                            </span>
+                            {c.hasRecording && (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <Mic className="w-2.5 h-2.5" />
+                                Audio
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            {c.callType} · {durFmt}
+                          </div>
+                        </div>
+                        {onViewHistory && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onViewHistory({ name: c.callerName, phone: c.callerNumber })
+                            }
+                            className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer shrink-0"
+                            title="Customer History"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Desktop Assigned Site Visits */}
-        {onOpenUpdateVisit && siteVisits.length > 0 && (
-          <AssignedVisitsPanel
-            visits={siteVisits}
-            currentUser={currentUser}
-            allUsers={users}
-            onCallLead={onCallLead}
-            onViewHistory={onViewHistory}
-            onOpenUpdateVisit={onOpenUpdateVisit}
-            onOpenReassignVisit={onOpenReassignVisit}
-          />
-        )}
+        {/* Row 4: Operational Panels Side-by-Side on Desktop */}
+        {(showDesktopVisits || canManageInvoices) && (
+          <div className={`grid gap-4 items-start ${showDesktopBothBottom ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {showDesktopVisits && onOpenUpdateVisit && (
+              <AssignedVisitsPanel
+                visits={siteVisits}
+                currentUser={currentUser}
+                allUsers={users}
+                onCallLead={onCallLead}
+                onViewHistory={onViewHistory}
+                onOpenUpdateVisit={onOpenUpdateVisit}
+                onOpenReassignVisit={onOpenReassignVisit}
+              />
+            )}
 
-        {/* Desktop Admin Invoice Requests Box */}
-        {canManageInvoices && (
-          <AdminRequestsBox
-            requests={invoiceRequests}
-            onUploadInvoice={onUploadInvoice}
-            onMarkInvoiceSent={onMarkInvoiceSent}
-            onViewHistory={onViewHistory}
-          />
+            {canManageInvoices && (
+              <AdminRequestsBox
+                requests={invoiceRequests}
+                onUploadInvoice={onUploadInvoice}
+                onMarkInvoiceSent={onMarkInvoiceSent}
+                onViewHistory={onViewHistory}
+              />
+            )}
+          </div>
         )}
       </div>
     </div>
