@@ -23,9 +23,14 @@ import {
   MapPin,
   Navigation,
   UserCheck,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
 import { hasManagerPermission } from '@/lib/permissions';
+import BulkLeadUploadModal, {
+  BulkImportSummary,
+  BulkUploadLeadPayload,
+} from '@/components/BulkLeadUploadModal';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import { toIstIsoDate } from '@/lib/dateFilter';
@@ -697,11 +702,17 @@ function LeadCard({
 
 interface RunoLeadBucketsProps {
   leads: Lead[];
+  allLeadsForDedup?: Lead[];
   calls?: CallLog[];
   currentUser?: CRMUser;
   siteVisits?: SiteVisit[];
   teamUsers?: CRMUser[];
   onReassignLead?: (leadId: string, newAgentName: string) => void;
+  onFetchSheetForBulk?: (url: string) => Promise<{ ok: boolean; csvText?: string; error?: string }>;
+  onBulkImportLeads?: (
+    leads: BulkUploadLeadPayload[],
+    defaultSource: string
+  ) => Promise<BulkImportSummary>;
   initialBucket?: BucketKey;
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
@@ -721,11 +732,14 @@ interface RunoLeadBucketsProps {
 
 export default function RunoLeadBuckets({
   leads,
+  allLeadsForDedup,
   calls = [],
   currentUser,
   siteVisits = [],
   teamUsers = [],
   onReassignLead,
+  onFetchSheetForBulk,
+  onBulkImportLeads,
   initialBucket = 'fresh',
   onAddLead,
   onDispositionChange,
@@ -750,6 +764,13 @@ export default function RunoLeadBuckets({
   }, [initialBucket]);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const canBulkUpload = Boolean(
+    currentUser &&
+      onBulkImportLeads &&
+      onFetchSheetForBulk &&
+      hasManagerPermission(currentUser, 'manageTeamLeads')
+  );
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -863,11 +884,23 @@ export default function RunoLeadBuckets({
             placeholder="Search leads by name or number…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+            className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
           />
           {searchQuery && (
             <button onClick={() => setSearchQuery('')} className="cursor-pointer">
               <X className="w-4 h-4 text-slate-400" />
+            </button>
+          )}
+          {canBulkUpload && (
+            <button
+              type="button"
+              onClick={() => setShowBulkModal(true)}
+              title="Bulk upload leads from Google Sheets or CSV"
+              className="shrink-0 flex items-center gap-1 bg-[#0B1B3D] hover:bg-[#142b5c] text-white text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer transition-all"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+              <span className="hidden sm:inline">Bulk Upload</span>
+              <span className="sm:hidden">Sheet</span>
             </button>
           )}
           <button
@@ -1562,6 +1595,24 @@ export default function RunoLeadBuckets({
             </div>
           </div>
         </>
+      )}
+
+      {/* ── Bulk Lead Upload Modal (Google Sheets / Copy-Paste / CSV) ── */}
+      {showBulkModal && currentUser && onFetchSheetForBulk && onBulkImportLeads && (
+        <BulkLeadUploadModal
+          existingLeads={allLeadsForDedup || leads}
+          teamUsers={teamUsers}
+          currentUser={currentUser}
+          onClose={() => setShowBulkModal(false)}
+          onFetchSheet={onFetchSheetForBulk}
+          onImportBatch={async (batch, source) => {
+            const summary = await onBulkImportLeads(batch, source);
+            if (summary.ok && summary.insertedCount > 0) {
+              setActiveBucket('fresh');
+            }
+            return summary;
+          }}
+        />
       )}
 
       {/* ── Add Lead Modal ── */}

@@ -18,6 +18,7 @@ import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/componen
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import ProfileDrawer from '@/components/ProfileDrawer';
 import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '@/components/SiteVisitModal';
+import { BulkImportSummary, BulkUploadLeadPayload } from '@/components/BulkLeadUploadModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange, getIstNowParts, toIstIsoDate } from '@/lib/dateFilter';
 import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
@@ -1349,6 +1350,88 @@ export default function HomePage() {
     showToast(`Lead "${newLead.name}" added & saved.`);
   };
 
+  const handleFetchGoogleSheet = async (
+    url: string
+  ): Promise<{ ok: boolean; csvText?: string; error?: string }> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { ok: false, error: 'Internet connection required to fetch a Google Sheet.' };
+    }
+    try {
+      const res = await fetch('/api/leads/fetch-sheet', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authTokenRef.current ? { Authorization: `Bearer ${authTokenRef.current}` } : {}),
+        },
+        body: JSON.stringify({ url }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        return { ok: false, error: json?.error || 'Could not load Google Sheet.' };
+      }
+      return { ok: true, csvText: String(json.csvText || '') };
+    } catch {
+      return { ok: false, error: 'Network error while fetching Google Sheet.' };
+    }
+  };
+
+  const handleBulkImportLeads = async (
+    batch: BulkUploadLeadPayload[],
+    defaultSource: string
+  ): Promise<BulkImportSummary> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return {
+        ok: false,
+        insertedCount: 0,
+        duplicateCount: 0,
+        invalidCount: 0,
+        error: 'Internet connection required for bulk upload.',
+      };
+    }
+    try {
+      lastLocalMutationAtRef.current = Date.now();
+      const res = await fetch('/api/leads/bulk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authTokenRef.current ? { Authorization: `Bearer ${authTokenRef.current}` } : {}),
+        },
+        body: JSON.stringify({ leads: batch, defaultSource }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        return {
+          ok: false,
+          insertedCount: 0,
+          duplicateCount: 0,
+          invalidCount: 0,
+          error: json?.error || 'Bulk lead upload failed.',
+        };
+      }
+      const inserted = Array.isArray(json.inserted) ? (json.inserted as Lead[]) : [];
+      if (inserted.length > 0) {
+        persistLeads([...inserted, ...leads]);
+      }
+      const insertedCount = Number(json.insertedCount ?? inserted.length);
+      const duplicateCount = Number(json.duplicateCount ?? 0);
+      const invalidCount = Number(json.invalidCount ?? 0);
+      showToast(
+        duplicateCount > 0
+          ? `Added ${insertedCount} new leads (${duplicateCount} duplicates skipped).`
+          : `Added ${insertedCount} new leads to Fresh.`
+      );
+      return { ok: true, insertedCount, duplicateCount, invalidCount };
+    } catch {
+      return {
+        ok: false,
+        insertedCount: 0,
+        duplicateCount: 0,
+        invalidCount: 0,
+        error: 'Network error during bulk lead upload.',
+      };
+    }
+  };
+
   const handleDispositionChange = (leadId: string, d: RunoDisposition) => {
     const targetLead = leads.find((l) => l.id === leadId);
     const shouldAutoVerifyTrust =
@@ -2285,15 +2368,18 @@ export default function HomePage() {
         {activeTab === 'leads' && (
           <RunoLeadBuckets
             leads={visibleLeads}
+            allLeadsForDedup={leads}
             calls={calls}
             currentUser={currentUser}
             siteVisits={siteVisits}
             teamUsers={
               canManageTeamLeads
-                ? leadTeamUsers.filter((u) => u.isActive && u.role !== 'admin')
+                ? leadTeamUsers.filter((u) => u.isActive)
                 : undefined
             }
             onReassignLead={canManageTeamLeads ? handleReassignLead : undefined}
+            onFetchSheetForBulk={canManageTeamLeads ? handleFetchGoogleSheet : undefined}
+            onBulkImportLeads={canManageTeamLeads ? handleBulkImportLeads : undefined}
             initialBucket={leadBucket}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
