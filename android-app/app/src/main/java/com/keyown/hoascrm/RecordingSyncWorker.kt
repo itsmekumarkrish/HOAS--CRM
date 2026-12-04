@@ -137,13 +137,15 @@ class RecordingSyncWorker(
         for ((index, row) in ordered.withIndex()) {
             val isLastInBatch = index == ordered.lastIndex
             val isTriggerCall = fromCallEnd && isLastInBatch
+            val estimatedCallEndMs = row.callDateMs + row.durationSec * 1000L
             val result = syncSingleCall(
                 row = row,
                 prefs = prefs,
                 callStartMs = if (isTriggerCall) callStartMs else row.callDateMs,
-                callEndMs = if (isTriggerCall) callEndMs else row.callDateMs + row.durationSec * 1000L,
+                callEndMs = if (isTriggerCall) maxOf(callEndMs, estimatedCallEndMs) else estimatedCallEndMs,
+                // Check age since call ENDED (not call start) so >3 min calls still wait for OEM file write
                 waitForRecording = isLastInBatch && row.durationSec > 0 &&
-                    (System.currentTimeMillis() - row.callDateMs) < 180_000L
+                    (System.currentTimeMillis() - estimatedCallEndMs) < 180_000L
             )
             if (result != null) {
                 syncedCount += 1
@@ -211,12 +213,12 @@ class RecordingSyncWorker(
         }
 
         var matchedRecording: MatchedRecording? = null
-        val maxAttempts = if (waitForRecording) 6 else 1
+        val maxAttempts = if (waitForRecording) 8 else 1
         for (attempt in 0 until maxAttempts) {
             matchedRecording = RecordingFinder.findLatestRecording(
                 applicationContext,
                 row.callDateMs,
-                maxOf(callEndMs, row.callDateMs + row.durationSec * 1000L + 30_000L),
+                maxOf(callEndMs, row.callDateMs + row.durationSec * 1000L + 60_000L),
                 row.number
             )
             if (matchedRecording != null) break

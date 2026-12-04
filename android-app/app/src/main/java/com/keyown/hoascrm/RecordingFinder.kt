@@ -56,8 +56,8 @@ object RecordingFinder {
         callEndMs: Long,
         phoneNumber: String?
     ): MatchedRecording? {
-        val windowStartSec = (callStartMs - 20_000L) / 1000L
-        val boundedEndMs = maxOf(callStartMs, callEndMs) + 30_000L
+        val windowStartSec = (callStartMs - 45_000L) / 1000L
+        val boundedEndMs = maxOf(callStartMs, callEndMs) + 60_000L
         val windowEndSec = boundedEndMs / 1000L
         val lastDigits = phoneNumber?.replace(Regex("[^0-9]"), "")?.takeLast(6)
 
@@ -65,7 +65,7 @@ object RecordingFinder {
         queryMediaStore(context, windowStartSec, windowEndSec, lastDigits)?.let { return it }
 
         // 2. Recursive fallback scan across all known OEM call recording folders
-        return scanOemDirectories(callStartMs - 20_000L, boundedEndMs, lastDigits)
+        return scanOemDirectories(callStartMs - 45_000L, boundedEndMs, lastDigits)
     }
 
     private fun queryMediaStore(
