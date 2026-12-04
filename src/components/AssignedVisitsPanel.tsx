@@ -95,7 +95,7 @@ export default function AssignedVisitsPanel({
   if (relevantVisits.length === 0) return null;
 
   return (
-    <div className="bg-white rounded-3xl border border-purple-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+    <div className="bg-white rounded-3xl lg:rounded-2xl border border-purple-200/80 lg:border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 space-y-3 h-full flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">

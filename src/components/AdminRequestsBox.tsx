@@ -17,6 +17,7 @@ interface AdminRequestsBoxProps {
   onUploadInvoice?: (requestId: string, file: File, markSent?: boolean) => Promise<void> | void;
   onMarkInvoiceSent?: (requestId: string) => Promise<void> | void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  compact?: boolean;
 }
 
 export default function AdminRequestsBox({
@@ -24,6 +25,7 @@ export default function AdminRequestsBox({
   onUploadInvoice,
   onMarkInvoiceSent,
   onViewHistory,
+  compact = false,
 }: AdminRequestsBoxProps) {
   const [filter, setFilter] = useState<'all' | InvoiceRequestStatus>('all');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export default function AdminRequestsBox({
   };
 
   return (
-    <div className="bg-white rounded-3xl lg:rounded-2xl border border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 flex flex-col">
+    <div className="bg-white rounded-3xl lg:rounded-2xl border border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 flex flex-col h-full">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <div className="flex items-center gap-2">
@@ -114,7 +116,7 @@ export default function AdminRequestsBox({
             : 'No requests in this filter.'}
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 ${compact ? '' : 'lg:grid-cols-2'} gap-3`}>
           {filtered.map((req) => {
             const isUploading = uploadingId === req.id;
             const statusCfg =

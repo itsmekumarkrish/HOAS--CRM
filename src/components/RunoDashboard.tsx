@@ -1776,7 +1776,7 @@ export default function RunoDashboard({
 
         {/* Row 4: Operational Panels Side-by-Side on Desktop */}
         {(showDesktopVisits || canManageInvoices) && (
-          <div className={`grid gap-4 items-start ${showDesktopBothBottom ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <div className={`grid gap-4 items-stretch ${showDesktopBothBottom ? 'grid-cols-2' : 'grid-cols-1'}`}>
             {showDesktopVisits && onOpenUpdateVisit && (
               <AssignedVisitsPanel
                 visits={siteVisits}
@@ -1786,6 +1786,7 @@ export default function RunoDashboard({
                 onViewHistory={onViewHistory}
                 onOpenUpdateVisit={onOpenUpdateVisit}
                 onOpenReassignVisit={onOpenReassignVisit}
+                compact={showDesktopBothBottom}
               />
             )}
 
@@ -1795,6 +1796,7 @@ export default function RunoDashboard({
                 onUploadInvoice={onUploadInvoice}
                 onMarkInvoiceSent={onMarkInvoiceSent}
                 onViewHistory={onViewHistory}
+                compact={showDesktopBothBottom}
               />
             )}
           </div>
