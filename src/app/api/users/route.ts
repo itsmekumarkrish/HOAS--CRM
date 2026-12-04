@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, requireAuth } from '@/lib/auth';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, touchDataSyncVersion } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, mapUserRowForAdmin, touchDataSyncVersion } from '@/lib/db';
+import { encryptPasswordForAdmin } from '@/lib/password';
 import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { INITIAL_USERS } from '@/lib/mockData';
 import { UserRole } from '@/types/crm';
@@ -24,7 +25,11 @@ export async function GET(request: Request) {
       string,
       unknown
     >[];
-    return NextResponse.json({ success: true, data: rows.map(mapUserRow) });
+    const isAdmin = auth.user.role === 'admin';
+    return NextResponse.json({
+      success: true,
+      data: rows.map(isAdmin ? mapUserRowForAdmin : mapUserRow),
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load users';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
@@ -64,6 +69,7 @@ export async function POST(request: Request) {
       );
     }
     const passwordHash = hashPassword(rawPassword);
+    const adminEncPassword = encryptPasswordForAdmin(rawPassword);
 
     const avatar =
       body.avatar ||
@@ -80,11 +86,11 @@ export async function POST(request: Request) {
       const sql = getSql();
       const rows = (await sql`
         INSERT INTO crm_users (
-          id, name, username, password, role, avatar, target_calls, is_active, created_at,
+          id, name, username, password, admin_enc_password, role, avatar, target_calls, is_active, created_at,
           phone, email, designation, photo_url, permissions, managed_agent_ids
         )
         VALUES (
-          ${id}, ${name}, ${username}, ${passwordHash}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
+          ${id}, ${name}, ${username}, ${passwordHash}, ${adminEncPassword}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
           ${phone}, ${email}, ${designation}, ${photoUrl},
           ${JSON.stringify(permissions)}::jsonb, ${JSON.stringify(managedAgentIds)}::jsonb
         )
@@ -92,7 +98,10 @@ export async function POST(request: Request) {
       `) as Record<string, unknown>[];
 
       await touchDataSyncVersion(sql);
-      return NextResponse.json({ success: true, data: mapUserRow(rows[0]) });
+      return NextResponse.json({
+        success: true,
+        data: mapUserRowForAdmin(rows[0]),
+      });
     }
 
     return NextResponse.json({
@@ -194,7 +203,13 @@ export async function PATCH(request: Request) {
           );
         }
       }
-      await sql`UPDATE crm_users SET password = ${hashPassword(nextRaw)} WHERE id = ${id}`;
+      await sql`
+        UPDATE crm_users
+        SET
+          password = ${hashPassword(nextRaw)},
+          admin_enc_password = ${encryptPasswordForAdmin(nextRaw)}
+        WHERE id = ${id}
+      `;
     }
     if (isAdmin && body.name !== undefined) {
       const nextName = String(body.name).trim();
@@ -228,7 +243,7 @@ export async function PATCH(request: Request) {
     >[];
     return NextResponse.json({
       success: true,
-      data: rows[0] ? mapUserRow(rows[0]) : null,
+      data: rows[0] ? (isAdmin ? mapUserRowForAdmin(rows[0]) : mapUserRow(rows[0])) : null,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update user';

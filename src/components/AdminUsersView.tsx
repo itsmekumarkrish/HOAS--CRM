@@ -265,7 +265,8 @@ export default function AdminUsersView({
   };
 
   const copyCredentials = (u: CRMUser) => {
-    const text = `HOAS- CRM Login\nRole: ${getRoleLabel(u.role)}\nUsername: ${u.username}\nPassword: ${u.password}`;
+    const pwdLine = u.password ? `\nPassword: ${u.password}` : '\nPassword: (Reset via CRM Key icon if needed)';
+    const text = `HOAS- CRM Login\nRole: ${getRoleLabel(u.role)}\nUsername: ${u.username}${pwdLine}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(u.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -486,24 +487,41 @@ export default function AdminUsersView({
                             );
                           })()}
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500">
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500 flex-wrap">
                           <span>@{u.username}</span>
                           <span>·</span>
-                          <span className="text-slate-700">
-                            {isRevealed ? u.password : '••••••'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleReveal(u.id)}
-                            className="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-                            title={isRevealed ? 'Hide password' : 'Show password'}
-                          >
-                            {isRevealed ? (
-                              <EyeOff className="w-3 h-3" />
-                            ) : (
-                              <Eye className="w-3 h-3" />
-                            )}
-                          </button>
+                          {u.password ? (
+                            <>
+                              <span className="text-slate-700">
+                                {isRevealed ? u.password : '••••••'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleReveal(u.id)}
+                                className="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                                title={isRevealed ? 'Hide password' : 'Show password'}
+                              >
+                                {isRevealed ? (
+                                  <EyeOff className="w-3 h-3" />
+                                ) : (
+                                  <Eye className="w-3 h-3" />
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetUserId(u.id);
+                                setNewPasswordInput('');
+                              }}
+                              className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-md cursor-pointer"
+                              title="Older encrypted password — click to set a visible password"
+                            >
+                              <EyeOff className="w-2.5 h-2.5" />
+                              Encrypted · Reset
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -683,19 +701,36 @@ export default function AdminUsersView({
                         <td className="py-3 px-3 align-middle font-mono">
                           <div className="font-semibold text-slate-800">@{u.username}</div>
                           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                            <span>{isRevealed ? u.password : '••••••••'}</span>
-                            <button
-                              type="button"
-                              onClick={() => toggleReveal(u.id)}
-                              className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                              title={isRevealed ? 'Hide password' : 'Show password'}
-                            >
-                              {isRevealed ? (
-                                <EyeOff className="w-3.5 h-3.5" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                            {u.password ? (
+                              <>
+                                <span>{isRevealed ? u.password : '••••••••'}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(u.id)}
+                                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                                  title={isRevealed ? 'Hide password' : 'Show password'}
+                                >
+                                  {isRevealed ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetUserId(u.id);
+                                  setNewPasswordInput('');
+                                }}
+                                className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-md cursor-pointer"
+                                title="Older encrypted password — click to set a visible password"
+                              >
+                                <EyeOff className="w-3 h-3" />
+                                Encrypted · Click to Reset
+                              </button>
+                            )}
                           </div>
                         </td>
 

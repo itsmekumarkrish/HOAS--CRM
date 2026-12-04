@@ -14,7 +14,11 @@ import {
   UserRole,
 } from '@/types/crm';
 import { INITIAL_USERS } from '@/lib/mockData';
-import { hashPassword } from '@/lib/password';
+import {
+  decryptPasswordForAdmin,
+  encryptPasswordForAdmin,
+  hashPassword,
+} from '@/lib/password';
 import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 
 type SqlClient = ReturnType<typeof neon>;
@@ -125,6 +129,7 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS email TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS designation TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS photo_url TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS admin_enc_password TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS managed_agent_ids JSONB NOT NULL DEFAULT '[]'::jsonb`;
 
@@ -294,8 +299,13 @@ export async function ensureDbReady(): Promise<void> {
       SELECT id, password FROM crm_users WHERE password NOT LIKE 'scrypt$%'
     `) as { id: string; password: string }[];
     for (const lu of legacyUsers) {
+      const plain = String(lu.password || '');
       await sql`
-        UPDATE crm_users SET password = ${hashPassword(String(lu.password || ''))} WHERE id = ${lu.id}
+        UPDATE crm_users
+        SET
+          password = ${hashPassword(plain)},
+          admin_enc_password = ${encryptPasswordForAdmin(plain)}
+        WHERE id = ${lu.id}
       `;
     }
 
@@ -319,6 +329,18 @@ export async function ensureDbReady(): Promise<void> {
   });
 
   return _schemaPromise;
+}
+
+export function mapUserRowForAdmin(row: Record<string, unknown>): CRMUser {
+  const base = mapUserRow(row);
+  const storedPwd = String(row.password || '');
+  const revealedAdminPassword =
+    decryptPasswordForAdmin(row.admin_enc_password ? String(row.admin_enc_password) : null) ||
+    (storedPwd && !storedPwd.startsWith('scrypt$') ? storedPwd : '');
+  return {
+    ...base,
+    password: revealedAdminPassword,
+  };
 }
 
 export function mapUserRow(row: Record<string, unknown>): CRMUser {

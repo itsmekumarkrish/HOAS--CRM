@@ -11,6 +11,7 @@ import {
   mapLeadRow,
   mapSiteVisitRow,
   mapUserRow,
+  mapUserRowForAdmin,
 } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +48,9 @@ export async function GET(request: Request) {
       getDataSyncVersion(sql),
     ]);
 
-    const users = (userRows as Record<string, unknown>[]).map(mapUserRow);
+    const users = (userRows as Record<string, unknown>[]).map(
+      auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
+    );
     const dataChanged = Number.isFinite(sinceVer) && sinceVer > 0 && dataVersion > sinceVer;
 
     if (!dataChanged) {

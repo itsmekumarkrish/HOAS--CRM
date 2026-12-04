@@ -11,6 +11,7 @@ import {
   mapLeadRow,
   mapSiteVisitRow,
   mapUserRow,
+  mapUserRowForAdmin,
 } from '@/lib/db';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 
@@ -57,7 +58,9 @@ export async function GET(request: Request) {
       buildId: BUILD_ID,
       serverNowMs: Date.now(),
       dataVersion,
-      users: (userRows as Record<string, unknown>[]).map(mapUserRow),
+      users: (userRows as Record<string, unknown>[]).map(
+        auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
+      ),
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
       attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),

@@ -7,6 +7,7 @@ import {
   hashPassword,
   verifyPassword,
 } from '@/lib/auth';
+import { encryptPasswordForAdmin } from '@/lib/password';
 
 export async function POST(request: Request) {
   try {
@@ -64,11 +65,20 @@ export async function POST(request: Request) {
       );
     }
 
-    // Transparently upgrade legacy plaintext passwords to scrypt hashes on login
+    // Transparently upgrade legacy plaintext passwords & backfill encrypted admin view copy on login
     const storedPwd = String(row.password || '');
-    if (!storedPwd.startsWith('scrypt$')) {
-      const upgraded = hashPassword(password);
-      await sql`UPDATE crm_users SET password = ${upgraded} WHERE id = ${user.id}`;
+    const needsHashUpgrade = !storedPwd.startsWith('scrypt$');
+    const needsAdminVault = !row.admin_enc_password;
+    if (needsHashUpgrade || needsAdminVault) {
+      const nextHash = needsHashUpgrade ? hashPassword(password) : storedPwd;
+      const nextEnc = encryptPasswordForAdmin(password);
+      await sql`
+        UPDATE crm_users
+        SET
+          password = ${nextHash},
+          admin_enc_password = COALESCE(admin_enc_password, ${nextEnc})
+        WHERE id = ${user.id}
+      `;
     }
 
     const token = createSessionToken({ id: user.id, role: user.role });
