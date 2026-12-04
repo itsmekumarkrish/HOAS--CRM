@@ -2380,6 +2380,7 @@ export default function HomePage() {
           HoasAndroidBridge?: {
             getDeviceSimInfo?: () => string;
             openAppSettings?: () => void;
+            openAllFilesSettings?: () => void;
           };
         }).HoasAndroidBridge;
         if (!bridge?.getDeviceSimInfo) return null;
@@ -2389,17 +2390,19 @@ export default function HomePage() {
             matchedSlot?: number | null;
             hasPhonePermission?: boolean;
             hasAudioPermission?: boolean;
+            hasAllFilesAccess?: boolean;
           };
           const simCount = Array.isArray(parsed.sims) ? parsed.sims.length : 0;
           const autoMatched = parsed.matchedSlot === 1 || parsed.matchedSlot === 2;
           const missingPhonePerm = parsed.hasPhonePermission === false;
           const missingAudioPerm = parsed.hasAudioPermission === false;
+          const missingAllFiles = parsed.hasAllFilesAccess === false;
           const needSlotConfirm =
             currentUser.workSimSlot !== 1 &&
             currentUser.workSimSlot !== 2 &&
             simCount > 1 &&
             !autoMatched;
-          if (!missingPhonePerm && !missingAudioPerm && !needSlotConfirm) return null;
+          if (!missingPhonePerm && !missingAudioPerm && !missingAllFiles && !needSlotConfirm) return null;
           return (
             <div className="w-full bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
               <p className="text-amber-950 font-semibold truncate">
@@ -2407,6 +2410,8 @@ export default function HomePage() {
                   ? 'Allow Phone & Phone Numbers permission so Company SIM calls can sync privately.'
                   : missingAudioPerm
                   ? 'Allow Music & Audio permission in App Settings so call recordings can upload.'
+                  : missingAllFiles
+                  ? 'Enable All Files Access so Android 15 Vivo/OEM call recording folders can upload.'
                   : currentUser.phone
                   ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
                   : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
@@ -2417,13 +2422,19 @@ export default function HomePage() {
                   onClick={() => {
                     if ((missingPhonePerm || missingAudioPerm) && bridge.openAppSettings) {
                       bridge.openAppSettings();
+                    } else if (missingAllFiles && bridge.openAllFilesSettings) {
+                      bridge.openAllFilesSettings();
                     } else {
                       setIsProfileOpen(true);
                     }
                   }}
                   className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition cursor-pointer"
                 >
-                  {missingPhonePerm || missingAudioPerm ? 'Open Settings' : 'Select SIM'}
+                  {missingPhonePerm || missingAudioPerm
+                    ? 'Open Settings'
+                    : missingAllFiles
+                    ? 'Allow Files'
+                    : 'Select SIM'}
                 </button>
                 <button
                   type="button"

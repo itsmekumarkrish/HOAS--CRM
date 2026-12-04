@@ -393,6 +393,35 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun openAllFilesSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val perAppIntent = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    context.startActivity(perAppIntent)
+                    return
+                } catch (_: Exception) {
+                    // Fallback below
+                }
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                    return
+                } catch (_: Exception) {
+                    // Fallback to App Details
+                }
+            }
+            openAppSettings()
+        }
+
+        @JavascriptInterface
         fun setAgentRole(role: String) {
             PrefsManager(context).setAgentRole(role)
             FollowUpReminderScheduler.ensurePeriodicSync(context)
