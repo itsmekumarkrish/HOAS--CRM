@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord, BreakType, CRMUser } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
+import { getManagedTeamMembers, hasManagerPermission } from '@/lib/permissions';
 import UserAvatar from '@/components/UserAvatar';
 
 interface RunoAttendanceViewProps {
@@ -88,6 +89,13 @@ export default function RunoAttendanceView({
   const [now, setNow] = useState(() => new Date());
   const todayStr = toIstIsoDate(now);
   const isAdmin = currentUser.role === 'admin';
+  const canViewTeamAttendance = hasManagerPermission(currentUser, 'viewTeamAttendance');
+  const visibleTeamUsers = isAdmin
+    ? allUsers.filter((u) => u.role !== 'admin')
+    : canViewTeamAttendance
+    ? getManagedTeamMembers(currentUser, allUsers)
+    : [];
+  const teamMemberIds = new Set<string>([currentUser.id, ...visibleTeamUsers.map((u) => u.id)]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -120,11 +128,16 @@ export default function RunoAttendanceView({
     .filter((r) => r.userId === currentUser.id)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const todayAllRecords = records.filter((r) => r.date === todayStr);
+  const todayAllRecords = records.filter((r) => r.date === todayStr && teamMemberIds.has(r.userId));
+  const scopedExportRecords = isAdmin
+    ? records
+    : canViewTeamAttendance
+    ? records.filter((r) => teamMemberIds.has(r.userId))
+    : myHistory;
 
   const handleExportCsv = () => {
     const headers = ['Employee', 'Date', 'Check In', 'Status', 'Breaks Taken', 'Check Out', 'Net Hours'];
-    const rows = (isAdmin ? records : myHistory).map((r) => [
+    const rows = (canViewTeamAttendance ? scopedExportRecords : myHistory).map((r) => [
       r.userName,
       r.date,
       fmtTime(r.checkInTime),
@@ -344,13 +357,13 @@ export default function RunoAttendanceView({
 
         {/* ── Right Column (Desktop): Team Attendance & History ── */}
         <div className="lg:col-span-7 space-y-4">
-          {/* ── Admin: Team Attendance Today ── */}
-          {isAdmin && (
+          {/* ── Admin / Permitted Manager: Team Attendance Today ── */}
+          {canViewTeamAttendance && (
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                   <Users className="w-4 h-4 text-blue-600" />
-                  Team Attendance Today ({todayAllRecords.length}/{allUsers.filter((u) => u.role === 'employee').length})
+                  Team Attendance Today ({todayAllRecords.length}/{visibleTeamUsers.length})
                 </h3>
                 <button
                   type="button"
@@ -363,9 +376,7 @@ export default function RunoAttendanceView({
               </div>
 
               <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">
-                {allUsers
-                  .filter((u) => u.role === 'employee')
-                  .map((emp) => {
+                {visibleTeamUsers.map((emp) => {
                     const rec = todayAllRecords.find((r) => r.userId === emp.id);
                     const empActiveBreak = rec?.breaks.find((b) => !b.endTime);
                     return (
@@ -425,7 +436,7 @@ export default function RunoAttendanceView({
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-slate-900 text-sm">My Attendance History</h3>
-                {!isAdmin && (
+                {!canViewTeamAttendance && (
                   <button
                     type="button"
                     onClick={handleExportCsv}

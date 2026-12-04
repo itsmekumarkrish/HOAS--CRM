@@ -24,7 +24,15 @@ import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { getWebPushStatus, isAndroidCompanionWrapper, subscribeToWebPush } from '@/lib/pushClient';
 import { getCustomerCalls } from '@/lib/callSequence';
-import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
+import {
+  DEFAULT_MANAGER_PERMISSIONS,
+  getRoleLabel,
+  getScopedUsersForActor,
+  getVisibleLeadsForActor,
+  hasManagerPermission,
+  matchesScopedUser,
+} from '@/lib/permissions';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -530,14 +538,21 @@ export default function HomePage() {
     }).HoasAndroidBridge;
     if (!bridge?.syncFollowUpReminders) return;
 
+    const alertScopeUsers =
+      currentUser.role === 'admin'
+        ? users
+        : hasManagerPermission(currentUser, 'receiveTeamAlerts')
+        ? getScopedUsersForActor(currentUser, users, 'receiveTeamAlerts')
+        : [currentUser];
+
     const scopedLeads =
       currentUser.role === 'admin'
         ? leads
-        : leads.filter((l) => l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase());
+        : leads.filter((l) => matchesScopedUser(alertScopeUsers, null, l.assignedAgent));
     const scopedCalls =
       currentUser.role === 'admin'
         ? calls
-        : calls.filter((c) => c.agentName.toLowerCase() === currentUser.name.toLowerCase());
+        : calls.filter((c) => matchesScopedUser(alertScopeUsers, c.agentId, c.agentName));
 
     const reminders = computeIstFollowUps(scopedLeads, scopedCalls)
       .filter((item) => !item.completed && item.scheduledAtMs > Date.now() - 2 * 3600000)
@@ -892,7 +907,7 @@ export default function HomePage() {
     }
     void refreshFromCloud(user.id);
     sendPresenceHeartbeat('online', user.id);
-    showToast(`Signed in as ${user.name} (${user.role === 'admin' ? 'Admin' : 'Employee'})`);
+    showToast(`Signed in as ${user.name} (${getRoleLabel(user.role)})`);
   };
 
   const handleLogout = async () => {
@@ -932,10 +947,47 @@ export default function HomePage() {
   };
 
   const handleUpdateUserRole = (userId: string, role: UserRole) => {
-    const next = users.map((u) => (u.id === userId ? { ...u, role } : u));
+    const next = users.map((u) => {
+      if (u.id !== userId) return u;
+      if (role === 'manager') {
+        return {
+          ...u,
+          role,
+          permissions: u.permissions || { ...DEFAULT_MANAGER_PERMISSIONS },
+          managedAgentIds: u.managedAgentIds || [],
+        };
+      }
+      return { ...u, role };
+    });
     persistUsers(next);
     apiSyncJson('/api/users', 'PATCH', { id: userId, role });
     showToast('User role updated.');
+  };
+
+  const handleUpdateManagerAccess = (
+    userId: string,
+    permissions: ManagerPermissions,
+    managedAgentIds: string[]
+  ) => {
+    const next = users.map((u) =>
+      u.id === userId ? { ...u, permissions, managedAgentIds } : u
+    );
+    persistUsers(next);
+    if (currentUser?.id === userId) {
+      setCurrentUser({ ...currentUser, permissions, managedAgentIds });
+    }
+    apiSyncJson('/api/users', 'PATCH', { id: userId, permissions, managedAgentIds });
+    showToast('Manager permissions & team saved.');
+  };
+
+  const handleReassignLead = (leadId: string, newAgentName: string) => {
+    const trimmed = newAgentName.trim();
+    if (!trimmed) return;
+    persistLeads(
+      leads.map((l) => (l.id === leadId ? { ...l, assignedAgent: trimmed } : l))
+    );
+    apiSyncJson('/api/leads', 'PATCH', { id: leadId, assignedAgent: trimmed });
+    showToast(`Lead assigned to ${trimmed}.`);
   };
 
   const handleToggleUserActive = (userId: string) => {
@@ -963,25 +1015,70 @@ export default function HomePage() {
   }
 
   const isAdmin = currentUser.role === 'admin';
+  const canViewTeamDashboard = hasManagerPermission(currentUser, 'viewTeamDashboard');
+  const canViewAnalytics = hasManagerPermission(currentUser, 'viewAnalyticsLeaderboard');
+  const canViewTeamCalls = hasManagerPermission(currentUser, 'viewTeamCalls');
+  const canManageTeamLeads = hasManagerPermission(currentUser, 'manageTeamLeads');
+  const canManageInvoices = hasManagerPermission(currentUser, 'manageInvoices');
 
-  // Scope leads & calls to logged-in employee (Admin sees all; employees also see leads with assigned site visits)
-  const visibleLeads = isAdmin
+  const dashboardTeamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamDashboard');
+  const analyticsTeamUsers = isAdmin
+    ? users
+    : getScopedUsersForActor(currentUser, users, 'viewAnalyticsLeaderboard');
+  const callTeamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamCalls');
+  const leadTeamUsers = getScopedUsersForActor(currentUser, users, 'manageTeamLeads');
+
+  // Scope leads & calls per user role and granted Manager permissions
+  const visibleLeads = getVisibleLeadsForActor(currentUser, users, leads, siteVisits);
+
+  const visibleCalls = isAdmin
+    ? calls
+    : calls.filter((c) => matchesScopedUser(callTeamUsers, c.agentId, c.agentName));
+
+  const dashboardLeads = isAdmin
     ? leads
-    : leads.filter(
+    : canViewTeamDashboard
+    ? leads.filter(
         (l) =>
-          l.assignedAgent.toLowerCase() === currentUser.name.toLowerCase() ||
+          matchesScopedUser(dashboardTeamUsers, null, l.assignedAgent) ||
           siteVisits.some(
             (v) =>
               v.leadId === l.id &&
               v.status !== 'cancelled' &&
-              (v.assignedToId === currentUser.id ||
-                v.assignedToName.toLowerCase() === currentUser.name.toLowerCase())
+              matchesScopedUser(dashboardTeamUsers, v.assignedToId, v.assignedToName)
           )
-      );
+      )
+    : visibleLeads;
 
-  const visibleCalls = isAdmin
+  const dashboardCalls = isAdmin
     ? calls
-    : calls.filter((c) => c.agentName.toLowerCase() === currentUser.name.toLowerCase());
+    : canViewTeamDashboard
+    ? calls.filter((c) => matchesScopedUser(dashboardTeamUsers, c.agentId, c.agentName))
+    : visibleCalls;
+
+  const analyticsLeads = isAdmin
+    ? leads
+    : leads.filter((l) => matchesScopedUser(analyticsTeamUsers, null, l.assignedAgent));
+
+  const analyticsCalls = isAdmin
+    ? calls
+    : calls.filter((c) => matchesScopedUser(analyticsTeamUsers, c.agentId, c.agentName));
+
+  const scopedInvoiceRequests = isAdmin
+    ? invoiceRequests
+    : canManageInvoices
+    ? invoiceRequests.filter((inv) =>
+        matchesScopedUser(
+          getScopedUsersForActor(currentUser, users),
+          inv.requestedById,
+          inv.requestedByName
+        )
+      )
+    : invoiceRequests.filter(
+        (inv) =>
+          inv.requestedById === currentUser.id ||
+          inv.requestedByName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+      );
 
   const neverAttendedCalls = visibleCalls.filter((c) => c.callType === 'missed' && !c.isAttended);
   const overdueFollowUpsCount = computeFollowUpItems(visibleLeads, visibleCalls).filter(
@@ -2117,8 +2214,8 @@ export default function HomePage() {
           <RunoDashboard
             currentUser={currentUser}
             users={users}
-            leads={visibleLeads}
-            calls={visibleCalls}
+            leads={dashboardLeads}
+            calls={dashboardCalls}
             dateRange={dateRange}
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
@@ -2132,7 +2229,7 @@ export default function HomePage() {
             onNavigate={handleDashboardNavigate}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
-            invoiceRequests={invoiceRequests}
+            invoiceRequests={scopedInvoiceRequests}
             onUploadInvoice={handleUploadInvoice}
             onMarkInvoiceSent={handleMarkInvoiceSent}
             siteVisits={siteVisits}
@@ -2151,6 +2248,12 @@ export default function HomePage() {
             calls={calls}
             currentUser={currentUser}
             siteVisits={siteVisits}
+            teamUsers={
+              canManageTeamLeads
+                ? leadTeamUsers.filter((u) => u.isActive && u.role !== 'admin')
+                : undefined
+            }
+            onReassignLead={canManageTeamLeads ? handleReassignLead : undefined}
             initialBucket={leadBucket}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
@@ -2172,10 +2275,10 @@ export default function HomePage() {
           <RunoCallLogs
             calls={filterCallsByDateRange(visibleCalls, dateRange, customFrom, customTo)}
             allCustomerCalls={calls}
-            users={users}
+            users={callTeamUsers}
             initialFilter={callLogFilter}
             initialAgentFilter={callLogAgentFilter}
-            isAdmin={isAdmin}
+            isAdmin={canViewTeamCalls}
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
             onEditCall={handleOpenEditCall}
             onViewHistory={(t) => setHistoryTarget(t)}
@@ -2185,6 +2288,7 @@ export default function HomePage() {
         {activeTab === 'followups' && (
           <RunoFollowUpView
             currentUser={currentUser}
+            users={users}
             leads={visibleLeads}
             calls={calls}
             onCallLead={handleStartSimCall}
@@ -2204,23 +2308,23 @@ export default function HomePage() {
           />
         )}
 
-        {/* Admin-only screens */}
-        {isAdmin && activeTab === 'team' && (
+        {/* Admin & Permitted Manager screens */}
+        {canViewAnalytics && activeTab === 'team' && (
           <RunoLeaderboard
-            users={users}
-            calls={calls}
-            leads={leads}
+            users={analyticsTeamUsers}
+            calls={analyticsCalls}
+            leads={analyticsLeads}
             dateRange={dateRange}
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
             customTo={customTo}
           />
         )}
-        {isAdmin && activeTab === 'analytics' && (
+        {canViewAnalytics && activeTab === 'analytics' && (
           <AnalyticsView
-            calls={calls}
-            leads={leads}
-            users={users}
+            calls={analyticsCalls}
+            leads={analyticsLeads}
+            users={analyticsTeamUsers}
             dateRange={dateRange}
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
@@ -2232,7 +2336,7 @@ export default function HomePage() {
             }}
           />
         )}
-        {isAdmin && activeTab === 'missed' && (
+        {canViewTeamCalls && activeTab === 'missed' && (
           <MissedCallsView
             missedCalls={neverAttendedCalls}
             onMarkAsAttended={handleMarkAsAttended}
@@ -2246,24 +2350,22 @@ export default function HomePage() {
             currentUserId={currentUser.id}
             onAddUser={handleAddUser}
             onUpdateUserRole={handleUpdateUserRole}
+            onUpdateManagerAccess={handleUpdateManagerAccess}
             onToggleUserActive={handleToggleUserActive}
             onResetPassword={handleResetPassword}
           />
         )}
         {isAdmin && activeTab === 'cloud' && <CloudSyncSettingsView />}
         {activeTab === 'mobile_guide' && <AndroidAppGuideView />}
-        {/* Fallback dashboard if non-admin hits admin-only tab URL */}
-        {!isAdmin &&
-          (activeTab === 'team' ||
-            activeTab === 'analytics' ||
-            activeTab === 'missed' ||
-            activeTab === 'users' ||
-            activeTab === 'cloud') && (
+        {/* Fallback dashboard if user hits an unpermitted tab URL */}
+        {((!canViewAnalytics && (activeTab === 'team' || activeTab === 'analytics')) ||
+          (!canViewTeamCalls && activeTab === 'missed') ||
+          (!isAdmin && (activeTab === 'users' || activeTab === 'cloud'))) && (
             <RunoDashboard
               currentUser={currentUser}
               users={users}
-              leads={visibleLeads}
-              calls={visibleCalls}
+              leads={dashboardLeads}
+              calls={dashboardCalls}
               dateRange={dateRange}
               onChangeDateRange={setDateRange}
               customFrom={customFrom}
@@ -2277,7 +2379,7 @@ export default function HomePage() {
               onNavigate={handleDashboardNavigate}
               onCallLead={handleStartSimCall}
               onViewHistory={(t) => setHistoryTarget(t)}
-              invoiceRequests={invoiceRequests}
+              invoiceRequests={scopedInvoiceRequests}
               onUploadInvoice={handleUploadInvoice}
               onMarkInvoiceSent={handleMarkInvoiceSent}
               siteVisits={siteVisits}

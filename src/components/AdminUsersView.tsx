@@ -14,8 +14,18 @@ import {
   Eye,
   EyeOff,
   Target,
+  SlidersHorizontal,
+  UserCog,
 } from 'lucide-react';
-import { CRMUser, UserRole } from '@/types/crm';
+import { CRMUser, ManagerPermissionKey, ManagerPermissions, UserRole } from '@/types/crm';
+import {
+  countGrantedManagerPermissions,
+  DEFAULT_MANAGER_PERMISSIONS,
+  getRoleLabel,
+  MANAGER_PERMISSION_DEFINITIONS,
+  resolveManagerPermissions,
+  sanitizeManagedAgentIds,
+} from '@/lib/permissions';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import UserAvatar from '@/components/UserAvatar';
 
@@ -24,17 +34,23 @@ interface AdminUsersViewProps {
   currentUserId: string;
   onAddUser: (user: Omit<CRMUser, 'id' | 'avatar' | 'createdAt'>) => void;
   onUpdateUserRole: (userId: string, role: UserRole) => void;
+  onUpdateManagerAccess?: (
+    userId: string,
+    permissions: ManagerPermissions,
+    managedAgentIds: string[]
+  ) => void;
   onToggleUserActive: (userId: string) => void;
   onResetPassword: (userId: string, newPassword: string) => void;
 }
 
-type RoleFilter = 'all' | 'employee' | 'admin' | 'inactive';
+type RoleFilter = 'all' | 'employee' | 'manager' | 'admin' | 'inactive';
 
 export default function AdminUsersView({
   users,
   currentUserId,
   onAddUser,
   onUpdateUserRole,
+  onUpdateManagerAccess,
   onToggleUserActive,
   onResetPassword,
 }: AdminUsersViewProps) {
@@ -53,10 +69,22 @@ export default function AdminUsersView({
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
 
+  // Manager access creation state & editing modal state
+  const [createPermissions, setCreatePermissions] = useState<ManagerPermissions>({
+    ...DEFAULT_MANAGER_PERMISSIONS,
+  });
+  const [createManagedIds, setCreateManagedIds] = useState<string[]>([]);
+  const [editingManagerId, setEditingManagerId] = useState<string | null>(null);
+  const [draftPermissions, setDraftPermissions] = useState<ManagerPermissions>({
+    ...DEFAULT_MANAGER_PERMISSIONS,
+  });
+  const [draftManagedIds, setDraftManagedIds] = useState<string[]>([]);
+
   const counts = useMemo(
     () => ({
       total: users.length,
       admins: users.filter((u) => u.role === 'admin').length,
+      managers: users.filter((u) => u.role === 'manager').length,
       employees: users.filter((u) => u.role === 'employee').length,
       inactive: users.filter((u) => !u.isActive).length,
     }),
@@ -67,6 +95,7 @@ export default function AdminUsersView({
     const q = searchQuery.trim().toLowerCase();
     return users.filter((u) => {
       if (roleFilter === 'employee' && u.role !== 'employee') return false;
+      if (roleFilter === 'manager' && u.role !== 'manager') return false;
       if (roleFilter === 'admin' && u.role !== 'admin') return false;
       if (roleFilter === 'inactive' && u.isActive) return false;
       if (q) {
@@ -78,6 +107,30 @@ export default function AdminUsersView({
       return true;
     });
   }, [users, roleFilter, searchQuery]);
+
+  const assignableStaff = useMemo(
+    () => users.filter((u) => u.role !== 'admin' && u.id !== editingManagerId),
+    [users, editingManagerId]
+  );
+
+  const otherManagersForStaff = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const mgr of users) {
+      if (mgr.role !== 'manager' || mgr.id === editingManagerId) continue;
+      for (const sid of sanitizeManagedAgentIds(mgr.managedAgentIds)) {
+        const list = map.get(sid) || [];
+        list.push(mgr.name.split(' ')[0]);
+        map.set(sid, list);
+      }
+    }
+    return map;
+  }, [users, editingManagerId]);
+
+  const openManagerModal = (mgr: CRMUser) => {
+    setEditingManagerId(mgr.id);
+    setDraftPermissions(resolveManagerPermissions(mgr));
+    setDraftManagedIds(sanitizeManagedAgentIds(mgr.managedAgentIds).filter((id) => id !== mgr.id));
+  };
 
   const toggleReveal = (id: string) => {
     setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -105,6 +158,9 @@ export default function AdminUsersView({
       role,
       targetCalls: Number(targetCalls) || 100,
       isActive: true,
+      ...(role === 'manager'
+        ? { permissions: createPermissions, managedAgentIds: createManagedIds }
+        : {}),
     });
 
     setName('');
@@ -112,11 +168,13 @@ export default function AdminUsersView({
     setPassword('');
     setRole('employee');
     setTargetCalls(100);
+    setCreatePermissions({ ...DEFAULT_MANAGER_PERMISSIONS });
+    setCreateManagedIds([]);
     setShowCreateModal(false);
   };
 
   const copyCredentials = (u: CRMUser) => {
-    const text = `HOAS- CRM Login\nRole: ${u.role === 'admin' ? 'Admin' : 'Employee'}\nUsername: ${u.username}\nPassword: ${u.password}`;
+    const text = `HOAS- CRM Login\nRole: ${getRoleLabel(u.role)}\nUsername: ${u.username}\nPassword: ${u.password}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(u.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -124,6 +182,7 @@ export default function AdminUsersView({
 
   const filterTabs: { key: RoleFilter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: counts.total },
+    { key: 'manager', label: 'Managers', count: counts.managers },
     { key: 'employee', label: 'Employees', count: counts.employees },
     { key: 'admin', label: 'Admins', count: counts.admins },
     ...(counts.inactive > 0
@@ -146,7 +205,7 @@ export default function AdminUsersView({
         <button
           type="button"
           onClick={() => u.role !== 'employee' && onUpdateUserRole(u.id, 'employee')}
-          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+          className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             u.role === 'employee'
               ? 'bg-white text-emerald-700 shadow-2xs'
               : 'text-slate-500 hover:text-slate-800'
@@ -156,8 +215,19 @@ export default function AdminUsersView({
         </button>
         <button
           type="button"
+          onClick={() => u.role !== 'manager' && onUpdateUserRole(u.id, 'manager')}
+          className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+            u.role === 'manager'
+              ? 'bg-indigo-600 text-white shadow-2xs'
+              : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Manager
+        </button>
+        <button
+          type="button"
           onClick={() => u.role !== 'admin' && onUpdateUserRole(u.id, 'admin')}
-          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+          className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             u.role === 'admin'
               ? 'bg-[#0B1B3D] text-white shadow-2xs'
               : 'text-slate-500 hover:text-slate-800'
@@ -191,30 +261,38 @@ export default function AdminUsersView({
         </button>
       </div>
 
-      {/* Compact 3-Stat Row (1 single row on mobile & desktop) */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+      {/* Compact 4-Stat Row (1 single row on mobile & desktop) */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Total Users
+            Total
           </div>
           <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
             {counts.total}
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-indigo-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+            Managers
+          </div>
+          <div className="text-lg sm:text-xl font-extrabold text-indigo-700 tabular-nums mt-0.5">
+            {counts.managers}
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+            Staff
+          </div>
+          <div className="text-lg sm:text-xl font-extrabold text-emerald-600 tabular-nums mt-0.5">
+            {counts.employees}
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-blue-500">
             Admins
           </div>
           <div className="text-lg sm:text-xl font-extrabold text-blue-700 tabular-nums mt-0.5">
             {counts.admins}
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-            Employees
-          </div>
-          <div className="text-lg sm:text-xl font-extrabold text-emerald-600 tabular-nums mt-0.5">
-            {counts.employees}
           </div>
         </div>
       </div>
@@ -357,6 +435,28 @@ export default function AdminUsersView({
                   </div>
 
                   {/* Row 2: Custom Role Toggle + Actions */}
+                  {u.role === 'manager' && (
+                    <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200/80 rounded-xl px-2.5 py-2">
+                      <div className="min-w-0 text-[11px]">
+                        <span className="font-bold text-indigo-800">
+                          Team: {sanitizeManagedAgentIds(u.managedAgentIds).length} staff
+                        </span>
+                        <span className="text-indigo-500 mx-1.5">·</span>
+                        <span className="font-semibold text-indigo-700">
+                          {countGrantedManagerPermissions(u)}/{MANAGER_PERMISSION_DEFINITIONS.length} permissions
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openManagerModal(u)}
+                        className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3 h-3" />
+                        <span>Team &amp; Perms</span>
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
                     {renderRoleSwitcher(u, isSelf)}
 
@@ -509,7 +609,21 @@ export default function AdminUsersView({
                         </td>
 
                         <td className="py-3 px-3 align-middle">
-                          {renderRoleSwitcher(u, isSelf)}
+                          <div className="flex flex-col items-start gap-1.5">
+                            {renderRoleSwitcher(u, isSelf)}
+                            {u.role === 'manager' && (
+                              <button
+                                type="button"
+                                onClick={() => openManagerModal(u)}
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer"
+                              >
+                                <SlidersHorizontal className="w-3 h-3" />
+                                <span>
+                                  Team ({sanitizeManagedAgentIds(u.managedAgentIds).length}) · {countGrantedManagerPermissions(u)}/{MANAGER_PERMISSION_DEFINITIONS.length} Perms
+                                </span>
+                              </button>
+                            )}
+                          </div>
                         </td>
 
                         <td className="py-3 px-3 align-middle font-bold text-slate-700 tabular-nums">
@@ -629,10 +743,10 @@ export default function AdminUsersView({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 px-4 pb-4">
           <form
             onSubmit={handleCreate}
-            className="bg-white rounded-3xl p-5 w-full max-w-sm lg:max-w-md shadow-2xl space-y-3.5"
+            className="bg-white rounded-3xl p-5 w-full max-w-sm lg:max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl space-y-3.5"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-base">Create Employee / Admin Login</h3>
+              <h3 className="font-bold text-slate-900 text-base">Create User Account</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
@@ -685,10 +799,10 @@ export default function AdminUsersView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">Role</label>
-                  <div className="grid grid-cols-2 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-3 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
                     <button
                       type="button"
                       onClick={() => setRole('employee')}
@@ -700,6 +814,18 @@ export default function AdminUsersView({
                     >
                       <User className="w-3 h-3" />
                       Staff
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRole('manager')}
+                      className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        role === 'manager'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      <UserCog className="w-3 h-3" />
+                      Manager
                     </button>
                     <button
                       type="button"
@@ -727,6 +853,106 @@ export default function AdminUsersView({
                   />
                 </div>
               </div>
+
+              {role === 'manager' && (
+                <div className="space-y-3 pt-1 border-t border-slate-100">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[11px] font-bold text-slate-700">
+                        Assign Team Members ({createManagedIds.length})
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCreateManagedIds(
+                            createManagedIds.length > 0
+                              ? []
+                              : users.filter((u) => u.role !== 'admin').map((u) => u.id)
+                          )
+                        }
+                        className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        {createManagedIds.length > 0 ? 'Clear' : 'Select All Staff'}
+                      </button>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1 bg-slate-50 p-2 rounded-xl border border-slate-200">
+                      {users
+                        .filter((u) => u.role !== 'admin')
+                        .map((emp) => {
+                          const checked = createManagedIds.includes(emp.id);
+                          return (
+                            <label
+                              key={emp.id}
+                              className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white border border-slate-200/80 cursor-pointer text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    setCreateManagedIds((prev) =>
+                                      e.target.checked
+                                        ? [...prev, emp.id]
+                                        : prev.filter((x) => x !== emp.id)
+                                    )
+                                  }
+                                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <span className="font-semibold text-slate-800 truncate">
+                                  {emp.name}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  @{emp.username}
+                                </span>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1.5">
+                      Manager Permissions
+                    </label>
+                    <div className="grid grid-cols-1 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {MANAGER_PERMISSION_DEFINITIONS.map((def) => {
+                        const checked = Boolean(createPermissions[def.key]);
+                        return (
+                          <label
+                            key={def.key}
+                            className={`flex items-start gap-2.5 p-2 rounded-xl border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-indigo-50/70 border-indigo-200'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setCreatePermissions((prev) => ({
+                                  ...prev,
+                                  [def.key]: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-slate-800 leading-tight">
+                                {def.label}
+                              </div>
+                              <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                {def.description}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
@@ -738,6 +964,230 @@ export default function AdminUsersView({
           </form>
         </div>
       )}
+
+      {/* Manager Team & Permissions Modal */}
+      {editingManagerId &&
+        (() => {
+          const mgr = users.find((u) => u.id === editingManagerId);
+          if (!mgr) return null;
+          return (
+            <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 px-3 pb-3 sm:p-4">
+              <div className="bg-white rounded-3xl p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-700 text-[10px] font-bold uppercase">
+                        <UserCog className="w-3 h-3" /> Manager Access
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">@{mgr.username}</span>
+                    </div>
+                    <h3 className="font-extrabold text-slate-900 text-base mt-1">
+                      {mgr.name} — Team &amp; Permissions
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingManagerId(null)}
+                    className="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Section 1: Team Member Assignment */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                        1. Assigned Team Members ({draftManagedIds.length})
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Staff can belong to one or multiple Managers.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDraftManagedIds(assignableStaff.map((s) => s.id))}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftManagedIds([])}
+                        className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  {assignableStaff.length === 0 ? (
+                    <div className="text-xs text-slate-400 bg-slate-50 rounded-xl p-3 border border-slate-200">
+                      No other staff members found yet.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto bg-slate-50 p-2 rounded-2xl border border-slate-200">
+                      {assignableStaff.map((emp) => {
+                        const checked = draftManagedIds.includes(emp.id);
+                        const alsoManagedBy = otherManagersForStaff.get(emp.id) || [];
+                        return (
+                          <label
+                            key={emp.id}
+                            className={`flex items-center gap-2.5 p-2 rounded-xl border cursor-pointer transition-all ${
+                              checked
+                                ? 'bg-indigo-50/90 border-indigo-300 shadow-2xs'
+                                : 'bg-white border-slate-200/80 hover:border-slate-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setDraftManagedIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, emp.id]
+                                    : prev.filter((x) => x !== emp.id)
+                                )
+                              }
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <UserAvatar
+                              name={emp.name}
+                              avatar={emp.avatar}
+                              photoUrl={emp.photoUrl}
+                              sizeClass="w-7 h-7 text-[10px]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
+                                <span>{emp.name}</span>
+                                {emp.role === 'manager' && (
+                                  <span className="text-[9px] font-bold px-1 rounded bg-indigo-100 text-indigo-700">
+                                    Mgr
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                @{emp.username}
+                                {alsoManagedBy.length > 0 && ` · Also: ${alsoManagedBy.join(', ')}`}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Section 2: Granular Permissions */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                        2. Module &amp; Alert Permissions
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        User Creation &amp; Password Reset stay Admin-only.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allOn = { ...draftPermissions };
+                          for (const def of MANAGER_PERMISSION_DEFINITIONS) {
+                            allOn[def.key] = true;
+                          }
+                          setDraftPermissions(allOn);
+                        }}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        Enable All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allOff = { ...draftPermissions };
+                          for (const def of MANAGER_PERMISSION_DEFINITIONS) {
+                            allOff[def.key] = false;
+                          }
+                          setDraftPermissions(allOff);
+                        }}
+                        className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                      >
+                        Uncheck All
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {MANAGER_PERMISSION_DEFINITIONS.map((def) => {
+                      const checked = Boolean(draftPermissions[def.key]);
+                      return (
+                        <label
+                          key={def.key}
+                          className={`flex items-start gap-3 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-indigo-50/70 border-indigo-200'
+                              : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100/70'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setDraftPermissions((prev) => ({
+                                ...prev,
+                                [def.key]: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900">{def.label}</span>
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white text-slate-500 border border-slate-200">
+                                {def.category}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                              {def.description}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingManagerId(null)}
+                    className="flex-1 py-2.5 rounded-2xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateManagerAccess?.(
+                        mgr.id,
+                        draftPermissions,
+                        sanitizeManagedAgentIds(draftManagedIds)
+                      );
+                      setEditingManagerId(null);
+                    }}
+                    className="flex-[2] py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+                  >
+                    Save Team &amp; Permissions
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

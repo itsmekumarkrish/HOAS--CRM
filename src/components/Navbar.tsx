@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { CRMUser, PresenceStatus } from '@/types/crm';
+import { hasManagerPermission } from '@/lib/permissions';
 import { PRESENCE_BADGE } from '@/lib/presence';
 
 export type TabId =
@@ -124,12 +125,39 @@ export default function Navbar({
   isRefreshingApp = false,
 }: NavbarProps) {
   const isAdmin = currentUser.role === 'admin';
-  const bottomNav = isAdmin ? ADMIN_BOTTOM_NAV : EMPLOYEE_BOTTOM_NAV;
+  const isManager = currentUser.role === 'manager';
+  const managerHasAnalytics = isManager && hasManagerPermission(currentUser, 'viewAnalyticsLeaderboard');
+  const managerHasMissed = isManager && hasManagerPermission(currentUser, 'viewTeamCalls');
+
+  const managerPrimaryNav = [
+    ...EMPLOYEE_DESKTOP_NAV,
+    ...(managerHasMissed
+      ? [{ id: 'missed' as TabId, label: 'Never Attended', icon: <PhoneMissed className="w-3.5 h-3.5" /> }]
+      : []),
+  ];
+  const managerDropdownNav = managerHasAnalytics
+    ? ADMIN_DROPDOWN_NAV.filter((item) => item.id === 'team' || item.id === 'analytics')
+    : [];
+
+  const bottomNav: { id: TabId | 'manager_menu'; label: string; icon: React.ReactNode }[] = isAdmin
+    ? ADMIN_BOTTOM_NAV
+    : isManager && (managerHasAnalytics || managerHasMissed)
+    ? [
+        { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
+        { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
+        { id: 'calls', label: 'Calls', icon: <Phone className="w-5 h-5" /> },
+        { id: 'attendance', label: 'Attendance', icon: <Clock className="w-5 h-5" /> },
+        { id: 'manager_menu', label: 'Team Tools', icon: <BarChart2 className="w-5 h-5" /> },
+      ]
+    : EMPLOYEE_BOTTOM_NAV;
+
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
+  const [isMobileManagerMenuOpen, setIsMobileManagerMenuOpen] = useState(false);
   const adminMenuRef = useRef<HTMLDivElement>(null);
 
-  // Check if current active tab is inside the Admin dropdown
-  const activeDropdownItem = ADMIN_DROPDOWN_NAV.find((item) => item.id === activeTab);
+  const visibleDropdownItems = isAdmin ? ADMIN_DROPDOWN_NAV : managerDropdownNav;
+  // Check if current active tab is inside the Admin / Manager dropdown
+  const activeDropdownItem = visibleDropdownItems.find((item) => item.id === activeTab);
   const isDropdownActive = Boolean(activeDropdownItem);
 
   useEffect(() => {
@@ -170,7 +198,7 @@ export default function Navbar({
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-0.5 xl:gap-1.5 text-[11px] xl:text-xs font-semibold">
               {/* Employee Tabs */}
-              {!isAdmin &&
+              {!isAdmin && !isManager &&
                 EMPLOYEE_DESKTOP_NAV.map((tab) => (
                   <button
                     key={tab.id}
@@ -183,6 +211,36 @@ export default function Navbar({
                   >
                     {tab.icon}
                     <span>{tab.label}</span>
+                    {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold animate-pulse">
+                        {overdueFollowUpsCount}
+                      </span>
+                    )}
+                  </button>
+                ))}
+
+              {/* Manager Primary Tabs */}
+              {isManager &&
+                managerPrimaryNav.map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setIsAdminMenuOpen(false);
+                    }}
+                    className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeTab === tab.id
+                        ? 'bg-blue-600 text-white font-bold shadow-sm'
+                        : 'text-blue-200 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                    {tab.id === 'missed' && missedCallsCount > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold">
+                        {missedCallsCount}
+                      </span>
+                    )}
                     {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
                       <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold animate-pulse">
                         {overdueFollowUpsCount}
@@ -231,8 +289,8 @@ export default function Navbar({
                   );
                 })}
 
-              {/* Admin Tools Dropdown */}
-              {isAdmin && (
+              {/* Admin / Manager Tools Dropdown */}
+              {(isAdmin || managerDropdownNav.length > 0) && (
                 <div ref={adminMenuRef} className="relative shrink-0">
                   <button
                     type="button"
@@ -242,7 +300,7 @@ export default function Navbar({
                         ? 'bg-blue-600 text-white font-bold shadow-sm'
                         : 'text-blue-200 hover:text-white hover:bg-white/10'
                     }`}
-                    title="Admin Management Tools"
+                    title={isAdmin ? 'Admin Management Tools' : 'Manager Team Tools'}
                   >
                     {isDropdownActive && activeDropdownItem ? (
                       <>
@@ -252,7 +310,7 @@ export default function Navbar({
                     ) : (
                       <>
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Admin</span>
+                        <span>{isAdmin ? 'Admin' : 'Team'}</span>
                       </>
                     )}
                     <ChevronDown
@@ -266,14 +324,14 @@ export default function Navbar({
                   {isAdminMenuOpen && (
                     <div className="absolute right-0 top-full mt-2 w-64 bg-[#0A1630] border border-blue-900/60 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
                       <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-blue-300/70 border-b border-white/5 mb-1 flex items-center justify-between">
-                        <span>Admin Management</span>
+                        <span>{isAdmin ? 'Admin Management' : 'Manager Team Tools'}</span>
                         <span className="text-[9px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">
                           HOAS
                         </span>
                       </div>
 
                       <div className="space-y-1">
-                        {ADMIN_DROPDOWN_NAV.map((item) => {
+                        {visibleDropdownItems.map((item) => {
                           const isSelected = activeTab === item.id;
                           return (
                             <button
@@ -377,30 +435,138 @@ export default function Navbar({
       </header>
 
       {/* ── Mobile Bottom Navigation Bar ── */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/90 shadow-xl">
-        <div className="flex items-center justify-around px-2 py-1 max-w-xl mx-auto">
-          {bottomNav.map((tab) => (
+      {isManager && isMobileManagerMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/30"
+          onClick={() => setIsMobileManagerMenuOpen(false)}
+        >
+          <div
+            className="absolute bottom-16 right-3 w-56 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 space-y-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Manager Tools
+            </div>
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`relative flex flex-col items-center gap-0.5 px-2 py-2 rounded-2xl transition-all min-w-0 ${
-                activeTab === tab.id
-                  ? 'text-blue-600'
-                  : 'text-slate-400 hover:text-slate-600'
+              type="button"
+              onClick={() => {
+                setActiveTab('followups');
+                setIsMobileManagerMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                activeTab === 'followups' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
-              {activeTab === tab.id && (
-                <span className="absolute -top-0 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-blue-600 rounded-full" />
-              )}
-              {tab.icon}
-              <span className="text-[9px] font-bold tracking-tight">{tab.label}</span>
-              {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
-                <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center animate-pulse">
+              <span className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                Follow-ups
+              </span>
+              {overdueFollowUpsCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">
                   {overdueFollowUpsCount}
                 </span>
               )}
             </button>
-          ))}
+            {managerHasAnalytics && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('analytics');
+                    setIsMobileManagerMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeTab === 'analytics' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <BarChart2 className="w-4 h-4 text-emerald-600" />
+                  Employee Report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('team');
+                    setIsMobileManagerMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeTab === 'team' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Trophy className="w-4 h-4 text-amber-500" />
+                  Leaderboard
+                </button>
+              </>
+            )}
+            {managerHasMissed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('missed');
+                  setIsMobileManagerMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeTab === 'missed' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <PhoneMissed className="w-4 h-4 text-rose-600" />
+                  Never Attended
+                </span>
+                {missedCallsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">
+                    {missedCallsCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/90 shadow-xl">
+        <div className="flex items-center justify-around px-2 py-1 max-w-xl mx-auto">
+          {bottomNav.map((tab) => {
+            const isSelected =
+              tab.id === 'manager_menu'
+                ? isMobileManagerMenuOpen ||
+                  activeTab === 'analytics' ||
+                  activeTab === 'team' ||
+                  activeTab === 'missed' ||
+                  activeTab === 'followups'
+                : activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  if (tab.id === 'manager_menu') {
+                    setIsMobileManagerMenuOpen((prev) => !prev);
+                  } else {
+                    setIsMobileManagerMenuOpen(false);
+                    setActiveTab(tab.id);
+                  }
+                }}
+                className={`relative flex flex-col items-center gap-0.5 px-2 py-2 rounded-2xl transition-all min-w-0 ${
+                  isSelected
+                    ? 'text-blue-600'
+                    : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                {isSelected && (
+                  <span className="absolute -top-0 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-blue-600 rounded-full" />
+                )}
+                {tab.icon}
+                <span className="text-[9px] font-bold tracking-tight">{tab.label}</span>
+                {tab.id === 'followups' && overdueFollowUpsCount > 0 && (
+                  <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[8px] font-bold flex items-center justify-center animate-pulse">
+                    {overdueFollowUpsCount}
+                  </span>
+                )}
+                {tab.id === 'manager_menu' && (overdueFollowUpsCount > 0 || missedCallsCount > 0) && (
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                )}
+              </button>
+            );
+          })}
         </div>
         <div className="h-safe-b" />
       </nav>

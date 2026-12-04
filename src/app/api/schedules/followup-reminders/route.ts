@@ -6,9 +6,11 @@ import {
   mapCallRow,
   mapLeadRow,
   mapSiteVisitRow,
+  mapUserRow,
 } from '@/lib/db';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import { findManagersForEmployee } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
 
 /**
@@ -20,15 +22,17 @@ export const POST = handleSchedule(async () => {
 
   await ensureDbReady();
   const sql = getSql();
-  const [leadRows, callRows, visitRows] = await Promise.all([
+  const [leadRows, callRows, visitRows, userRows] = await Promise.all([
     sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
     sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
     sql`SELECT * FROM crm_site_visits WHERE status IN ('scheduled', 'rescheduled') ORDER BY visit_date ASC, visit_time ASC`,
+    sql`SELECT * FROM crm_users WHERE is_active = TRUE`,
   ]);
 
   const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
   const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
   const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
+  const allUsers = (userRows as Record<string, unknown>[]).map(mapUserRow);
   const nowMs = Date.now();
   const items = computeIstFollowUps(leads, calls, nowMs);
   const existingDedupe = new Set(
@@ -37,9 +41,9 @@ export const POST = handleSchedule(async () => {
     )
   );
   const adminNames = new Set(
-    ((await sql`SELECT name FROM crm_users WHERE role = 'admin'`) as { name: string }[]).map((r) =>
-      r.name.trim().toLowerCase()
-    )
+    allUsers
+      .filter((u) => u.role === 'admin')
+      .map((r) => r.name.trim().toLowerCase())
   );
 
   for (const item of items) {
@@ -92,6 +96,28 @@ export const POST = handleSchedule(async () => {
           }
         )
       );
+      if (phase === 'missed') {
+        const teamManagers = findManagersForEmployee(
+          allUsers,
+          null,
+          item.agentName,
+          'receiveTeamAlerts'
+        );
+        for (const mgr of teamManagers) {
+          if (mgr.name.trim().toLowerCase() === item.agentName.trim().toLowerCase()) continue;
+          pushPromises.push(
+            sendWebPushToTargets(
+              { userId: mgr.id, userName: mgr.name },
+              {
+                title: `[Manager] Missed: ${item.leadName}`,
+                body: `${item.agentName} · ${body}`,
+                url: '/?tab=followups',
+                tag: `followup-mgr-${item.leadId}-${mgr.id}`,
+              }
+            )
+          );
+        }
+      }
     }
 
     const results = await Promise.all(pushPromises);
@@ -157,6 +183,28 @@ export const POST = handleSchedule(async () => {
           }
         )
       );
+      if (phase === 'missed') {
+        const teamManagers = findManagersForEmployee(
+          allUsers,
+          visit.assignedToId,
+          visit.assignedToName,
+          'receiveTeamAlerts'
+        );
+        for (const mgr of teamManagers) {
+          if (mgr.id === visit.assignedToId) continue;
+          pushPromises.push(
+            sendWebPushToTargets(
+              { userId: mgr.id, userName: mgr.name },
+              {
+                title: `[Manager] Visit Update Pending: ${visit.customerName}`,
+                body: `${visit.assignedToName} · ${body}`,
+                url: '/?tab=leads',
+                tag: `visit-mgr-${visit.id}-${mgr.id}-${phase}`,
+              }
+            )
+          );
+        }
+      }
     }
 
     const results = await Promise.all(pushPromises);

@@ -103,7 +103,19 @@ export interface TelecallerStats {
   dealsClosed: number;
 }
 
-export type UserRole = 'admin' | 'employee';
+export type UserRole = 'admin' | 'manager' | 'employee';
+
+export type ManagerPermissionKey =
+  | 'viewTeamDashboard'
+  | 'viewAnalyticsLeaderboard'
+  | 'viewTeamCalls'
+  | 'viewTeamAttendance'
+  | 'manageTeamLeads'
+  | 'manageTeamVisits'
+  | 'manageInvoices'
+  | 'receiveTeamAlerts';
+
+export type ManagerPermissions = Record<ManagerPermissionKey, boolean>;
 
 export type PresenceStatus = 'online' | 'calling' | 'idle' | 'offline';
 
@@ -123,6 +135,8 @@ export interface CRMUser {
   email?: string;
   designation?: string;
   photoUrl?: string;
+  permissions?: ManagerPermissions;
+  managedAgentIds?: string[];
 }
 
 export type BreakType = 'morning_break' | 'lunch' | 'evening_break';

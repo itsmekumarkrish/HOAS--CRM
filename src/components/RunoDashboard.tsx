@@ -32,6 +32,11 @@ import {
   isIstDateInRange,
 } from '@/lib/dateFilter';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
+import {
+  getScopedUsersForActor,
+  hasManagerPermission,
+  matchesScopedUser,
+} from '@/lib/permissions';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import AdminRequestsBox from '@/components/AdminRequestsBox';
 import AssignedVisitsPanel from '@/components/AssignedVisitsPanel';
@@ -97,6 +102,12 @@ export default function RunoDashboard({
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
   const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = currentUser.role === 'admin';
+  const canViewTeamDashboard = hasManagerPermission(currentUser, 'viewTeamDashboard');
+  const canViewAnalytics = hasManagerPermission(currentUser, 'viewAnalyticsLeaderboard');
+  const canManageTeamVisits = hasManagerPermission(currentUser, 'manageTeamVisits');
+  const canManageInvoices = hasManagerPermission(currentUser, 'manageInvoices');
+  const teamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamDashboard');
+  const visitTeamUsers = getScopedUsersForActor(currentUser, users, 'manageTeamVisits');
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -125,20 +136,20 @@ export default function RunoDashboard({
   // All calls in the selected date range (for Team Employee-Wise breakdown)
   const allRangeCalls = filterCallsByDateRange(calls, dateRange, customFrom, customTo);
   const employeeReports = computeEmployeeReports(
-    users,
+    isAdmin ? users : teamUsers,
     allRangeCalls,
     leads,
     targetDays,
     false
   );
 
-  // Scope leads & calls when Admin filters by a specific agent
+  // Scope leads & calls when Admin or permitted Manager filters by a specific agent
   const scopedLeads =
-    isAdmin && selectedAgent !== 'all'
+    canViewTeamDashboard && selectedAgent !== 'all'
       ? leads.filter((l) => l.assignedAgent.toLowerCase() === selectedAgent.toLowerCase())
       : leads;
   const scopedCalls =
-    isAdmin && selectedAgent !== 'all'
+    canViewTeamDashboard && selectedAgent !== 'all'
       ? calls.filter((c) => c.agentName.toLowerCase() === selectedAgent.toLowerCase())
       : calls;
 
@@ -154,19 +165,28 @@ export default function RunoDashboard({
   ).length;
   const rangeTotalDuration = rangeCalls.reduce((s, c) => s + (c.durationSeconds || 0), 0);
 
-  // Scope assigned site visits by logged-in employee or Admin agent filter
+  // Scope assigned site visits by logged-in employee, permitted Manager team, or Admin filter
   const scopedAssignedVisits = siteVisits.filter((v) => {
     if (v.status === 'cancelled') return false;
-    if (!isAdmin) {
+    if (isAdmin) {
+      if (selectedAgent !== 'all') {
+        return v.assignedToName.trim().toLowerCase() === selectedAgent.toLowerCase();
+      }
+      return true;
+    }
+    if (canManageTeamVisits) {
+      if (canViewTeamDashboard && selectedAgent !== 'all') {
+        return v.assignedToName.trim().toLowerCase() === selectedAgent.toLowerCase();
+      }
       return (
-        v.assignedToId === currentUser.id ||
-        v.assignedToName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+        matchesScopedUser(visitTeamUsers, v.assignedToId, v.assignedToName) ||
+        matchesScopedUser(visitTeamUsers, v.assignedById, v.assignedByName)
       );
     }
-    if (selectedAgent !== 'all') {
-      return v.assignedToName.trim().toLowerCase() === selectedAgent.toLowerCase();
-    }
-    return true;
+    return (
+      v.assignedToId === currentUser.id ||
+      v.assignedToName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+    );
   });
 
   const rangeAssignedVisits = scopedAssignedVisits.filter((v) =>
@@ -195,24 +215,31 @@ export default function RunoDashboard({
   const rangeVisitsTotal = rangeAssignedVisits.length + unlinkedVisitCalls;
   const rangePaid = rangeCalls.filter((c) => c.disposition === 'closed_won').length;
 
-  // Match logged-in employee's stats (or Admin aggregate / selected agent)
+  // Match logged-in employee's stats (or Admin / Manager team aggregate / selected agent)
   const targetAgentName =
-    isAdmin && selectedAgent !== 'all' ? selectedAgent : currentUser.name;
+    canViewTeamDashboard && selectedAgent !== 'all' ? selectedAgent : currentUser.name;
   const matchedUser = users.find(
     (u) => u.name.toLowerCase() === targetAgentName.toLowerCase()
   );
 
-  const activeEmployees = users.filter((u) => u.isActive && u.role === 'employee');
+  const activeEmployees = isAdmin
+    ? users.filter((u) => u.isActive && u.role !== 'admin')
+    : teamUsers.filter((u) => u.isActive && u.id !== currentUser.id);
   const dailyTarget =
-    isAdmin && selectedAgent === 'all'
+    canViewTeamDashboard && selectedAgent === 'all'
       ? Math.max(
         100,
-        activeEmployees.reduce((s, t) => s + (t.targetCalls || 100), 0)
+        (activeEmployees.length > 0 ? activeEmployees : [currentUser]).reduce(
+          (s, t) => s + (t.targetCalls || 100),
+          0
+        )
       )
       : matchedUser?.targetCalls ?? currentUser.targetCalls ?? 100;
 
   const baseName =
-    isAdmin && selectedAgent === 'all' ? `${currentUser.name} (Team Total)` : targetAgentName;
+    canViewTeamDashboard && selectedAgent === 'all'
+      ? `${currentUser.name} (Team Total)`
+      : targetAgentName;
   const baseAvatar = matchedUser?.avatar ?? currentUser.avatar;
 
   const me: TelecallerStats = {
@@ -386,7 +413,7 @@ export default function RunoDashboard({
   };
 
   const isViewingOtherAgent =
-    isAdmin &&
+    canViewTeamDashboard &&
     selectedAgent !== 'all' &&
     selectedAgent.toLowerCase() !== currentUser.name.toLowerCase();
 
@@ -455,7 +482,7 @@ export default function RunoDashboard({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {isAdmin && (
+            {canViewTeamDashboard && (
               <>
                 {/* Desktop Native Select (Unchanged) */}
                 <select
@@ -864,7 +891,7 @@ export default function RunoDashboard({
         </div>
 
         {/* ── Bottom Row: 2-col for Employee, 3-col for Admin ── */}
-        <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-stretch`}>
+        <div className={`grid grid-cols-1 ${canViewTeamDashboard ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-stretch`}>
           {/* ── Lead Buckets Quick Access ── */}
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
             <div className="flex items-center justify-between mb-3 gap-2">
@@ -992,21 +1019,23 @@ export default function RunoDashboard({
             </div>
           </div>
 
-          {/* ── Employee-Wise Report (Admin Only) ── */}
-          {isAdmin && (
+          {/* ── Employee-Wise Report (Admin & Permitted Manager) ── */}
+          {canViewTeamDashboard && (
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
               <div className="flex items-center justify-between mb-3 gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
                   <Users className="w-4 h-4 text-teal-600 shrink-0" />
                   Employee Report
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('analytics')}
-                  className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline whitespace-nowrap shrink-0"
-                >
-                  Full Report <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+                {canViewAnalytics && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('analytics')}
+                    className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Full Report <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <div className="space-y-2 flex-1">
                 {employeeReports.map((agent) => {
@@ -1095,6 +1124,7 @@ export default function RunoDashboard({
           <AssignedVisitsPanel
             visits={siteVisits}
             currentUser={currentUser}
+            allUsers={users}
             onCallLead={onCallLead}
             onViewHistory={onViewHistory}
             onOpenUpdateVisit={onOpenUpdateVisit}
@@ -1103,8 +1133,8 @@ export default function RunoDashboard({
           />
         )}
 
-        {/* ── Invoice Requests Box (Admin Only, Mobile) ── */}
-        {isAdmin && (
+        {/* ── Invoice Requests Box (Admin & Permitted Manager, Mobile) ── */}
+        {canManageInvoices && (
           <AdminRequestsBox
             requests={invoiceRequests}
             onUploadInvoice={onUploadInvoice}
@@ -1291,7 +1321,7 @@ export default function RunoDashboard({
           </div>
 
           {/* Center Work Queue: Today's Follow-ups */}
-          <div className={`${isAdmin ? 'col-span-5' : 'col-span-9'} bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col`}>
+          <div className={`${canViewTeamDashboard ? 'col-span-5' : 'col-span-9'} bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col`}>
             <div className="flex items-center justify-between mb-3 gap-2">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
@@ -1389,21 +1419,23 @@ export default function RunoDashboard({
             </div>
           </div>
 
-          {/* Right Column (Admin Only): Employee Report */}
-          {isAdmin && (
+          {/* Right Column (Admin & Permitted Manager): Employee Report */}
+          {canViewTeamDashboard && (
             <div className="col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3 gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                   <Users className="w-4 h-4 text-teal-600 shrink-0" />
                   <span>Employee Report</span>
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('analytics')}
-                  className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
-                >
-                  Full Report <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+                {canViewAnalytics && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('analytics')}
+                    className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 hover:underline cursor-pointer"
+                  >
+                    Full Report <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="space-y-2 flex-1">
@@ -1492,6 +1524,7 @@ export default function RunoDashboard({
           <AssignedVisitsPanel
             visits={siteVisits}
             currentUser={currentUser}
+            allUsers={users}
             onCallLead={onCallLead}
             onViewHistory={onViewHistory}
             onOpenUpdateVisit={onOpenUpdateVisit}
@@ -1500,7 +1533,7 @@ export default function RunoDashboard({
         )}
 
         {/* Desktop Admin Invoice Requests Box */}
-        {isAdmin && (
+        {canManageInvoices && (
           <AdminRequestsBox
             requests={invoiceRequests}
             onUploadInvoice={onUploadInvoice}

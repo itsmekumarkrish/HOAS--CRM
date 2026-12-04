@@ -6,9 +6,16 @@ import {
   hasDatabaseConfigured,
   mapLeadRow,
   mapSiteVisitRow,
+  mapUserRow,
   touchDataSyncVersion,
 } from '@/lib/db';
 import { formatTimeDisplay } from '@/lib/followUps';
+import {
+  findManagersForEmployee,
+  getScopedUsersForActor,
+  hasManagerPermission,
+  matchesScopedUser,
+} from '@/lib/permissions';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { sendWebPushToTargets } from '@/lib/webPush';
 import { sanitizeMapUrl } from '@/lib/visitLocation';
@@ -47,19 +54,39 @@ export async function GET(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    const rows =
-      auth.user.role === 'admin'
-        ? ((await sql`
-            SELECT * FROM crm_site_visits
-            ORDER BY visit_date ASC, visit_time ASC, created_at DESC
-          `) as Record<string, unknown>[])
-        : ((await sql`
-            SELECT * FROM crm_site_visits
-            WHERE assigned_to_id = ${auth.user.id}
-               OR LOWER(assigned_to_name) = LOWER(${auth.user.name})
-               OR assigned_by_id = ${auth.user.id}
-            ORDER BY visit_date ASC, visit_time ASC, created_at DESC
-          `) as Record<string, unknown>[]);
+    let rows: Record<string, unknown>[];
+    if (auth.user.role === 'admin') {
+      rows = (await sql`
+        SELECT * FROM crm_site_visits
+        ORDER BY visit_date ASC, visit_time ASC, created_at DESC
+      `) as Record<string, unknown>[];
+    } else if (auth.user.role === 'manager' && hasManagerPermission(auth.user, 'manageTeamVisits')) {
+      const userRows = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+        string,
+        unknown
+      >[];
+      const allUsers = userRows.map(mapUserRow);
+      const scopedUsers = getScopedUsersForActor(auth.user, allUsers, 'manageTeamVisits');
+      const allVisitsRows = (await sql`
+        SELECT * FROM crm_site_visits
+        ORDER BY visit_date ASC, visit_time ASC, created_at DESC
+      `) as Record<string, unknown>[];
+      rows = allVisitsRows.filter((r) => {
+        const v = mapSiteVisitRow(r);
+        return (
+          matchesScopedUser(scopedUsers, v.assignedToId, v.assignedToName) ||
+          matchesScopedUser(scopedUsers, v.assignedById, v.assignedByName)
+        );
+      });
+    } else {
+      rows = (await sql`
+        SELECT * FROM crm_site_visits
+        WHERE assigned_to_id = ${auth.user.id}
+           OR LOWER(assigned_to_name) = LOWER(${auth.user.name})
+           OR assigned_by_id = ${auth.user.id}
+        ORDER BY visit_date ASC, visit_time ASC, created_at DESC
+      `) as Record<string, unknown>[];
+    }
 
     return NextResponse.json({
       success: true,
@@ -137,7 +164,25 @@ export async function POST(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    // Verify assignee exists & is active
+    // Verify assignee exists & is active + within actor's allowed scope
+    if (requestedAssigneeId !== auth.user.id && auth.user.role !== 'admin') {
+      const userRowsAll = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+        string,
+        unknown
+      >[];
+      const allUsers = userRowsAll.map(mapUserRow);
+      const allowedUsers = getScopedUsersForActor(auth.user, allUsers, 'manageTeamVisits');
+      if (
+        !hasManagerPermission(auth.user, 'manageTeamVisits') ||
+        !matchesScopedUser(allowedUsers, requestedAssigneeId, null)
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'You can only assign site visits to your assigned team.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const userRows = (await sql`
       SELECT id, name FROM crm_users
       WHERE id = ${requestedAssigneeId} AND is_active = TRUE
@@ -259,15 +304,28 @@ export async function PATCH(request: Request) {
     }
     const existing = mapSiteVisitRow(existingRows[0]);
 
+    const userRowsAll = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+      string,
+      unknown
+    >[];
+    const allUsers = userRowsAll.map(mapUserRow);
+    const managerScopedUsers =
+      auth.user.role === 'manager' && hasManagerPermission(auth.user, 'manageTeamVisits')
+        ? getScopedUsersForActor(auth.user, allUsers, 'manageTeamVisits')
+        : [];
+
     const canEdit =
       auth.user.role === 'admin' ||
       existing.assignedToId === auth.user.id ||
       existing.assignedById === auth.user.id ||
-      existing.assignedToName.toLowerCase() === auth.user.name.toLowerCase();
+      existing.assignedToName.toLowerCase() === auth.user.name.toLowerCase() ||
+      (managerScopedUsers.length > 0 &&
+        (matchesScopedUser(managerScopedUsers, existing.assignedToId, existing.assignedToName) ||
+          matchesScopedUser(managerScopedUsers, existing.assignedById, existing.assignedByName)));
 
     if (!canEdit) {
       return NextResponse.json(
-        { success: false, error: 'Only the assigned employee or Admin can update this visit.' },
+        { success: false, error: 'Only the assigned employee, Manager, or Admin can update this visit.' },
         { status: 403 }
       );
     }
@@ -282,6 +340,17 @@ export async function PATCH(request: Request) {
     let nextAssigneeName = existing.assignedToName;
     if (body.assignedToId && String(body.assignedToId) !== existing.assignedToId) {
       const targetId = String(body.assignedToId).trim();
+      if (
+        auth.user.role !== 'admin' &&
+        targetId !== auth.user.id &&
+        (!hasManagerPermission(auth.user, 'manageTeamVisits') ||
+          !matchesScopedUser(managerScopedUsers, targetId, null))
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'You can only reassign visits within your assigned team.' },
+          { status: 403 }
+        );
+      }
       const userRows = (await sql`
         SELECT id, name FROM crm_users
         WHERE id = ${targetId} AND is_active = TRUE
@@ -457,6 +526,7 @@ export async function PATCH(request: Request) {
       const bodyText = `Updated by ${auth.user.name}${outcomeLabel ? ` • ${outcomeLabel}` : ''}${updated.feedbackNotes ? ` — ${updated.feedbackNotes}` : ''}`;
 
       const targets: Promise<{ sent: number; failed: number }>[] = [];
+      const notifiedIds = new Set<string>([auth.user.id]);
       if (auth.user.role !== 'admin') {
         targets.push(
           sendWebPushToTargets(
@@ -465,11 +535,33 @@ export async function PATCH(request: Request) {
           )
         );
       }
-      if (updated.assignedById && updated.assignedById !== auth.user.id) {
+      if (updated.assignedById && !notifiedIds.has(updated.assignedById)) {
+        notifiedIds.add(updated.assignedById);
         targets.push(
           sendWebPushToTargets(
             { userId: updated.assignedById, userName: updated.assignedByName },
             { title, body: bodyText, url: '/?tab=leads', tag: `visit-creator-${updated.id}` }
+          )
+        );
+      }
+      const teamManagers = findManagersForEmployee(
+        allUsers,
+        updated.assignedToId,
+        updated.assignedToName,
+        'receiveTeamAlerts'
+      );
+      for (const mgr of teamManagers) {
+        if (notifiedIds.has(mgr.id)) continue;
+        notifiedIds.add(mgr.id);
+        targets.push(
+          sendWebPushToTargets(
+            { userId: mgr.id, userName: mgr.name },
+            {
+              title: `[Manager] ${title}`,
+              body: `${updated.assignedToName} · ${bodyText}`,
+              url: '/?tab=dashboard',
+              tag: `visit-mgr-${updated.id}-${mgr.id}`,
+            }
           )
         );
       }

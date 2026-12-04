@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
+import { hasManagerPermission } from '@/lib/permissions';
 import {
   ensureDbReady,
   getSql,
@@ -12,8 +13,14 @@ import { sendWebPushToTargets } from '@/lib/webPush';
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuth(request, { adminOnly: true });
+    const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!hasManagerPermission(auth.user, 'manageInvoices')) {
+      return NextResponse.json(
+        { success: false, error: 'Invoice management permission required.' },
+        { status: 403 }
+      );
+    }
 
     const formData = await request.formData();
     const file = formData.get('file');

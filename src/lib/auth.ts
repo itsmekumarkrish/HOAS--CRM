@@ -62,9 +62,15 @@ export function verifySessionToken(token: string): { uid: string; role: UserRole
     if (!decoded.uid || !decoded.exp || Date.now() > decoded.exp) {
       return null;
     }
+    const parsedRole: UserRole =
+      decoded.role === 'admin'
+        ? 'admin'
+        : decoded.role === 'manager'
+        ? 'manager'
+        : 'employee';
     return {
       uid: String(decoded.uid),
-      role: decoded.role === 'admin' ? 'admin' : 'employee',
+      role: parsedRole,
     };
   } catch {
     return null;
@@ -98,11 +104,16 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
   if (!hasDatabaseConfigured()) {
     return {
       id: parsed.uid,
-      name: parsed.role === 'admin' ? 'Admin Manager' : 'Employee',
+      name:
+        parsed.role === 'admin'
+          ? 'Admin Manager'
+          : parsed.role === 'manager'
+          ? 'Team Manager'
+          : 'Employee',
       username: parsed.uid,
       password: '',
       role: parsed.role,
-      avatar: parsed.role === 'admin' ? 'AM' : 'EM',
+      avatar: parsed.role === 'admin' ? 'AM' : parsed.role === 'manager' ? 'TM' : 'EM',
       targetCalls: 100,
       isActive: true,
       createdAt: new Date().toISOString(),

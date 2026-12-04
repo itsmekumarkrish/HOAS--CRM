@@ -95,7 +95,7 @@ export default function RunoCallLogs({
 
   const agentOptions = Array.from(
     new Set([
-      ...users.filter((u) => u.isActive && u.role === 'employee').map((u) => u.name),
+      ...users.filter((u) => u.isActive && u.role !== 'admin').map((u) => u.name),
       ...calls.map((c) => c.agentName).filter(Boolean),
     ])
   );

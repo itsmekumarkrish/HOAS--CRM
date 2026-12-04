@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, touchDataSyncVersion } from '@/lib/db';
+import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, mapUserRow, touchDataSyncVersion } from '@/lib/db';
+import { getScopedUsersForActor, hasManagerPermission, matchesScopedUser } from '@/lib/permissions';
 import { INITIAL_LEADS } from '@/lib/mockData';
 import { Lead } from '@/types/crm';
 
@@ -196,6 +197,38 @@ export async function PATCH(request: Request) {
     const safeTrust =
       clampedTrustScore !== null && Number.isFinite(clampedTrustScore) ? clampedTrustScore : null;
 
+    const hasAssignedAgent = body.assignedAgent !== undefined && Boolean(String(body.assignedAgent).trim());
+    let nextAssignedAgent: string | null = null;
+    if (hasAssignedAgent) {
+      const requestedOwner = String(body.assignedAgent).trim();
+      if (auth.user.role === 'admin') {
+        nextAssignedAgent = requestedOwner;
+      } else if (auth.user.role === 'manager' && hasManagerPermission(auth.user, 'manageTeamLeads')) {
+        const userRows = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+          string,
+          unknown
+        >[];
+        const allUsers = userRows.map(mapUserRow);
+        const teamUsers = getScopedUsersForActor(auth.user, allUsers, 'manageTeamLeads');
+        const currentOwner = String(existingRows[0].assigned_agent || '');
+        if (
+          !matchesScopedUser(teamUsers, null, currentOwner) ||
+          !matchesScopedUser(teamUsers, null, requestedOwner)
+        ) {
+          return NextResponse.json(
+            { success: false, error: 'You can only reassign leads within your assigned team.' },
+            { status: 403 }
+          );
+        }
+        nextAssignedAgent = requestedOwner;
+      } else {
+        return NextResponse.json(
+          { success: false, error: 'Lead reassignment permission required.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const hasPayRef = body.paymentRef !== undefined;
     const nextPayRef = hasPayRef ? (body.paymentRef ? String(body.paymentRef) : null) : null;
     const hasPayUrl = body.paymentScreenshotUrl !== undefined;
@@ -213,6 +246,7 @@ export async function PATCH(request: Request) {
     const rows = (await sql`
       UPDATE crm_leads
       SET
+        assigned_agent = CASE WHEN ${hasAssignedAgent && nextAssignedAgent !== null} THEN ${nextAssignedAgent} ELSE assigned_agent END,
         disposition = CASE WHEN ${hasDisp} THEN ${nextDisp} ELSE disposition END,
         last_call_timestamp = CASE WHEN ${hasLastTs} THEN ${nextLastTs}::timestamptz ELSE last_call_timestamp END,
         next_follow_up = CASE WHEN ${hasFu} THEN ${nextFuJson}::jsonb ELSE next_follow_up END,

@@ -1,11 +1,11 @@
-import { CallLog, CRMUser, Lead } from '@/types/crm';
+import { CallLog, CRMUser, Lead, UserRole } from '@/types/crm';
 
 export interface EmployeeReportRow {
   id: string;
   name: string;
   avatar: string;
   photoUrl?: string;
-  role: 'admin' | 'employee';
+  role: UserRole;
   isActive: boolean;
   totalCalls: number;
   connectedCalls: number;
@@ -54,7 +54,7 @@ export function computeEmployeeReports(
   const candidateUsers: CRMUser[] = users.filter(
     (u) =>
       u.role !== 'admin' &&
-      ((u.isActive && u.role === 'employee') ||
+      (u.isActive ||
         rangeCalls.some(
           (c) => c.agentId === u.id || c.agentName.toLowerCase() === u.name.toLowerCase()
         ))

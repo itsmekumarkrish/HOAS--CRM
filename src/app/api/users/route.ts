@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, touchDataSyncVersion } from '@/lib/db';
+import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { INITIAL_USERS } from '@/lib/mockData';
+import { UserRole } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +41,13 @@ export async function POST(request: Request) {
     const name = String(body.name || '').trim();
     const username = String(body.username || '').trim().toLowerCase();
     const rawPassword = String(body.password || '').trim();
-    const role = body.role === 'admin' ? 'admin' : 'employee';
+    const role: UserRole =
+      body.role === 'admin' ? 'admin' : body.role === 'manager' ? 'manager' : 'employee';
+    const permissions =
+      role === 'manager'
+        ? resolveManagerPermissions({ role: 'manager', permissions: body.permissions })
+        : {};
+    const managedAgentIds = role === 'manager' ? sanitizeManagedAgentIds(body.managedAgentIds) : [];
     const rawTarget = Number(body.targetCalls ?? 100);
     const targetCalls = Number.isFinite(rawTarget) ? Math.max(1, Math.round(rawTarget)) : 100;
     const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
@@ -73,11 +81,12 @@ export async function POST(request: Request) {
       const rows = (await sql`
         INSERT INTO crm_users (
           id, name, username, password, role, avatar, target_calls, is_active, created_at,
-          phone, email, designation, photo_url
+          phone, email, designation, photo_url, permissions, managed_agent_ids
         )
         VALUES (
           ${id}, ${name}, ${username}, ${passwordHash}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
-          ${phone}, ${email}, ${designation}, ${photoUrl}
+          ${phone}, ${email}, ${designation}, ${photoUrl},
+          ${JSON.stringify(permissions)}::jsonb, ${JSON.stringify(managedAgentIds)}::jsonb
         )
         RETURNING *
       `) as Record<string, unknown>[];
@@ -88,7 +97,18 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: { id, name, username, password: '', role, avatar, targetCalls, isActive, createdAt },
+      data: {
+        id,
+        name,
+        username,
+        password: '',
+        role,
+        avatar,
+        targetCalls,
+        isActive,
+        createdAt,
+        ...(role === 'manager' ? { permissions, managedAgentIds } : {}),
+      },
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create user';
@@ -121,8 +141,34 @@ export async function PATCH(request: Request) {
     const sql = getSql();
 
     if (isAdmin && body.role !== undefined) {
-      const role = body.role === 'admin' ? 'admin' : 'employee';
+      const role: UserRole =
+        body.role === 'admin' ? 'admin' : body.role === 'manager' ? 'manager' : 'employee';
       await sql`UPDATE crm_users SET role = ${role} WHERE id = ${id}`;
+      if (role === 'manager' && body.permissions === undefined) {
+        // Ensure a newly promoted manager receives sane default permissions if none existed yet
+        const curPermRows = (await sql`
+          SELECT permissions FROM crm_users WHERE id = ${id} LIMIT 1
+        `) as { permissions?: unknown }[];
+        const curRaw = curPermRows[0]?.permissions as Record<string, unknown> | undefined;
+        if (!curRaw || Object.keys(curRaw).length === 0) {
+          const defaults = resolveManagerPermissions({ role: 'manager' });
+          await sql`
+            UPDATE crm_users SET permissions = ${JSON.stringify(defaults)}::jsonb WHERE id = ${id}
+          `;
+        }
+      }
+    }
+    if (isAdmin && body.permissions !== undefined) {
+      const nextPerms = resolveManagerPermissions({ role: 'manager', permissions: body.permissions });
+      await sql`
+        UPDATE crm_users SET permissions = ${JSON.stringify(nextPerms)}::jsonb WHERE id = ${id}
+      `;
+    }
+    if (isAdmin && body.managedAgentIds !== undefined) {
+      const nextTeam = sanitizeManagedAgentIds(body.managedAgentIds).filter((uid) => uid !== id);
+      await sql`
+        UPDATE crm_users SET managed_agent_ids = ${JSON.stringify(nextTeam)}::jsonb WHERE id = ${id}
+      `;
     }
     if (isAdmin && body.isActive !== undefined) {
       await sql`UPDATE crm_users SET is_active = ${Boolean(body.isActive)} WHERE id = ${id}`;

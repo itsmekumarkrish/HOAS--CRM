@@ -15,6 +15,7 @@ import {
 } from '@/types/crm';
 import { INITIAL_USERS } from '@/lib/mockData';
 import { hashPassword } from '@/lib/password';
+import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 
 type SqlClient = ReturnType<typeof neon>;
 
@@ -124,6 +125,8 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS email TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS designation TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS photo_url TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS managed_agent_ids JSONB NOT NULL DEFAULT '[]'::jsonb`;
 
     await sql`
       ALTER TABLE crm_calls
@@ -324,12 +327,14 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     rawStatus === 'online' || rawStatus === 'calling' || rawStatus === 'idle'
       ? rawStatus
       : 'offline';
-  return {
+  const role: UserRole =
+    row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee';
+  const baseUser: CRMUser = {
     id: String(row.id),
     name: String(row.name),
     username: String(row.username),
     password: '',
-    role: (row.role === 'admin' ? 'admin' : 'employee') as UserRole,
+    role,
     avatar: String(row.avatar || 'US'),
     targetCalls: Number(row.target_calls ?? 100),
     isActive: Boolean(row.is_active),
@@ -341,6 +346,17 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     designation: row.designation ? String(row.designation) : undefined,
     photoUrl: row.photo_url ? String(row.photo_url) : undefined,
   };
+  if (role === 'manager') {
+    baseUser.permissions = resolveManagerPermissions({
+      role: 'manager',
+      permissions:
+        row.permissions && typeof row.permissions === 'object'
+          ? (row.permissions as CRMUser['permissions'])
+          : undefined,
+    });
+    baseUser.managedAgentIds = sanitizeManagedAgentIds(row.managed_agent_ids);
+  }
+  return baseUser;
 }
 
 export function mapLeadRow(row: Record<string, unknown>): Lead {

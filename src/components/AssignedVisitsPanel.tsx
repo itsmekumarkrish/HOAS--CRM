@@ -16,11 +16,17 @@ import { CRMUser, SiteVisit } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { buildVisitMapHref } from '@/lib/visitLocation';
+import {
+  getScopedUsersForActor,
+  hasManagerPermission,
+  matchesScopedUser,
+} from '@/lib/permissions';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 
 interface AssignedVisitsPanelProps {
   visits: SiteVisit[];
   currentUser: CRMUser;
+  allUsers?: CRMUser[];
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
   onOpenUpdateVisit: (visit: SiteVisit) => void;
@@ -39,6 +45,7 @@ function getVisitTimestampMs(visit: SiteVisit): number {
 export default function AssignedVisitsPanel({
   visits,
   currentUser,
+  allUsers = [],
   onCallLead,
   onViewHistory,
   onOpenUpdateVisit,
@@ -46,19 +53,28 @@ export default function AssignedVisitsPanel({
   compact = false,
 }: AssignedVisitsPanelProps) {
   const isAdmin = currentUser.role === 'admin';
+  const canManageTeamVisits = hasManagerPermission(currentUser, 'manageTeamVisits');
   const [filterTab, setFilterTab] = useState<'pending' | 'completed'>('pending');
   const nowMs = Date.now();
   const todayIso = toIstIsoDate(new Date(nowMs));
 
-  // Admin sees all team visits; employee sees visits assigned to them (or booked by them)
+  const visitTeamUsers = getScopedUsersForActor(currentUser, allUsers, 'manageTeamVisits');
+
+  // Admin sees all team visits; permitted Manager sees team visits; employee sees self visits
   const relevantVisits = visits.filter((v) => {
-    if (isAdmin) return v.status !== 'cancelled';
+    if (v.status === 'cancelled') return false;
+    if (isAdmin) return true;
+    if (canManageTeamVisits && allUsers.length > 0) {
+      return (
+        matchesScopedUser(visitTeamUsers, v.assignedToId, v.assignedToName) ||
+        matchesScopedUser(visitTeamUsers, v.assignedById, v.assignedByName)
+      );
+    }
     const me = currentUser.name.trim().toLowerCase();
     return (
-      v.status !== 'cancelled' &&
-      (v.assignedToId === currentUser.id ||
-        v.assignedToName.trim().toLowerCase() === me ||
-        v.assignedById === currentUser.id)
+      v.assignedToId === currentUser.id ||
+      v.assignedToName.trim().toLowerCase() === me ||
+      v.assignedById === currentUser.id
     );
   });
 
@@ -88,7 +104,7 @@ export default function AssignedVisitsPanel({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h3 className="font-bold text-slate-900 text-sm">
-                {isAdmin ? 'Assigned Site Visits' : 'My Assigned Site Visits'}
+                {canManageTeamVisits ? 'Assigned Site Visits' : 'My Assigned Site Visits'}
               </h3>
               <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-purple-600 text-white text-[10px] font-extrabold tabular-nums">
                 {pendingVisits.length}
@@ -101,7 +117,7 @@ export default function AssignedVisitsPanel({
               )}
             </div>
             <p className="text-[11px] text-slate-500">
-              {isAdmin
+              {canManageTeamVisits
                 ? 'Track field visit assignments and post-visit completion feedback across the team'
                 : 'Update status and customer feedback right after completing your assigned site visit'}
             </p>
@@ -291,7 +307,7 @@ export default function AssignedVisitsPanel({
                   </button>
 
                   {(visit.status === 'scheduled' || visit.status === 'rescheduled') &&
-                    (isMine || isAdmin) && (
+                    (isMine || canManageTeamVisits) && (
                       <button
                         type="button"
                         onClick={() => onOpenUpdateVisit(visit)}
@@ -304,7 +320,7 @@ export default function AssignedVisitsPanel({
 
                   {onOpenReassignVisit &&
                     (visit.status === 'scheduled' || visit.status === 'rescheduled') &&
-                    (isAdmin || visit.assignedById === currentUser.id) && (
+                    (canManageTeamVisits || visit.assignedById === currentUser.id) && (
                       <button
                         type="button"
                         onClick={() => onOpenReassignVisit(visit)}

@@ -25,6 +25,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
+import { hasManagerPermission } from '@/lib/permissions';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
 import { toIstIsoDate } from '@/lib/dateFilter';
@@ -173,6 +174,8 @@ interface LeadCardProps {
   leadCalls: CallLog[];
   leadInvoice?: InvoiceRequest;
   leadVisit?: SiteVisit;
+  teamUsers?: CRMUser[];
+  onReassignLead?: (leadId: string, newAgentName: string) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
   onTrustScoreChange?: (leadId: string, score: number) => void;
   onSavePaymentProof?: (
@@ -193,6 +196,8 @@ function LeadCard({
   leadCalls,
   leadInvoice,
   leadVisit,
+  teamUsers = [],
+  onReassignLead,
   onDispositionChange,
   onTrustScoreChange,
   onSavePaymentProof,
@@ -281,13 +286,36 @@ function LeadCard({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-xs font-semibold text-slate-700">
-            {lead.assignedAgent?.split(' ')[0]}
-          </div>
+          {onReassignLead && teamUsers.length > 1 ? (
+            <select
+              value={lead.assignedAgent || ''}
+              onChange={(e) => {
+                if (e.target.value) onReassignLead(lead.id, e.target.value);
+              }}
+              aria-label={`Reassign ${lead.name}`}
+              className="text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg px-1.5 py-0.5 outline-none cursor-pointer max-w-[96px]"
+            >
+              {!teamUsers.some(
+                (u) => u.name.toLowerCase() === (lead.assignedAgent || '').toLowerCase()
+              ) &&
+                lead.assignedAgent && (
+                  <option value={lead.assignedAgent}>{lead.assignedAgent.split(' ')[0]}</option>
+                )}
+              {teamUsers.map((u) => (
+                <option key={u.id} value={u.name}>
+                  {u.name.split(' ')[0]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="text-xs font-semibold text-slate-700">
+              {lead.assignedAgent?.split(' ')[0]}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
-            className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+            className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer block ml-auto mt-0.5"
           >
             {totalCallCount} {totalCallCount === 1 ? 'call' : 'calls'}
           </button>
@@ -672,6 +700,8 @@ interface RunoLeadBucketsProps {
   calls?: CallLog[];
   currentUser?: CRMUser;
   siteVisits?: SiteVisit[];
+  teamUsers?: CRMUser[];
+  onReassignLead?: (leadId: string, newAgentName: string) => void;
   initialBucket?: BucketKey;
   onAddLead: (data: Partial<Lead>) => void;
   onDispositionChange: (leadId: string, d: RunoDisposition) => void;
@@ -694,6 +724,8 @@ export default function RunoLeadBuckets({
   calls = [],
   currentUser,
   siteVisits = [],
+  teamUsers = [],
+  onReassignLead,
   initialBucket = 'fresh',
   onAddLead,
   onDispositionChange,
@@ -1019,6 +1051,8 @@ export default function RunoLeadBuckets({
                   leadCalls={leadCalls}
                   leadInvoice={leadInvoice}
                   leadVisit={leadVisit}
+                  teamUsers={teamUsers}
+                  onReassignLead={onReassignLead}
                   onDispositionChange={onDispositionChange}
                   onTrustScoreChange={onTrustScoreChange}
                   onSavePaymentProof={onSavePaymentProof}
@@ -1028,7 +1062,8 @@ export default function RunoLeadBuckets({
                   canReassignVisit={Boolean(
                     currentUser &&
                       leadVisit &&
-                      (currentUser.role === 'admin' || leadVisit.assignedById === currentUser.id)
+                      (hasManagerPermission(currentUser, 'manageTeamVisits') ||
+                        leadVisit.assignedById === currentUser.id)
                   )}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
@@ -1142,9 +1177,38 @@ export default function RunoLeadBuckets({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[11px] text-slate-500 font-medium truncate max-w-full">
-                                Owner: <strong className="text-slate-700">{lead.assignedAgent || 'Unassigned'}</strong>
-                              </span>
+                              {onReassignLead && teamUsers.length > 1 ? (
+                                <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                                  <span>Owner:</span>
+                                  <select
+                                    value={lead.assignedAgent || ''}
+                                    onChange={(e) => {
+                                      if (e.target.value) onReassignLead(lead.id, e.target.value);
+                                    }}
+                                    className="bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none cursor-pointer"
+                                  >
+                                    {!teamUsers.some(
+                                      (u) =>
+                                        u.name.toLowerCase() ===
+                                        (lead.assignedAgent || '').toLowerCase()
+                                    ) &&
+                                      lead.assignedAgent && (
+                                        <option value={lead.assignedAgent}>
+                                          {lead.assignedAgent}
+                                        </option>
+                                      )}
+                                    {teamUsers.map((u) => (
+                                      <option key={u.id} value={u.name}>
+                                        {u.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : (
+                                <span className="text-[11px] text-slate-500 font-medium truncate max-w-full">
+                                  Owner: <strong className="text-slate-700">{lead.assignedAgent || 'Unassigned'}</strong>
+                                </span>
+                              )}
                               {activeBucket === 'closed' && (lead.propertyInterest || lead.budget) && (
                                 <div className="text-[10px] text-slate-600 leading-snug space-y-0.5">
                                   {lead.propertyInterest && <div>{lead.propertyInterest}</div>}

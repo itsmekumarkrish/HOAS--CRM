@@ -189,6 +189,11 @@ export default function RunoLeaderboard({
                         Admin
                       </span>
                     )}
+                    {agent.role === 'manager' && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
+                        Manager
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] font-semibold text-slate-500">
                     {agent.connectedCalls} connected · {agent.connectRatePct}% rate

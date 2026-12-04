@@ -102,10 +102,16 @@ export default function EmployeeSelectDropdown({
                   className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-md ${
                     selected.role === 'admin'
                       ? 'bg-slate-200 text-slate-700'
+                      : selected.role === 'manager'
+                      ? 'bg-indigo-100 text-indigo-700'
                       : 'bg-purple-100 text-purple-700'
                   }`}
                 >
-                  {selected.role === 'admin' ? 'Admin' : selected.designation || 'Staff'}
+                  {selected.role === 'admin'
+                    ? 'Admin'
+                    : selected.role === 'manager'
+                    ? 'Manager'
+                    : selected.designation || 'Staff'}
                 </span>
               </div>
               <div className={`text-[10px] font-semibold ${selectedBadge.textClass}`}>
@@ -166,10 +172,20 @@ export default function EmployeeSelectDropdown({
                           Admin
                         </span>
                       )}
+                      {u.role === 'manager' && (
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700">
+                          Manager
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] text-slate-500 truncate">
-                      {u.designation || (u.role === 'admin' ? 'Admin Manager' : 'Field / Telecaller')} ·{' '}
-                      <span className={badge.textClass}>{badge.label}</span>
+                      {u.designation ||
+                        (u.role === 'admin'
+                          ? 'Admin Manager'
+                          : u.role === 'manager'
+                          ? 'Team Manager'
+                          : 'Field / Telecaller')}{' '}
+                      · <span className={badge.textClass}>{badge.label}</span>
                     </div>
                   </div>
                 </div>

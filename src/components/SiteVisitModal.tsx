@@ -17,6 +17,7 @@ import {
 import { CRMUser, Lead, RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import { getScopedUsersForActor } from '@/lib/permissions';
 import { buildVisitMapHref, sanitizeMapUrl } from '@/lib/visitLocation';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
@@ -104,7 +105,8 @@ export default function SiteVisitModal({
   onAssignVisit,
   onUpdateVisit,
 }: SiteVisitModalProps) {
-  const activeStaff = users.filter((u) => u.isActive);
+  const scopedStaff = getScopedUsersForActor(currentUser, users, 'manageTeamVisits');
+  const activeStaff = scopedStaff.filter((u) => u.isActive);
   const customerName = visit?.customerName || lead?.name || '';
   const customerPhone = visit?.customerPhone || lead?.phone || '';
   const leadId = visit?.leadId || lead?.id || '';
@@ -356,7 +358,7 @@ export default function SiteVisitModal({
             {mode === 'assign' ? (
               <>
                 <EmployeeSelectDropdown
-                  users={users}
+                  users={scopedStaff}
                   value={assignedToId}
                   onChange={setAssignedToId}
                   label="Assign Visit To Employee *"
@@ -595,7 +597,7 @@ export default function SiteVisitModal({
                       </div>
                     </div>
                     <EmployeeSelectDropdown
-                      users={users}
+                      users={scopedStaff}
                       value={assignedToId}
                       onChange={setAssignedToId}
                       label="Assigned Employee"

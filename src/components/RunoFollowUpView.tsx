@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import { CallLog, CRMUser, Lead } from '@/types/crm';
+import { getScopedUsersForActor, matchesScopedUser } from '@/lib/permissions';
 import {
   computeFollowUpItems,
   FollowUpAlertItem,
@@ -32,6 +33,7 @@ const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface RunoFollowUpViewProps {
   currentUser: CRMUser;
+  users?: CRMUser[];
   leads: Lead[];
   calls?: CallLog[];
   onCallLead?: (target: { name?: string; phone: string }) => void;
@@ -44,6 +46,7 @@ interface RunoFollowUpViewProps {
 
 export default function RunoFollowUpView({
   currentUser,
+  users = [],
   leads,
   calls = [],
   onCallLead,
@@ -230,12 +233,10 @@ export default function RunoFollowUpView({
   }, [leads, calls, nowMs]);
 
   const scopedFollowUps = useMemo(() => {
-    return currentUser.role === 'admin'
-      ? dynamicFollowUps
-      : dynamicFollowUps.filter(
-        (f) => f.agent.toLowerCase() === currentUser.name.toLowerCase()
-      );
-  }, [currentUser, dynamicFollowUps]);
+    if (currentUser.role === 'admin') return dynamicFollowUps;
+    const allowedUsers = getScopedUsersForActor(currentUser, users, 'manageTeamLeads');
+    return dynamicFollowUps.filter((f) => matchesScopedUser(allowedUsers, null, f.agent));
+  }, [currentUser, users, dynamicFollowUps]);
 
   // Count follow-ups per date, matching how Today merges prior-day overdue alerts
   const countByDate = useMemo(() => {

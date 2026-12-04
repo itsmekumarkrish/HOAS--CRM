@@ -8,9 +8,15 @@ import {
   mapInvoiceRequestRow,
   mapLeadRow,
   mapSiteVisitRow,
+  mapUserRow,
 } from '@/lib/db';
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import {
+  getManagedTeamMembers,
+  hasManagerPermission,
+  matchesScopedUser,
+} from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,17 +47,32 @@ export async function GET(request: Request) {
         return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
       }
     }
-    const [leadRows, callRows, invoiceRows, visitRows] = await Promise.all([
+    const [leadRows, callRows, invoiceRows, visitRows, userRows] = await Promise.all([
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
       sql`SELECT * FROM crm_invoice_requests ORDER BY updated_at DESC LIMIT 30`,
       sql`SELECT * FROM crm_site_visits ORDER BY updated_at DESC LIMIT 60`,
+      sql`SELECT * FROM crm_users WHERE is_active = TRUE`,
     ]);
 
     const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
     const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
     const invoices = (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
     const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
+    const allUsers = (userRows as Record<string, unknown>[]).map(mapUserRow);
+    const actorUser =
+      authUser ||
+      allUsers.find((u) => u.name.trim().toLowerCase() === agentName.toLowerCase()) ||
+      null;
+    const effectiveRole = actorUser?.role || role;
+    const managerTeam =
+      actorUser?.role === 'manager' ? getManagedTeamMembers(actorUser, allUsers) : [];
+    const managerWantsTeamAlerts = Boolean(
+      actorUser?.role === 'manager' && hasManagerPermission(actorUser, 'receiveTeamAlerts')
+    );
+    const managerManagesInvoices = Boolean(
+      actorUser?.role === 'manager' && hasManagerPermission(actorUser, 'manageInvoices')
+    );
     const nowMs = Date.now();
     const all = computeIstFollowUps(leads, calls, nowMs);
 
@@ -59,8 +80,13 @@ export async function GET(request: Request) {
       if (item.completed) return false;
       // Keep future reminders + overdue items from the last 12 hours
       if (item.scheduledAtMs < nowMs - 12 * 3600 * 1000) return false;
-      if (role === 'admin' || !agentName) return true;
-      return item.agentName.trim().toLowerCase() === agentName.toLowerCase();
+      if (effectiveRole === 'admin' || !agentName) return true;
+      if (item.agentName.trim().toLowerCase() === agentName.toLowerCase()) return true;
+      return (
+        managerWantsTeamAlerts &&
+        item.scheduledAtMs <= nowMs &&
+        matchesScopedUser(managerTeam, null, item.agentName)
+      );
     });
 
     // Include scheduled / rescheduled site visits in Android AlarmManager reminders
@@ -100,8 +126,14 @@ export async function GET(request: Request) {
       .filter((inv) => {
         const updatedMs = new Date(inv.updatedAt).getTime();
         if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) return false;
-        if (role === 'admin') {
+        if (effectiveRole === 'admin') {
           return inv.status === 'pending';
+        }
+        if (managerManagesInvoices && inv.status === 'pending') {
+          return (
+            matchesScopedUser(managerTeam, inv.requestedById, inv.requestedByName) ||
+            inv.requestedByName.trim().toLowerCase() === agentName.toLowerCase()
+          );
         }
         return (
           (inv.status === 'uploaded' || inv.status === 'sent') &&
@@ -140,7 +172,10 @@ export async function GET(request: Request) {
         }
         if (v.status === 'completed' || v.status === 'no_show') {
           const isRecipient =
-            role === 'admin' || v.assignedByName.trim().toLowerCase() === me;
+            effectiveRole === 'admin' ||
+            v.assignedByName.trim().toLowerCase() === me ||
+            (managerWantsTeamAlerts &&
+              matchesScopedUser(managerTeam, v.assignedToId, v.assignedToName));
           return isRecipient && (v.completedByName || '').trim().toLowerCase() !== me;
         }
         return false;

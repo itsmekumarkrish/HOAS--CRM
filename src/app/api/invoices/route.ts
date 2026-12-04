@@ -8,7 +8,9 @@ import {
   touchDataSyncVersion,
 } from '@/lib/db';
 import { InvoiceRequest, InvoiceRequestStatus } from '@/types/crm';
+import { findManagersForEmployee, hasManagerPermission } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { mapUserRow } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,6 +129,33 @@ export async function POST(request: Request) {
           tag: `invoice-req-${created.id}`,
         }
       ).catch(() => {});
+
+      try {
+        const userRows = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+          string,
+          unknown
+        >[];
+        const allUsers = userRows.map(mapUserRow);
+        const permittedManagers = findManagersForEmployee(
+          allUsers,
+          created.requestedById,
+          created.requestedByName,
+          'manageInvoices'
+        );
+        for (const mgr of permittedManagers) {
+          await sendWebPushToTargets(
+            { userId: mgr.id, userName: mgr.name },
+            {
+              title: `New Invoice Request: ${created.customerName}`,
+              body: `${created.requestedByName} requested ${created.amountLabel} invoice (${created.customerPhone}).`,
+              url: '/',
+              tag: `invoice-req-${created.id}-${mgr.id}`,
+            }
+          ).catch(() => {});
+        }
+      } catch {
+        // Ignore manager push lookup errors
+      }
     }
 
     return NextResponse.json({
@@ -142,8 +171,14 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireAuth(request, { adminOnly: true });
+    const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!hasManagerPermission(auth.user, 'manageInvoices')) {
+      return NextResponse.json(
+        { success: false, error: 'Invoice management permission required.' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const id = String(body.id || '');
