@@ -54,6 +54,24 @@ export default function HomePage() {
   const [pendingSyncQueue, setPendingSyncQueue] = useState<CallLog[]>([]);
 
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+
+  const navigateTab = (tab: TabId) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (tab === 'dashboard') {
+          url.searchParams.delete('tab');
+        } else {
+          url.searchParams.set('tab', tab);
+        }
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState(null, '', nextUrl);
+      } catch {
+        // ignore URL update errors
+      }
+    }
+  };
   const [dateRange, setDateRange] = useState<DateRangeKey>('today');
   const [customFrom, setCustomFrom] = useState<string>('2026-11-25');
   const [customTo, setCustomTo] = useState<string>('2026-12-02');
@@ -370,6 +388,7 @@ export default function HomePage() {
         'analytics',
         'missed',
         'users',
+        'cloud',
         'mobile_guide',
       ];
       if (tabParam && validTabs.includes(tabParam)) {
@@ -894,7 +913,7 @@ export default function HomePage() {
     authTokenRef.current = token ?? null;
     setCurrentUser(user);
     setAgentStatus('online');
-    setActiveTab('dashboard');
+    navigateTab('dashboard');
     try {
       localStorage.setItem(SESSION_STORAGE_KEY, user.id);
     } catch {
@@ -922,7 +941,7 @@ export default function HomePage() {
     }
     authTokenRef.current = null;
     setCurrentUser(null);
-    setActiveTab('dashboard');
+    navigateTab('dashboard');
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -1307,7 +1326,7 @@ export default function HomePage() {
     persistLeads([newLead, ...leads]);
     apiSyncJson('/api/leads', 'POST', newLead);
     handleMarkAsAttended(call.id);
-    setActiveTab('leads');
+    navigateTab('leads');
     showToast(`Lead created for ${call.callerNumber}.`);
   };
 
@@ -2003,7 +2022,7 @@ export default function HomePage() {
     if (tab === 'calls' && subFilter) {
       setCallLogFilter(subFilter as CallLogFilterKey);
     }
-    setActiveTab(tab as TabId);
+    navigateTab(tab as TabId);
   };
 
   const handleManualSync = () => {
@@ -2154,7 +2173,7 @@ export default function HomePage() {
       {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateTab}
         onOpenPostCallModal={() => {
           setPostCallPrefill(undefined);
           setAgentStatus('calling');
@@ -2354,7 +2373,7 @@ export default function HomePage() {
             onViewEmployeeCalls={(empName) => {
               setCallLogAgentFilter(empName);
               setCallLogFilter('all');
-              setActiveTab('calls');
+              navigateTab('calls');
             }}
           />
         )}
