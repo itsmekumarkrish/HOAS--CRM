@@ -18,6 +18,8 @@ export default function CallAudioPlayer({
 }: CallAudioPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioError, setAudioError] = useState(false);
+  const [activeUrl, setActiveUrl] = useState<string | undefined>(recordingUrl);
+  const [retriedSign, setRetriedSign] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.25 | 1.5 | 2>(1);
   const [totalDuration, setTotalDuration] = useState<number>(
@@ -26,14 +28,16 @@ export default function CallAudioPlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const isPlayableAudio = Boolean(
-    recordingUrl &&
+    activeUrl &&
       !audioError &&
-      (recordingUrl.startsWith('blob:') ||
-        recordingUrl.startsWith('data:') ||
-        (recordingUrl.startsWith('http') && !recordingUrl.includes('cdn.keyown.com')))
+      (activeUrl.startsWith('blob:') ||
+        activeUrl.startsWith('data:') ||
+        (activeUrl.startsWith('http') && !activeUrl.includes('cdn.keyown.com')))
   );
 
   useEffect(() => {
+    setActiveUrl(recordingUrl);
+    setRetriedSign(false);
     setTotalDuration(durationSeconds > 0 ? durationSeconds : 0);
     setCurrentTime(0);
     setIsPlaying(false);
@@ -41,9 +45,8 @@ export default function CallAudioPlayer({
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
-      audioRef.current.playbackRate = playbackRate;
     }
-  }, [durationSeconds, recordingUrl, playbackRate]);
+  }, [durationSeconds, recordingUrl]);
 
   const progressPercent =
     totalDuration > 0 ? Math.min((currentTime / totalDuration) * 100, 100) : 0;
@@ -87,9 +90,9 @@ export default function CallAudioPlayer({
   };
 
   const handleDownload = async () => {
-    if (!isPlayableAudio || !recordingUrl) return;
+    if (!isPlayableAudio || !activeUrl) return;
     try {
-      const res = await fetch(recordingUrl);
+      const res = await fetch(activeUrl);
       if (res.ok) {
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
@@ -103,9 +106,17 @@ export default function CallAudioPlayer({
         return;
       }
     } catch {
-      // fallback to opening URL
+      // fallback below
     }
-    window.open(recordingUrl, '_blank', 'noopener,noreferrer');
+    if (activeUrl.includes('backblazeb2.com')) {
+      window.open(
+        `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(fileName)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+    window.open(activeUrl, '_blank', 'noopener,noreferrer');
   };
 
   const formatSeconds = (sec: number) => {
@@ -147,10 +158,10 @@ export default function CallAudioPlayer({
         compact ? 'py-2' : 'py-2.5'
       } flex items-center gap-2.5`}
     >
-      {recordingUrl && (
+      {activeUrl && (
         <audio
           ref={audioRef}
-          src={recordingUrl}
+          src={activeUrl}
           preload="metadata"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
@@ -158,6 +169,23 @@ export default function CallAudioPlayer({
           }}
           onError={() => {
             setIsPlaying(false);
+            if (!retriedSign && activeUrl.includes('backblazeb2.com')) {
+              setRetriedSign(true);
+              fetch(`/api/recordings/play?url=${encodeURIComponent(activeUrl)}&mode=json`)
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data: { url?: string } | null) => {
+                  if (data?.url && data.url !== activeUrl) {
+                    setActiveUrl(data.url);
+                    setAudioError(false);
+                  } else {
+                    setAudioError(true);
+                  }
+                })
+                .catch(() => {
+                  setAudioError(true);
+                });
+              return;
+            }
             setAudioError(true);
           }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}

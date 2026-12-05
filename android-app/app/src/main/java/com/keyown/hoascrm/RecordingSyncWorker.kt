@@ -31,12 +31,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
  * Reads the latest call from Android CallLog, attaches the matching OEM call recording,
- * uploads large audio directly to Vercel Blob (> 3.5MB) or via /api/calls/sync (<= 3.5MB),
+ * uploads large audio directly to Backblaze B2 via presigned URL (> 3.5MB) or via /api/calls/sync (<= 3.5MB),
  * saves the pending post-call payload, notifies MainActivity, and displays a quick notification.
  */
 class RecordingSyncWorker(
@@ -286,9 +285,9 @@ class RecordingSyncWorker(
                 }
             }
 
-            val directBlobUrl: String? =
+            val directB2Url: String? =
                 if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
-                    uploadAudioDirectToVercelBlob(
+                    uploadAudioDirectToB2(
                         file = audioFile,
                         fileName = audioFileName,
                         mimeType = audioMime,
@@ -301,12 +300,12 @@ class RecordingSyncWorker(
 
             if (audioFile != null &&
                 audioFile.length() > 3_500_000L &&
-                directBlobUrl == null
+                directB2Url == null
             ) {
                 return null
             }
 
-            val response = if (directBlobUrl != null || audioFile == null || audioFile.length() > 3_500_000L) {
+            val response = if (directB2Url != null || audioFile == null || audioFile.length() > 3_500_000L) {
                 val itemJson = JSONObject().apply {
                     put("id", callId)
                     put("number", row.number)
@@ -317,8 +316,8 @@ class RecordingSyncWorker(
                     put("date", row.callDateMs)
                     put("simSlot", row.resolvedSimSlot)
                     put("simId", row.resolvedSimSlot)
-                    if (!directBlobUrl.isNullOrBlank()) {
-                        put("recordingUrl", directBlobUrl)
+                    if (!directB2Url.isNullOrBlank()) {
+                        put("recordingUrl", directB2Url)
                         put("hasRecording", true)
                     }
                 }
@@ -379,7 +378,7 @@ class RecordingSyncWorker(
             val json = JSONObject(bodyStr)
             val dataArr = json.optJSONArray("data")
             val syncedItem = if (dataArr != null && dataArr.length() > 0) dataArr.getJSONObject(0) else null
-            val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: (directBlobUrl ?: "")
+            val uploadedRecordingUrl = syncedItem?.optString("recordingUrl", "") ?: (directB2Url ?: "")
 
             prefs.setLastSyncedCallLogId(row.callLogId)
             if (row.durationSec > 0 && row.callType != 3) {
@@ -408,7 +407,7 @@ class RecordingSyncWorker(
         }
     }
 
-    private fun uploadAudioDirectToVercelBlob(
+    private fun uploadAudioDirectToB2(
         file: File,
         fileName: String,
         mimeType: String,
@@ -421,55 +420,50 @@ class RecordingSyncWorker(
             val safeAgent = agentId.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank { "agent" }
             val pathname = "recordings/$safeAgent/${System.currentTimeMillis()}_$cleanPhone.$ext"
 
-            val tokenPayload = JSONObject().apply {
-                put("type", "blob.generate-client-token")
-                put("payload", JSONObject().apply {
-                    put("pathname", pathname)
-                    put("multipart", false)
-                    put("clientPayload", JSONObject.NULL)
-                })
+            val presignPayload = JSONObject().apply {
+                put("pathname", pathname)
+                put("contentType", mimeType)
+                put("size", file.length())
             }
 
             val authToken = PrefsManager(applicationContext).getAgentToken()
-            val tokenReq = Request.Builder()
+            val presignReq = Request.Builder()
                 .url("${BuildConfig.CRM_BASE_URL}/api/recordings/client-upload")
-                .post(tokenPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .post(presignPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .apply {
                     if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
                 }
                 .build()
 
-            val tokenResp = httpClient.newCall(tokenReq).execute()
-            val tokenStr = tokenResp.body?.string() ?: "{}"
-            val tokenOk = tokenResp.isSuccessful
-            tokenResp.close()
-            if (!tokenOk) return null
+            val presignResp = httpClient.newCall(presignReq).execute()
+            val presignStr = presignResp.body?.string() ?: "{}"
+            val presignOk = presignResp.isSuccessful
+            presignResp.close()
+            if (!presignOk) return null
 
-            val clientToken = JSONObject(tokenStr).optString("clientToken", "")
-            if (clientToken.isBlank()) return null
+            val presignJson = JSONObject(presignStr)
+            val uploadUrl = presignJson.optString("uploadUrl", "")
+            val canonicalUrl = presignJson.optString("canonicalUrl", "")
+            val playbackUrl = presignJson.optString("recordingUrl", "")
+            val signedContentType = presignJson.optJSONObject("headers")
+                ?.optString("Content-Type", mimeType)
+                ?.takeIf { it.isNotBlank() }
+                ?: mimeType
+            if (!uploadUrl.startsWith("https://")) return null
 
-            val storeId = clientToken.split("_").getOrNull(3) ?: ""
-            val encodedPath = URLEncoder.encode(pathname, "UTF-8")
             val putReq = Request.Builder()
-                .url("https://vercel.com/api/blob/?pathname=$encodedPath")
-                .put(file.asRequestBody(mimeType.toMediaTypeOrNull()))
-                .addHeader("Authorization", "Bearer $clientToken")
-                .addHeader("x-api-version", "13")
-                .addHeader("x-vercel-blob-access", "public")
-                .addHeader("x-content-type", mimeType)
-                .addHeader("x-vercel-blob-store-id", storeId)
-                .addHeader("x-api-blob-request-id", "$storeId:${System.currentTimeMillis()}:1")
-                .addHeader("x-api-blob-request-attempt", "0")
+                .url(uploadUrl)
+                .put(file.asRequestBody(signedContentType.toMediaTypeOrNull()))
+                .addHeader("Content-Type", signedContentType)
                 .build()
 
             val putResp = httpClient.newCall(putReq).execute()
-            val putStr = putResp.body?.string() ?: "{}"
             val putOk = putResp.isSuccessful
             putResp.close()
             if (!putOk) return null
 
-            val uploadedUrl = JSONObject(putStr).optString("url", "")
-            uploadedUrl.takeIf { it.startsWith("https://") }
+            (canonicalUrl.takeIf { it.startsWith("https://") }
+                ?: playbackUrl.takeIf { it.startsWith("https://") })
         } catch (_: Exception) {
             null
         }

@@ -1,9 +1,19 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { put } from '@vercel/blob';
+import { metric } from '@vercel/functions';
 import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
+import { isB2Configured, uploadRecordingToB2 } from '@/lib/b2';
+import {
+  ensureDbReady,
+  getSql,
+  hasDatabaseConfigured,
+  mapCallRow,
+  syncLeadAndCallLink,
+  touchDataSyncVersion,
+} from '@/lib/db';
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
@@ -26,20 +36,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: check.error }, { status: 400 });
     }
 
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    if (!isB2Configured()) {
+      metric('recordings.upload', 1, { outcome: 'unconfigured', storage: 'b2' });
       return NextResponse.json(
-        { success: false, error: 'Vercel Blob storage is not configured.' },
+        { success: false, error: 'Backblaze B2 storage is not configured.' },
         { status: 500 }
       );
     }
 
     const cleanPhone = callerNumber.replace(/[^\d+]/g, '') || 'unknown';
     const safeAgent = sanitizePathSegment(agentId, 'agent');
-    const pathname = `recordings/${safeAgent}/${Date.now()}_${cleanPhone}.${check.ext}`;
+    const suffix = crypto.randomBytes(4).toString('hex');
+    const pathname = `recordings/${safeAgent}/${Date.now()}_${suffix}_${cleanPhone}.${check.ext}`;
 
-    const blob = await put(pathname, file, {
-      access: 'public',
-      addRandomSuffix: true,
+    const body = Buffer.from(await file.arrayBuffer());
+    const uploaded = await uploadRecordingToB2({
+      key: pathname,
+      body,
       contentType: check.contentType,
     });
 
@@ -48,7 +61,7 @@ export async function POST(request: Request) {
       const sql = getSql();
       const rows = (await sql`
         UPDATE crm_calls
-        SET recording_url = ${blob.url}, has_recording = true
+        SET recording_url = ${uploaded.canonicalUrl}, has_recording = true
         WHERE id = ${callId}
         RETURNING *
       `) as Record<string, unknown>[];
@@ -58,13 +71,19 @@ export async function POST(request: Request) {
       await touchDataSyncVersion(sql);
     }
 
+    metric('recordings.upload', 1, { outcome: 'success', storage: 'b2' });
+    metric('recordings.upload_duration_ms', performance.now() - startedAt, { storage: 'b2' });
+
     return NextResponse.json({
       success: true,
-      recordingUrl: blob.url,
-      pathname: blob.pathname,
+      recordingUrl: uploaded.playbackUrl,
+      canonicalUrl: uploaded.canonicalUrl,
+      pathname: uploaded.key,
       size: file.size,
     });
   } catch (err: unknown) {
+    metric('recordings.upload', 1, { outcome: 'error', storage: 'b2' });
+    metric('recordings.upload_duration_ms', performance.now() - startedAt, { storage: 'b2' });
     const message = err instanceof Error ? err.message : 'Recording upload failed';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }

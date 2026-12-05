@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
+import { hydrateCallRecordingUrls } from '@/lib/b2';
 import {
   ensureDbReady,
   getDataSyncVersion,
@@ -73,6 +74,10 @@ export async function GET(request: Request) {
       sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
     ]);
 
+    const calls = await hydrateCallRecordingUrls(
+      (callRows as Record<string, unknown>[]).map(mapCallRow)
+    );
+
     return NextResponse.json({
       success: true,
       source: 'postgres',
@@ -82,7 +87,7 @@ export async function GET(request: Request) {
       dataChanged: true,
       users,
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
-      calls: (callRows as Record<string, unknown>[]).map(mapCallRow),
+      calls,
       attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
       siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),

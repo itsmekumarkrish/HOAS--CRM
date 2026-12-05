@@ -1,6 +1,13 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { put } from '@vercel/blob';
+import { metric } from '@vercel/functions';
 import { getAuthenticatedUser, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
+import {
+  hydrateCallRecordingUrls,
+  isB2Configured,
+  normalizeRecordingUrlForStorage,
+  uploadRecordingToB2,
+} from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 
@@ -81,20 +88,19 @@ export async function POST(request: Request) {
         if (!check.ok) {
           return NextResponse.json({ success: false, error: check.error }, { status: 400 });
         }
-        if (process.env.BLOB_READ_WRITE_TOKEN) {
+        if (isB2Configured()) {
           const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '') || 'unknown';
           const safeAgent = sanitizePathSegment(agentId || 'agent', 'agent');
-          const blob = await put(
-            `recordings/${safeAgent}/${Date.now()}_${phone}.${check.ext}`,
-            audioFile,
-            {
-              access: 'public',
-              addRandomSuffix: true,
-              contentType: check.contentType,
-            }
-          );
-          batch[0].recordingUrl = blob.url;
+          const suffix = crypto.randomBytes(4).toString('hex');
+          const key = `recordings/${safeAgent}/${Date.now()}_${suffix}_${phone}.${check.ext}`;
+          const uploaded = await uploadRecordingToB2({
+            key,
+            body: Buffer.from(await audioFile.arrayBuffer()),
+            contentType: check.contentType,
+          });
+          batch[0].recordingUrl = uploaded.canonicalUrl;
           batch[0].hasRecording = true;
+          metric('recordings.upload', 1, { outcome: 'success', storage: 'b2', source: 'android_sync' });
         }
       }
     } else {
@@ -162,13 +168,8 @@ export async function POST(request: Request) {
         agentId,
         agentName,
         simSlot: (item.simSlot === 2 || item.simId === 2 ? 2 : 1) as 1 | 2,
-        recordingUrl:
-          item.recordingUrl && !String(item.recordingUrl).startsWith('blob:')
-            ? String(item.recordingUrl)
-            : undefined,
-        hasRecording: Boolean(
-          item.recordingUrl && !String(item.recordingUrl).startsWith('blob:')
-        ),
+        recordingUrl: normalizeRecordingUrlForStorage(item.recordingUrl) ?? undefined,
+        hasRecording: Boolean(normalizeRecordingUrlForStorage(item.recordingUrl)),
         trustScore:
           item.trustScore !== undefined &&
             item.trustScore !== null &&
@@ -179,11 +180,12 @@ export async function POST(request: Request) {
     });
 
     if (!hasDatabaseConfigured()) {
+      const hydrated = await hydrateCallRecordingUrls(normalized);
       return NextResponse.json({
         success: true,
-        syncedCount: normalized.length,
-        message: `Processed ${normalized.length} call logs from ${deviceId}`,
-        data: normalized,
+        syncedCount: hydrated.length,
+        message: `Processed ${hydrated.length} call logs from ${deviceId}`,
+        data: hydrated,
       });
     }
 
@@ -328,13 +330,14 @@ export async function POST(request: Request) {
     }
 
     await touchDataSyncVersion(sql);
+    const hydratedSaved = await hydrateCallRecordingUrls(saved);
     return NextResponse.json({
       success: true,
-      syncedCount: saved.length,
+      syncedCount: hydratedSaved.length,
       skippedPersonalCount,
       updatedLeads: Array.from(updatedLeadsMap.values()),
-      message: `Synchronized ${saved.length} call logs from ${deviceId}`,
-      data: saved,
+      message: `Synchronized ${hydratedSaved.length} call logs from ${deviceId}`,
+      data: hydratedSaved,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Sync failed';

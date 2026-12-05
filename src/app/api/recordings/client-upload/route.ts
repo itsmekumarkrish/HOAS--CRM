@@ -1,72 +1,98 @@
 import { NextResponse } from 'next/server';
-import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { metric } from '@vercel/functions';
+import { getAuthenticatedUser, resolveAudioUploadMeta } from '@/lib/auth';
+import {
+  createPresignedRecordingUpload,
+  isB2Configured,
+  sanitizeRecordingObjectKey,
+} from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
 
+const MAX_RECORDING_BYTES = 100 * 1024 * 1024;
+
 /**
- * Generates direct client upload tokens for Vercel Blob so large call recordings (> 4.5MB) upload reliably.
+ * Generates direct Backblaze B2 presigned PUT URLs so large call recordings (> 3.8MB)
+ * upload directly from web browser or Android app without hitting Vercel payload limits.
  */
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   try {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    if (!isB2Configured()) {
+      metric('recordings.presign', 1, { outcome: 'unconfigured', storage: 'b2' });
       return NextResponse.json(
-        { error: 'Vercel Blob storage is not configured.' },
+        { error: 'Backblaze B2 storage is not configured.' },
         { status: 500 }
       );
     }
 
     const authUser = await getAuthenticatedUser(request);
-    const body = (await request.json()) as HandleUploadBody;
-    const jsonResponse = await handleUpload({
-      body,
-      request,
-      onBeforeGenerateToken: async (pathname) => {
-        if (!pathname.startsWith('recordings/') || pathname.includes('..')) {
-          throw new Error('Invalid upload path for recording.');
-        }
-        const pathAgent = pathname.split('/')[1] || '';
-        if (!authUser) {
-          if (!hasDatabaseConfigured() || !pathAgent || pathAgent === 'agent-1') {
-            throw new Error('Authentication required for recording upload.');
-          }
-          await ensureDbReady();
-          const sql = getSql();
-          const active = (await sql`
-            SELECT id FROM crm_users WHERE id = ${pathAgent} AND is_active = TRUE LIMIT 1
-          `) as { id: string }[];
-          if (!active[0]) {
-            throw new Error('Authentication required for recording upload.');
-          }
-        }
-        return {
-          addRandomSuffix: true,
-          maximumSizeInBytes: 100 * 1024 * 1024, // up to 100MB audio calls
-          allowedContentTypes: [
-            'audio/mp4',
-            'audio/m4a',
-            'audio/x-m4a',
-            'audio/mpeg',
-            'audio/mp3',
-            'audio/wav',
-            'audio/x-wav',
-            'audio/aac',
-            'audio/ogg',
-            'audio/opus',
-            'audio/flac',
-            'audio/webm',
-            'audio/3gp',
-            'audio/3gpp',
-            'video/webm',
-          ],
-        };
-      },
-      onUploadCompleted: async () => {
-        // Call record gets persisted with the returned blob URL by the client save flow
-      },
+    const rawBody = (await request.json()) as {
+      pathname?: string;
+      contentType?: string;
+      size?: number;
+      type?: string;
+      payload?: { pathname?: string };
+    };
+
+    // Legacy @vercel/blob/client handshake is no longer backed by Vercel Blob
+    if (rawBody?.type === 'blob.generate-client-token') {
+      return NextResponse.json(
+        { error: 'Client upload migrated to Backblaze B2. Please refresh the app or update APK.' },
+        { status: 400 }
+      );
+    }
+
+    const rawPathname = String(rawBody?.pathname || rawBody?.payload?.pathname || '').trim();
+    const key = sanitizeRecordingObjectKey(rawPathname);
+
+    const pathAgent = key.split('/')[1] || '';
+    if (!authUser) {
+      if (!hasDatabaseConfigured() || !pathAgent || pathAgent === 'agent-1') {
+        throw new Error('Authentication required for recording upload.');
+      }
+      await ensureDbReady();
+      const sql = getSql();
+      const active = (await sql`
+        SELECT id FROM crm_users WHERE id = ${pathAgent} AND is_active = TRUE LIMIT 1
+      `) as { id: string }[];
+      if (!active[0]) {
+        throw new Error('Authentication required for recording upload.');
+      }
+    }
+
+    const fileSize = Number(rawBody?.size ?? 0);
+    if (Number.isFinite(fileSize) && fileSize > MAX_RECORDING_BYTES) {
+      throw new Error('Audio file exceeds 100MB limit.');
+    }
+
+    const audioCheck = resolveAudioUploadMeta(key, rawBody?.contentType);
+    if (!audioCheck.ok) {
+      throw new Error(audioCheck.error);
+    }
+
+    const presigned = await createPresignedRecordingUpload({
+      key,
+      contentType: audioCheck.contentType,
+      expiresIn: 900,
     });
 
-    return NextResponse.json(jsonResponse);
+    metric('recordings.presign', 1, { outcome: 'success', storage: 'b2' });
+    metric('recordings.presign_duration_ms', performance.now() - startedAt, { storage: 'b2' });
+
+    return NextResponse.json({
+      success: true,
+      uploadUrl: presigned.uploadUrl,
+      method: 'PUT',
+      headers: {
+        'Content-Type': presigned.contentType,
+      },
+      key: presigned.key,
+      pathname: presigned.key,
+      canonicalUrl: presigned.canonicalUrl,
+      recordingUrl: presigned.playbackUrl,
+    });
   } catch (err: unknown) {
+    metric('recordings.presign', 1, { outcome: 'error', storage: 'b2' });
     const message = err instanceof Error ? err.message : 'Client upload setup failed';
     return NextResponse.json({ error: message }, { status: 400 });
   }

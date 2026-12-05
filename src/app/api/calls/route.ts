@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
+import { hydrateCallRecordingUrls, normalizeRecordingUrlForStorage } from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
@@ -45,10 +46,11 @@ export async function GET(request: Request) {
       calls = calls.filter((c) => c.agentId === agentId);
     }
 
+    const hydratedCalls = await hydrateCallRecordingUrls(calls);
     return NextResponse.json({
       success: true,
-      count: calls.length,
-      data: calls,
+      count: hydratedCalls.length,
+      data: hydratedCalls,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load calls';
@@ -80,9 +82,9 @@ export async function POST(request: Request) {
     const agentId = String(body.agentId || 'admin-1');
     const agentName = String(body.agentName || 'Admin Manager');
     const simSlot = Number(body.simSlot) === 2 ? 2 : 1;
-    const rawRecordingUrl = body.recordingUrl ? String(body.recordingUrl).trim() : null;
-    const recordingUrl =
-      rawRecordingUrl && !rawRecordingUrl.startsWith('blob:') ? rawRecordingUrl : null;
+    const recordingUrl = normalizeRecordingUrlForStorage(
+      body.recordingUrl ? String(body.recordingUrl) : null
+    );
     const hasRecording = Boolean(recordingUrl);
     const leadId = body.leadId ? String(body.leadId) : null;
     const rawTrust = body.trustScore;
@@ -156,10 +158,13 @@ export async function POST(request: Request) {
     const linked = rows[0] ? await syncLeadAndCallLink(sql, mapCallRow(rows[0])) : null;
     await touchDataSyncVersion(sql);
 
+    const resultCall = linked?.call ?? mapCallRow(rows[0]);
+    const [hydratedCall] = await hydrateCallRecordingUrls([resultCall]);
+
     return NextResponse.json({
       success: true,
       message: 'Call logged successfully',
-      data: linked?.call ?? mapCallRow(rows[0]),
+      data: hydratedCall ?? resultCall,
       updatedLead: linked?.lead ?? null,
     });
   } catch (err: unknown) {
@@ -191,8 +196,9 @@ export async function PATCH(request: Request) {
       `;
     }
     if (body.recordingUrl !== undefined) {
-      const rawUrl = body.recordingUrl ? String(body.recordingUrl).trim() : '';
-      const safeRecUrl = rawUrl && !rawUrl.startsWith('blob:') ? rawUrl : null;
+      const safeRecUrl = normalizeRecordingUrlForStorage(
+        body.recordingUrl ? String(body.recordingUrl) : ''
+      );
       const rowsRec = (await sql`
         UPDATE crm_calls
         SET recording_url = ${safeRecUrl}, has_recording = ${Boolean(safeRecUrl)}
@@ -209,9 +215,11 @@ export async function PATCH(request: Request) {
       string,
       unknown
     >[];
+    const mapped = rows[0] ? mapCallRow(rows[0]) : null;
+    const [hydrated] = mapped ? await hydrateCallRecordingUrls([mapped]) : [null];
     return NextResponse.json({
       success: true,
-      data: rows[0] ? mapCallRow(rows[0]) : null,
+      data: hydrated,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update call';

@@ -23,7 +23,6 @@ import {
   IndianRupee,
   ShieldCheck,
 } from 'lucide-react';
-import { upload } from '@vercel/blob/client';
 import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { toIstIsoDate } from '@/lib/dateFilter';
@@ -407,7 +406,7 @@ export default function RunoPostCallModal({
             }
           }
         } catch {
-          // Fall back to direct client blob upload below
+          // Fall back to direct Backblaze B2 presigned PUT upload below
         }
       }
 
@@ -417,12 +416,41 @@ export default function RunoPostCallModal({
           const ext = recordedFile.name.split('.').pop() || 'm4a';
           const safeAgent = agentId.replace(/[^a-zA-Z0-9_-]/g, '') || 'agent';
           const pathname = `recordings/${safeAgent}/${Date.now()}_${cleanPhone}.${ext}`;
-          const blob = await upload(pathname, recordedFile, {
-            access: 'public',
-            handleUploadUrl: '/api/recordings/client-upload',
-            multipart: recordedFile.size > 5_000_000,
+
+          const presignRes = await fetch('/api/recordings/client-upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pathname,
+              contentType: recordedFile.type || 'audio/mp4',
+              size: recordedFile.size,
+            }),
           });
-          cloudUrl = blob.url;
+          if (!presignRes.ok) {
+            throw new Error('Failed to get upload URL');
+          }
+          const presignData = (await presignRes.json()) as {
+            uploadUrl?: string;
+            headers?: Record<string, string>;
+            recordingUrl?: string;
+            canonicalUrl?: string;
+          };
+          if (!presignData.uploadUrl) {
+            throw new Error('Missing upload URL');
+          }
+
+          const putRes = await fetch(presignData.uploadUrl, {
+            method: 'PUT',
+            headers: presignData.headers,
+            body: recordedFile,
+          });
+          if (!putRes.ok) {
+            throw new Error(`Upload failed (${putRes.status})`);
+          }
+          cloudUrl = presignData.recordingUrl || presignData.canonicalUrl;
+          if (!cloudUrl) {
+            throw new Error('Missing recording URL');
+          }
         } catch {
           setRecordingUploadError(
             'Audio file upload failed. Tap Save again to retry, or clear attachment.'
