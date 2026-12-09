@@ -150,6 +150,7 @@ export default function RunoPostCallModal({
   prefill,
 }: RunoPostCallModalProps) {
   const [selectedDisp, setSelectedDisp] = useState<RunoDisposition | null>(null);
+  const [outcomeError, setOutcomeError] = useState('');
   const [trustScore, setTrustScore] = useState<number | null>(null);
   const [trustError, setTrustError] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
@@ -360,6 +361,11 @@ export default function RunoPostCallModal({
   const handleSave = async () => {
     if (isSaving) return;
     if (email.trim() && !validateEmail(email)) return;
+    if (!selectedDisp) {
+      setOutcomeError('Please select a Call Outcome / Stage before saving.');
+      return;
+    }
+    setOutcomeError('');
     if (isMissingRequiredTrustScore) {
       setTrustError('Please mark your Trust Score (0–100%) before saving this connected call.');
       return;
@@ -893,10 +899,18 @@ export default function RunoPostCallModal({
             {/* Right Column (Desktop): Outcome, Notes & WhatsApp */}
             <div className="lg:col-span-6 space-y-3">
               {/* Card 3: Call Outcome + Follow-up */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2.5">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Select Outcome
-                </p>
+              <div
+                className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-2.5 transition-colors ${outcomeError ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200/80'
+                  }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Select Outcome
+                  </p>
+                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                    Required
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {DISPOSITION_ORDER.map((d) => {
                     const cfg = RUNO_DISPOSITIONS[d];
@@ -909,6 +923,7 @@ export default function RunoPostCallModal({
                         onClick={() => {
                           const next = isActive ? null : d;
                           setSelectedDisp(next);
+                          if (next && outcomeError) setOutcomeError('');
                           if (next === 'closed_won' && (trustScore === null || trustScore === 0)) {
                             setTrustScore(100);
                             if (trustError) setTrustError('');
@@ -1178,10 +1193,10 @@ export default function RunoPostCallModal({
         {/* Sticky Footer */}
         <div className="bg-white border-t border-slate-200/80 shrink-0">
           <div className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-3.5 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-3">
-            {(trustError || recordingUploadError) && (
+            {(outcomeError || trustError || recordingUploadError) && (
               <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap lg:flex-1">
                 <p className="text-[11px] font-bold text-rose-600 text-center lg:text-left">
-                  {trustError || recordingUploadError}
+                  {outcomeError || trustError || recordingUploadError}
                 </p>
                 {recordingUploadError && recordedFile && (
                   <button

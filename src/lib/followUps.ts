@@ -1,4 +1,65 @@
-import { CallLog, Lead } from '@/types/crm';
+import { CallLog, Lead, RunoDisposition } from '@/types/crm';
+
+export type LeadBucketKey =
+  | 'fresh'
+  | 'followup'
+  | 'rnr_busy'
+  | 'site_visit'
+  | 'hot'
+  | 'closed'
+  | 'junk'
+  | 'unstaged';
+
+export function dispositionToLeadBucket(d?: RunoDisposition): LeadBucketKey {
+  if (!d) return 'fresh';
+  if (d === 'closed_won') return 'closed';
+  if (d === 'site_visit_scheduled') return 'site_visit';
+  if (d === 'interested_hot') return 'hot';
+  if (d === 'follow_up') return 'followup';
+  if (d === 'rnr' || d === 'busy') return 'rnr_busy';
+  if (d === 'not_interested' || d === 'budget_mismatch') return 'junk';
+  return 'fresh';
+}
+
+export function buildCalledPhone10Set(calls: CallLog[]): Set<string> {
+  const set = new Set<string>();
+  for (const c of calls) {
+    const k = normalizePhone10(c.callerNumber);
+    if (k) set.add(k);
+  }
+  return set;
+}
+
+/**
+ * Classifies leads so "Fresh" strictly contains undialed new leads (0 calls made yet,
+ * created manually or uploaded via Google Sheet). Leads already dialed via phone sync
+ * without a selected stage yet go to 'unstaged' so Fresh stays strictly undialed.
+ */
+export function resolveLeadBucket(
+  lead: Lead,
+  calls: CallLog[] = [],
+  calledPhone10Set?: Set<string>
+): LeadBucketKey {
+  if (lead.disposition) {
+    return dispositionToLeadBucket(lead.disposition);
+  }
+  const phone10 = normalizePhone10(lead.phone);
+  const hasCallMatch = phone10
+    ? calledPhone10Set
+      ? calledPhone10Set.has(phone10)
+      : calls.some((c) => normalizePhone10(c.callerNumber) === phone10)
+    : false;
+  const hasAnyCalls = (lead.totalCallsCount ?? 0) > 0 || hasCallMatch;
+  const isCallCreatedSource =
+    lead.source === 'Synced Call' ||
+    lead.source === 'Direct Call' ||
+    lead.source === 'Direct Missed Call';
+
+  if (!hasAnyCalls && !isCallCreatedSource) {
+    return 'fresh';
+  }
+  return 'unstaged';
+}
 
 export type FollowUpStatus = 'overdue' | 'upcoming' | 'completed';
 

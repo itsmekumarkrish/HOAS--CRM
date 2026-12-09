@@ -32,7 +32,13 @@ import BulkLeadUploadModal, {
   BulkUploadLeadPayload,
 } from '@/components/BulkLeadUploadModal';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
-import { formatTimeDisplay, normalizePhone10 } from '@/lib/followUps';
+import {
+  buildCalledPhone10Set,
+  formatTimeDisplay,
+  LeadBucketKey,
+  normalizePhone10,
+  resolveLeadBucket,
+} from '@/lib/followUps';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { buildVisitMapHref } from '@/lib/visitLocation';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
@@ -40,7 +46,7 @@ import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
 import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
 
-export type BucketKey = 'fresh' | 'followup' | 'rnr_busy' | 'site_visit' | 'hot' | 'closed' | 'junk';
+export type BucketKey = LeadBucketKey;
 
 interface BucketConfig {
   key: BucketKey;
@@ -60,7 +66,7 @@ const BUCKETS: BucketConfig[] = [
     inactiveClass: 'bg-white text-sky-700 border border-sky-200 hover:bg-sky-50/50',
     activeBadge: 'bg-white text-sky-600 border border-white/90 shadow-2xs font-black',
     inactiveBadge: 'bg-sky-50 text-sky-700 border border-sky-300 font-bold',
-    emptyMsg: 'No fresh leads yet.',
+    emptyMsg: 'No fresh undialed leads yet. Add a lead or upload a Google Sheet to queue new customers to dial.',
   },
   {
     key: 'followup',
@@ -116,18 +122,16 @@ const BUCKETS: BucketConfig[] = [
     inactiveBadge: 'bg-rose-50 text-rose-600 border border-rose-300 font-bold',
     emptyMsg: 'No junk leads.',
   },
+  {
+    key: 'unstaged',
+    label: 'Needs Stage',
+    activeClass: 'bg-slate-800 text-white shadow-xs',
+    inactiveClass: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50',
+    activeBadge: 'bg-white text-slate-800 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-slate-100 text-slate-700 border border-slate-300 font-bold',
+    emptyMsg: 'All called leads have a stage assigned.',
+  },
 ];
-
-function dispositionToBucket(d?: RunoDisposition): BucketKey {
-  if (!d) return 'fresh';
-  if (d === 'closed_won') return 'closed';
-  if (d === 'site_visit_scheduled') return 'site_visit';
-  if (d === 'interested_hot') return 'hot';
-  if (d === 'follow_up') return 'followup';
-  if (d === 'rnr' || d === 'busy') return 'rnr_busy';
-  if (d === 'not_interested' || d === 'budget_mismatch') return 'junk';
-  return 'fresh';
-}
 
 function sourceBadge(source?: string) {
   if (!source) return null;
@@ -232,6 +236,7 @@ function LeadCard({
     isPaidLead && (!rawEffectiveTrustScore || rawEffectiveTrustScore === 0)
       ? 100
       : rawEffectiveTrustScore;
+  const latestCallNote = sortedCallsDesc.find((c) => Boolean(c.note?.trim()))?.note?.trim();
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
@@ -354,8 +359,8 @@ function LeadCard({
         )}
       </div>
 
-      {/* Row 2b: HOAS Stay/Rent + Income (if recorded) */}
-      {(Boolean(lead.propertyInterest) || Boolean(lead.budget)) && (
+      {/* Row 2b: HOAS Stay/Rent + Income or latest call note */}
+      {(Boolean(lead.propertyInterest) || Boolean(lead.budget)) ? (
         <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl px-2.5 py-1.5">
           <span className="text-slate-600 font-medium truncate">
             {lead.propertyInterest || 'Stay: Unspecified'}
@@ -364,7 +369,11 @@ function LeadCard({
             {lead.budget || 'Income: Unspecified'}
           </span>
         </div>
-      )}
+      ) : latestCallNote ? (
+        <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-100 rounded-xl px-2.5 py-1.5 line-clamp-2 italic">
+          &ldquo;{latestCallNote}&rdquo;
+        </div>
+      ) : null}
 
       {/* Row 3: Next follow-up & Assigned Visit status */}
       {leadVisit && (() => {
@@ -777,6 +786,7 @@ export default function RunoLeadBuckets({
   const [emailError, setEmailError] = useState('');
   const [newSource, setNewSource] = useState('99acres');
   const [customSource, setCustomSource] = useState('');
+  const [newOwner, setNewOwner] = useState(currentUser?.name || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedAudioLeadId, setExpandedAudioLeadId] = useState<string | null>(null);
   const [followUpDateFilter, setFollowUpDateFilter] = useState<string>('all');
@@ -818,21 +828,29 @@ export default function RunoLeadBuckets({
     return true;
   };
 
+  const calledPhone10Set = buildCalledPhone10Set(calls);
+
   // Count per bucket
   const bucketCounts = BUCKETS.reduce((acc, b) => {
-    acc[b.key] = leads.filter((l) => dispositionToBucket(l.disposition) === b.key).length;
+    acc[b.key] = leads.filter(
+      (l) => resolveLeadBucket(l, calls, calledPhone10Set) === b.key
+    ).length;
     return acc;
   }, {} as Record<BucketKey, number>);
 
+  const visibleBuckets = BUCKETS.filter(
+    (b) => b.key !== 'unstaged' || (bucketCounts.unstaged ?? 0) > 0
+  );
+
   const followUpCountByDate = leads.reduce((acc, l) => {
-    if (dispositionToBucket(l.disposition) !== 'followup') return acc;
+    if (resolveLeadBucket(l, calls, calledPhone10Set) !== 'followup') return acc;
     const d = l.nextFollowUp?.date;
     if (d) acc[d] = (acc[d] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
   const filteredLeads = leads.filter((l) => {
-    const bucket = dispositionToBucket(l.disposition);
+    const bucket = resolveLeadBucket(l, calls, calledPhone10Set);
     const matchesBucket = bucket === activeBucket;
     const matchesSearch =
       !searchQuery ||
@@ -857,6 +875,7 @@ export default function RunoLeadBuckets({
       phone: newPhone.trim(),
       email: newEmail.trim() || undefined,
       source: finalSource as Lead['source'],
+      assignedAgent: newOwner.trim() || currentUser?.name || undefined,
       propertyInterest: '',
       budget: '',
       status: 'new',
@@ -869,6 +888,7 @@ export default function RunoLeadBuckets({
     setEmailError('');
     setNewSource('99acres');
     setCustomSource('');
+    setNewOwner(currentUser?.name || '');
     setShowAddModal(false);
   };
 
@@ -914,7 +934,7 @@ export default function RunoLeadBuckets({
 
         {/* ── Bucket Tabs (horizontal scroll) ── */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
-          {BUCKETS.map((b) => {
+          {visibleBuckets.map((b) => {
             const isActive = activeBucket === b.key;
             return (
               <button
@@ -1163,6 +1183,14 @@ export default function RunoLeadBuckets({
                     );
                     const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
                     const isAudioOpen = expandedAudioLeadId === lead.id;
+                    const latestCallNote = sortedCallsDesc.find((c) => Boolean(c.note?.trim()))?.note?.trim();
+                    const trustOptions = Array.from(
+                      new Set(
+                        effectiveTrustScore !== undefined && effectiveTrustScore !== null
+                          ? [0, 20, 40, 60, 80, 100, effectiveTrustScore]
+                          : [0, 20, 40, 60, 80, 100]
+                      )
+                    ).sort((a, b) => a - b);
 
                     const activeFollowUpDate =
                       lead.nextFollowUp?.date && lead.nextFollowUp.date >= '2026-11-01'
@@ -1285,6 +1313,13 @@ export default function RunoLeadBuckets({
                                     </div>
                                   )}
                                 </div>
+                              ) : latestCallNote ? (
+                                <span
+                                  className="text-[11px] text-slate-600 italic line-clamp-2"
+                                  title={latestCallNote}
+                                >
+                                  &ldquo;{latestCallNote}&rdquo;
+                                </span>
                               ) : (
                                 <span className="text-[11px] text-slate-400 italic">Not captured</span>
                               )}
@@ -1352,7 +1387,7 @@ export default function RunoLeadBuckets({
                                         className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer outline-none shrink-0"
                                       >
                                         <option value="">Rate…</option>
-                                        {[0, 20, 40, 60, 80, 100].map((v) => (
+                                        {trustOptions.map((v) => (
                                           <option key={v} value={v}>
                                             {v}%
                                           </option>
@@ -1741,6 +1776,26 @@ export default function RunoLeadBuckets({
                   </div>
                 )}
               </div>
+
+              {/* Assign Owner (for Admin / permitted Manager) */}
+              {teamUsers.length > 0 && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Assign To (Employee)
+                  </label>
+                  <select
+                    value={newOwner || currentUser?.name || ''}
+                    onChange={(e) => setNewOwner(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50/60 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 cursor-pointer"
+                  >
+                    {teamUsers.map((u) => (
+                      <option key={u.id} value={u.name}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <button
                 type="button"

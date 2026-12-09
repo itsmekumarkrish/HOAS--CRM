@@ -1383,7 +1383,7 @@ export default function HomePage() {
       budget: leadData.budget ?? '',
       status: leadData.status || 'new',
       source: (leadData.source || 'Website') as Lead['source'],
-      assignedAgent: currentUser.name,
+      assignedAgent: leadData.assignedAgent?.trim() || currentUser.name,
       tags: leadData.tags || ['New Leads'],
       createdAt: new Date().toISOString(),
     };

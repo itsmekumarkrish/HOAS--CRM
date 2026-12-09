@@ -25,7 +25,13 @@ import {
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
-import { computeFollowUpItems, normalizePhone10, toIsoDate } from '@/lib/followUps';
+import {
+  buildCalledPhone10Set,
+  computeFollowUpItems,
+  normalizePhone10,
+  resolveLeadBucket,
+  toIsoDate,
+} from '@/lib/followUps';
 import {
   computeRangeTargetDays,
   DATE_OPTIONS,
@@ -290,8 +296,13 @@ export default function RunoDashboard({
         ? upcomingFollowUps
         : todayFollowUps;
 
+  const calledPhone10Set = buildCalledPhone10Set(calls);
+  const freshCount = scopedLeads.filter(
+    (l) => resolveLeadBucket(l, calls, calledPhone10Set) === 'fresh'
+  ).length;
+
   const buckets = [
-    { key: 'fresh', label: 'Fresh', count: scopedLeads.filter((l) => !l.disposition).length, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
+    { key: 'fresh', label: 'Fresh', count: freshCount, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
     { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
@@ -299,7 +310,6 @@ export default function RunoDashboard({
     { key: 'closed', label: 'Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
   ];
 
-  const freshCount = scopedLeads.filter((l) => !l.disposition).length;
   const rnrBusyCount = scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
   const followUpCount = scopedLeads.filter((l) => l.disposition === 'follow_up').length;
   const remainingTargetBucket =
