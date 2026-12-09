@@ -95,10 +95,10 @@ export default function AssignedVisitsPanel({
   if (relevantVisits.length === 0) return null;
 
   return (
-    <div className="bg-white rounded-3xl lg:rounded-2xl border border-purple-200/80 lg:border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 space-y-3 h-full flex flex-col">
+    <div className="bg-white rounded-3xl lg:rounded-2xl border border-violet-200/80 lg:border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 space-y-3 h-full flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
             <MapPin className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -106,7 +106,7 @@ export default function AssignedVisitsPanel({
               <h3 className="font-bold text-slate-900 text-sm">
                 {canManageTeamVisits ? 'Assigned Site Visits' : 'My Assigned Site Visits'}
               </h3>
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-purple-600 text-white text-[10px] font-extrabold tabular-nums">
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-violet-600 text-white text-[10px] font-extrabold tabular-nums">
                 {pendingVisits.length}
               </span>
               {overduePendingCount > 0 && (
@@ -130,7 +130,7 @@ export default function AssignedVisitsPanel({
             onClick={() => setFilterTab('pending')}
             className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
               filterTab === 'pending'
-                ? 'bg-white text-purple-700 shadow-2xs'
+                ? 'bg-white text-violet-700 shadow-2xs'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -195,7 +195,7 @@ export default function AssignedVisitsPanel({
                     className="min-w-0 text-left group cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-slate-900 group-hover:text-purple-700 text-xs truncate">
+                      <span className="font-bold text-slate-900 group-hover:text-violet-700 text-xs truncate">
                         {visit.customerName}
                       </span>
                       {isOverdue && (
@@ -225,7 +225,7 @@ export default function AssignedVisitsPanel({
                     className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg border whitespace-nowrap shrink-0 ${
                       isOverdue
                         ? 'bg-white text-rose-700 border-rose-300'
-                        : 'bg-purple-50 text-purple-700 border-purple-200'
+                        : 'bg-violet-50 text-violet-700 border-violet-200'
                     }`}
                   >
                     <Calendar className="w-3 h-3" />
@@ -240,9 +240,9 @@ export default function AssignedVisitsPanel({
                     </div>
                   )}
                   {(visit.locationAddress || mapHref) && (
-                    <div className="flex items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200/80 rounded-xl px-2.5 py-1.5">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-900 min-w-0 truncate">
-                        <MapPin className="w-3 h-3 text-indigo-600 shrink-0" />
+                    <div className="flex items-center justify-between gap-2 bg-blue-50/70 border border-blue-200/80 rounded-xl px-2.5 py-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-900 min-w-0 truncate">
+                        <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
                         <span className="truncate">
                           {visit.locationAddress || 'Google Maps Location'}
                         </span>
@@ -252,7 +252,7 @@ export default function AssignedVisitsPanel({
                           href={mapHref}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-500 px-2 py-0.5 rounded-lg"
+                          className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-white bg-blue-600 hover:bg-blue-500 px-2 py-0.5 rounded-lg"
                         >
                           <Navigation className="w-2.5 h-2.5" />
                           Open Map
@@ -262,7 +262,7 @@ export default function AssignedVisitsPanel({
                   )}
                   <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-500">
                     <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                      <UserCheck className="w-3 h-3 text-purple-600" />
+                      <UserCheck className="w-3 h-3 text-violet-600" />
                       Visit By: {visit.assignedToName}
                     </span>
                     <span>· Booked by {visit.assignedByName}</span>
@@ -277,7 +277,7 @@ export default function AssignedVisitsPanel({
                       {visit.completionOutcome && (
                         <div className="text-[10px] font-bold text-slate-800">
                           Outcome:{' '}
-                          <span className="text-purple-700">
+                          <span className="text-violet-700">
                             {RUNO_DISPOSITIONS[visit.completionOutcome]?.label ||
                               visit.completionOutcome}
                           </span>
@@ -311,7 +311,7 @@ export default function AssignedVisitsPanel({
                       <button
                         type="button"
                         onClick={() => onOpenUpdateVisit(visit)}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold cursor-pointer shadow-2xs"
                       >
                         <CheckCircle2 className="w-3 h-3" />
                         Update After Visit

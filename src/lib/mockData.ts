@@ -25,8 +25,8 @@ export const RUNO_DISPOSITIONS: Record<
   },
   site_visit_scheduled: {
     label: 'Site Visit',
-    color: 'bg-purple-600 text-white',
-    badge: 'bg-purple-50 text-purple-700 border-purple-200',
+    color: 'bg-violet-600 text-white',
+    badge: 'bg-violet-50 text-violet-700 border-violet-200',
   },
   follow_up: {
     label: 'Call Back Later / Follow-up',
@@ -45,8 +45,8 @@ export const RUNO_DISPOSITIONS: Record<
   },
   budget_mismatch: {
     label: 'Already Owns / Low Eligibility',
-    color: 'bg-orange-500 text-white',
-    badge: 'bg-orange-50 text-orange-700 border-orange-200',
+    color: 'bg-amber-700 text-white',
+    badge: 'bg-amber-50 text-amber-800 border-amber-300',
   },
   not_interested: {
     label: 'Not Interested / Junk',
@@ -55,8 +55,8 @@ export const RUNO_DISPOSITIONS: Record<
   },
   closed_won: {
     label: 'Deal Paid / Closed',
-    color: 'bg-teal-600 text-white',
-    badge: 'bg-teal-50 text-teal-700 border-teal-200',
+    color: 'bg-emerald-700 text-white',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   },
 };
 

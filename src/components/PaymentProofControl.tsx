@@ -73,13 +73,13 @@ export default function PaymentProofControl({
               if (e.key === 'Escape') setIsEditingRef(false);
             }}
             autoFocus
-            className="flex-1 min-w-0 border border-indigo-300 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-900 bg-white outline-none focus:ring-2 focus:ring-indigo-400/30"
+            className="flex-1 min-w-0 border border-blue-300 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-900 bg-white outline-none focus:ring-2 focus:ring-blue-400/30"
           />
           <button
             type="button"
             disabled={isSavingRef}
             onClick={handleSaveRef}
-            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-[#0B1B3D] text-white text-[10px] font-bold hover:bg-[#142b5c] cursor-pointer disabled:opacity-60 shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-[#0B1B3D] text-white text-[10px] font-bold hover:bg-[#163168] cursor-pointer disabled:opacity-60 shrink-0"
           >
             <Check className="w-3 h-3" />
             Save
@@ -94,11 +94,11 @@ export default function PaymentProofControl({
                 setRefInput(lead.paymentRef || '');
                 setIsEditingRef(true);
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
               title="Edit Payment Reference Number"
             >
               <span>Ref: {lead.paymentRef}</span>
-              <Pencil className="w-2.5 h-2.5 text-indigo-500" />
+              <Pencil className="w-2.5 h-2.5 text-blue-500" />
             </button>
           ) : (
             onSavePaymentProof && (
@@ -159,7 +159,7 @@ export default function PaymentProofControl({
               type="button"
               disabled={isUploadingShot}
               onClick={() => fileRef.current?.click()}
-              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer transition-colors disabled:opacity-60 ${
+              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 cursor-pointer transition-colors disabled:opacity-60 ${
                 fullWidth ? 'w-full justify-center' : ''
               }`}
             >

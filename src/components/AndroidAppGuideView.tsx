@@ -18,7 +18,7 @@ export default function AndroidAppGuideView() {
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4">
       {/* Hero Download Card */}
-      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#13295B] text-white rounded-3xl p-5 sm:p-6 shadow-md space-y-4 border border-blue-900/40">
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] text-white rounded-3xl p-5 sm:p-6 shadow-md space-y-4 border border-blue-900/40">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">

@@ -215,7 +215,7 @@ export default function RunoFollowUpView({
             type="button"
             onClick={() => handleSaveReschedule(f)}
             disabled={!rescheduleDate}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white text-[11px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
           >
             <Check className="w-3 h-3 text-emerald-400" />
             Save Date &amp; Time
@@ -468,7 +468,7 @@ export default function RunoFollowUpView({
                 </span>
               </p>
 
-              <div className="inline-flex items-center bg-[#07132B] border border-white/10 rounded-xl p-0.5 shrink-0">
+              <div className="inline-flex items-center bg-[#08142E] border border-white/10 rounded-xl p-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewMode('week')}

@@ -47,14 +47,14 @@ const BREAK_PRESETS: {
       label: 'Lunch Break',
       schedule: '1:00 PM – 2:00 PM',
       icon: 'lunch',
-      activeBg: 'bg-orange-500 text-white',
+      activeBg: 'bg-amber-600 text-white',
     },
     {
       type: 'evening_break',
       label: 'Evening Break',
       schedule: '5:15 PM – 5:30 PM',
       icon: 'coffee',
-      activeBg: 'bg-purple-600 text-white',
+      activeBg: 'bg-violet-600 text-white',
     },
   ];
 
@@ -186,7 +186,7 @@ export default function RunoAttendanceView({
                 className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${!myTodayRecord
                   ? 'bg-slate-700 text-slate-200'
                   : myTodayRecord.checkOutTime
-                    ? 'bg-teal-500/20 text-teal-300 border border-teal-400/30'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
                     : activeBreak
                       ? 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
                       : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
@@ -282,7 +282,7 @@ export default function RunoAttendanceView({
                       >
                         <div className="flex items-center gap-2">
                           {bp.icon === 'lunch' ? (
-                            <Utensils className="w-4 h-4 text-orange-300 shrink-0" />
+                            <Utensils className="w-4 h-4 text-amber-300 shrink-0" />
                           ) : (
                             <Coffee className="w-4 h-4 text-amber-300 shrink-0" />
                           )}
@@ -306,7 +306,7 @@ export default function RunoAttendanceView({
                 </button>
               </div>
             ) : (
-              <div className="bg-teal-500/20 border border-teal-400/30 rounded-2xl p-3 text-center text-xs font-semibold text-teal-200 flex items-center justify-center gap-2">
+              <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-2xl p-3 text-center text-xs font-semibold text-emerald-200 flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
                 Today&apos;s shift completed ({fmtTime(myTodayRecord.checkInTime)} – {fmtTime(myTodayRecord.checkOutTime)})
               </div>
@@ -332,7 +332,7 @@ export default function RunoAttendanceView({
                     >
                       <div className="flex items-center gap-2.5">
                         {b.type === 'lunch' ? (
-                          <Utensils className="w-4 h-4 text-orange-500" />
+                          <Utensils className="w-4 h-4 text-amber-500" />
                         ) : (
                           <Coffee className="w-4 h-4 text-amber-500" />
                         )}

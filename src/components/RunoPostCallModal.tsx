@@ -112,13 +112,13 @@ const DISPOSITION_ORDER: RunoDisposition[] = [
 
 const DISPOSITION_STYLES: Record<RunoDisposition, { dot: string; active: string }> = {
   interested_hot: { dot: 'bg-emerald-500', active: 'bg-emerald-500 text-white' },
-  site_visit_scheduled: { dot: 'bg-purple-600', active: 'bg-purple-600 text-white' },
+  site_visit_scheduled: { dot: 'bg-violet-600', active: 'bg-violet-600 text-white' },
   follow_up: { dot: 'bg-blue-600', active: 'bg-blue-600 text-white' },
   rnr: { dot: 'bg-amber-500', active: 'bg-amber-500 text-white' },
   busy: { dot: 'bg-slate-600', active: 'bg-slate-700 text-white' },
-  budget_mismatch: { dot: 'bg-orange-500', active: 'bg-orange-500 text-white' },
+  budget_mismatch: { dot: 'bg-amber-700', active: 'bg-amber-700 text-white' },
   not_interested: { dot: 'bg-rose-500', active: 'bg-rose-500 text-white' },
-  closed_won: { dot: 'bg-teal-600', active: 'bg-teal-600 text-white' },
+  closed_won: { dot: 'bg-emerald-700', active: 'bg-emerald-700 text-white' },
 };
 
 const LEAD_TYPE_CHIPS = [
@@ -534,7 +534,7 @@ export default function RunoPostCallModal({
     <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden">
       <div className="bg-slate-50 w-full h-full flex flex-col overflow-hidden">
         {/* Navy Gradient Header */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
           <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -993,21 +993,21 @@ export default function RunoPostCallModal({
                           value={visitLocationAddress}
                           onChange={(e) => setVisitLocationAddress(e.target.value)}
                           placeholder="Visit site address / landmark..."
-                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                         <input
                           type="url"
                           value={visitLocationUrl}
                           onChange={(e) => setVisitLocationUrl(e.target.value)}
                           placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
-                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                         <input
                           type="text"
                           value={visitLocationNotes}
                           onChange={(e) => setVisitLocationNotes(e.target.value)}
                           placeholder="Pickup / gate instructions..."
-                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-purple-500"
+                          className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                       </div>
                     )}
@@ -1228,7 +1228,7 @@ export default function RunoPostCallModal({
               type="button"
               onClick={handleSave}
               disabled={isSaving || Boolean(emailError)}
-              className="w-full lg:w-auto lg:px-7 bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#061227] disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+              className="w-full lg:w-auto lg:px-7 bg-[#0B1B3D] hover:bg-[#163168] active:bg-[#08142E] disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
             >
               <CheckCircle className="w-4 h-4 text-blue-400" />
               {isSaving

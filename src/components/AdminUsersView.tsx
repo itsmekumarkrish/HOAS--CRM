@@ -346,7 +346,7 @@ export default function AdminUsersView({
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-3.5 pb-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] rounded-2xl p-4 sm:px-5 sm:py-4 text-white shadow-sm flex items-center justify-between gap-3">
+      <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] rounded-2xl p-4 sm:px-5 sm:py-4 text-white shadow-sm flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-extrabold text-base sm:text-lg leading-tight">
             Users &amp; Role Management
@@ -375,11 +375,11 @@ export default function AdminUsersView({
             {counts.total}
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-indigo-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+        <div className="bg-white rounded-2xl border border-blue-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
             Managers
           </div>
-          <div className="text-lg sm:text-xl font-extrabold text-indigo-700 tabular-nums mt-0.5">
+          <div className="text-lg sm:text-xl font-extrabold text-blue-700 tabular-nums mt-0.5">
             {counts.managers}
           </div>
         </div>
@@ -585,7 +585,7 @@ export default function AdminUsersView({
                       <button
                         type="button"
                         onClick={() => openManagerModal(u)}
-                        className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#142b5c] text-white cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white cursor-pointer"
                       >
                         <SlidersHorizontal className="w-3 h-3" />
                         <span>Team &amp; Access</span>
@@ -1140,7 +1140,7 @@ export default function AdminUsersView({
                       onClick={() => setRole('manager')}
                       className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         role === 'manager'
-                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          ? 'bg-blue-600 text-white shadow-2xs'
                           : 'text-slate-500'
                       }`}
                     >
@@ -1288,7 +1288,7 @@ export default function AdminUsersView({
 
             <button
               type="submit"
-              className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] text-white font-bold py-3 rounded-2xl text-sm transition-all cursor-pointer"
+              className="w-full bg-[#0B1B3D] hover:bg-[#163168] text-white font-bold py-3 rounded-2xl text-sm transition-all cursor-pointer"
             >
               Create Account
             </button>
@@ -1526,7 +1526,7 @@ export default function AdminUsersView({
                       );
                       setEditingManagerId(null);
                     }}
-                    className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white text-xs font-bold shadow-sm cursor-pointer"
+                    className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shadow-sm cursor-pointer"
                   >
                     Save Changes ({draftManagedIds.length} Staff · {enabledCount} Perms)
                   </button>

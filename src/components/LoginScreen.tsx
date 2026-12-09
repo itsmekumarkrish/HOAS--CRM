@@ -117,7 +117,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] active:bg-[#07122a] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+            className="w-full bg-[#0B1B3D] hover:bg-[#163168] active:bg-[#08142E] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <LogIn className="w-4 h-4 text-blue-400" />
             {isSubmitting ? 'Signing in…' : 'Sign In'}

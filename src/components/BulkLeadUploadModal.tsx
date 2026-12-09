@@ -696,7 +696,7 @@ export default function BulkLeadUploadModal({
             type="button"
             onClick={handleSubmit}
             disabled={isImporting || resolvedRows.length === 0}
-            className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] disabled:opacity-50 text-white text-xs font-bold shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-50 text-white text-xs font-bold shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>

@@ -146,7 +146,7 @@ export default function RequestInvoiceModal({
               Payment Screenshot (Image / PDF)
             </label>
             <div className="flex items-center gap-2 flex-wrap">
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold cursor-pointer transition-colors">
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold cursor-pointer transition-colors">
                 <Upload className="w-3.5 h-3.5" />
                 <span>
                   {invScreenshotFile
@@ -201,7 +201,7 @@ export default function RequestInvoiceModal({
               type="button"
               disabled={isSubmitting}
               onClick={handleSubmit}
-              className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] disabled:opacity-60 text-white font-bold shadow cursor-pointer flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-60 text-white font-bold shadow cursor-pointer flex items-center justify-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-emerald-400" />
               {isSubmitting ? 'Sending…' : 'Send Request'}

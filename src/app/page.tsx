@@ -595,8 +595,8 @@ export default function HomePage() {
       currentUser.role === 'admin'
         ? users
         : hasManagerPermission(currentUser, 'receiveTeamAlerts')
-        ? getScopedUsersForActor(currentUser, users, 'receiveTeamAlerts')
-        : [currentUser];
+          ? getScopedUsersForActor(currentUser, users, 'receiveTeamAlerts')
+          : [currentUser];
 
     const scopedLeads =
       currentUser.role === 'admin'
@@ -1105,7 +1105,7 @@ export default function HomePage() {
   const dashboardLeads = isAdmin
     ? leads
     : canViewTeamDashboard
-    ? leads.filter(
+      ? leads.filter(
         (l) =>
           matchesScopedUser(dashboardTeamUsers, null, l.assignedAgent) ||
           siteVisits.some(
@@ -1115,13 +1115,13 @@ export default function HomePage() {
               matchesScopedUser(dashboardTeamUsers, v.assignedToId, v.assignedToName)
           )
       )
-    : visibleLeads;
+      : visibleLeads;
 
   const dashboardCalls = isAdmin
     ? calls
     : canViewTeamDashboard
-    ? calls.filter((c) => matchesScopedUser(dashboardTeamUsers, c.agentId, c.agentName))
-    : visibleCalls;
+      ? calls.filter((c) => matchesScopedUser(dashboardTeamUsers, c.agentId, c.agentName))
+      : visibleCalls;
 
   const analyticsLeads = isAdmin
     ? leads
@@ -1134,14 +1134,14 @@ export default function HomePage() {
   const scopedInvoiceRequests = isAdmin
     ? invoiceRequests
     : canManageInvoices
-    ? invoiceRequests.filter((inv) =>
+      ? invoiceRequests.filter((inv) =>
         matchesScopedUser(
           getScopedUsersForActor(currentUser, users),
           inv.requestedById,
           inv.requestedByName
         )
       )
-    : invoiceRequests.filter(
+      : invoiceRequests.filter(
         (inv) =>
           inv.requestedById === currentUser.id ||
           inv.requestedByName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
@@ -1595,29 +1595,29 @@ export default function HomePage() {
       const method = isReassign ? 'PATCH' : 'POST';
       const bodyPayload = isReassign
         ? {
-            id: payload.existingVisitId,
-            status: 'scheduled',
-            visitDate: payload.visitDate,
-            visitTime: payload.visitTime,
-            locationAddress: payload.locationAddress,
-            locationUrl: payload.locationUrl,
-            locationNotes: payload.locationNotes,
-            assignedToId: payload.assignedToId,
-          }
+          id: payload.existingVisitId,
+          status: 'scheduled',
+          visitDate: payload.visitDate,
+          visitTime: payload.visitTime,
+          locationAddress: payload.locationAddress,
+          locationUrl: payload.locationUrl,
+          locationNotes: payload.locationNotes,
+          assignedToId: payload.assignedToId,
+        }
         : {
-            id: `visit-${Date.now()}`,
-            leadId: payload.leadId,
-            customerName: payload.customerName,
-            customerPhone: payload.customerPhone,
-            propertyInterest: payload.propertyInterest,
-            visitDate: payload.visitDate,
-            visitTime: payload.visitTime,
-            locationAddress: payload.locationAddress,
-            locationUrl: payload.locationUrl,
-            locationNotes: payload.locationNotes,
-            assignedToId: payload.assignedToId,
-            assignedToName: payload.assignedToName,
-          };
+          id: `visit-${Date.now()}`,
+          leadId: payload.leadId,
+          customerName: payload.customerName,
+          customerPhone: payload.customerPhone,
+          propertyInterest: payload.propertyInterest,
+          visitDate: payload.visitDate,
+          visitTime: payload.visitTime,
+          locationAddress: payload.locationAddress,
+          locationUrl: payload.locationUrl,
+          locationNotes: payload.locationNotes,
+          assignedToId: payload.assignedToId,
+          assignedToName: payload.assignedToName,
+        };
 
       const res = await fetch(endpoint, {
         method,
@@ -1641,15 +1641,15 @@ export default function HomePage() {
           leads.map((l) =>
             l.id === payload.leadId
               ? {
-                  ...l,
-                  disposition: l.disposition === 'closed_won' ? l.disposition : 'site_visit_scheduled',
-                  propertyInterest: payload.propertyInterest || l.propertyInterest,
-                  nextFollowUp: {
-                    date: payload.visitDate,
-                    time: payload.visitTime,
-                    note: payload.locationNotes || `Site Visit (${payload.assignedToName})`,
-                  },
-                }
+                ...l,
+                disposition: l.disposition === 'closed_won' ? l.disposition : 'site_visit_scheduled',
+                propertyInterest: payload.propertyInterest || l.propertyInterest,
+                nextFollowUp: {
+                  date: payload.visitDate,
+                  time: payload.visitTime,
+                  note: payload.locationNotes || `Site Visit (${payload.assignedToName})`,
+                },
+              }
               : l
           )
         );
@@ -1701,8 +1701,8 @@ export default function HomePage() {
         updatedVisit.status === 'completed'
           ? 'Visit completion feedback saved & Admin notified.'
           : updatedVisit.status === 'no_show'
-          ? 'Marked visit as No-Show & notified team.'
-          : `Site Visit rescheduled to ${updatedVisit.visitDate}.`
+            ? 'Marked visit as No-Show & notified team.'
+            : `Site Visit rescheduled to ${updatedVisit.visitDate}.`
       );
     } catch {
       showToast('Network error while updating site visit.');
@@ -2337,8 +2337,8 @@ export default function HomePage() {
 
       {/* Compact Web Push Opt-In Banner (browser / installed PWA) */}
       {showPushPromptBanner && (
-        <div className="w-full bg-indigo-50 border-b border-indigo-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
-          <p className="text-indigo-900 font-semibold truncate">
+        <div className="w-full bg-blue-50 border-b border-blue-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
+          <p className="text-blue-900 font-semibold truncate">
             Get lock-screen alerts on your phone for due follow-ups &amp; invoices.
           </p>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2355,7 +2355,7 @@ export default function HomePage() {
                   showToast(res.error || 'Enable notifications in Profile.');
                 }
               }}
-              className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 transition cursor-pointer"
             >
               Enable Alerts
             </button>
@@ -2365,7 +2365,7 @@ export default function HomePage() {
                 pushPromptDismissedRef.current = true;
                 setShowPushPromptBanner(false);
               }}
-              className="px-2 py-1 rounded-lg text-indigo-700 hover:bg-indigo-100 font-semibold cursor-pointer"
+              className="px-2 py-1 rounded-lg text-blue-700 hover:bg-blue-100 font-semibold cursor-pointer"
             >
               Later
             </button>
@@ -2409,12 +2409,12 @@ export default function HomePage() {
                 {missingPhonePerm
                   ? 'Allow Phone & Phone Numbers permission so Company SIM calls can sync privately.'
                   : missingAudioPerm
-                  ? 'Allow Music & Audio permission in App Settings so call recordings can upload.'
-                  : missingAllFiles
-                  ? 'Enable All Files Access so Android 15 Vivo/OEM call recording folders can upload.'
-                  : currentUser.phone
-                  ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
-                  : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
+                    ? 'Allow Music & Audio permission in App Settings so call recordings can upload.'
+                    : missingAllFiles
+                      ? 'Enable All Files Access so Android 15 Vivo/OEM call recording folders can upload.'
+                      : currentUser.phone
+                        ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
+                        : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
               </p>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -2433,8 +2433,8 @@ export default function HomePage() {
                   {missingPhonePerm || missingAudioPerm
                     ? 'Open Settings'
                     : missingAllFiles
-                    ? 'Allow Files'
-                    : 'Select SIM'}
+                      ? 'Allow Files'
+                      : 'Select SIM'}
                 </button>
                 <button
                   type="button"

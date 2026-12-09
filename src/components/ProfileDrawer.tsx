@@ -366,7 +366,7 @@ export default function ProfileDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Navy Profile Header */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] px-5 py-4 text-white shrink-0 border-b border-blue-900/40">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] px-5 py-4 text-white shrink-0 border-b border-blue-900/40">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div
@@ -573,7 +573,7 @@ export default function ProfileDrawer({
               type="button"
               disabled={isSavingProfile}
               onClick={handleSaveDetails}
-              className="w-full bg-[#0B1B3D] hover:bg-[#142b5c] disabled:opacity-60 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              className="w-full bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-60 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
               <Check className="w-3.5 h-3.5 text-emerald-400" />
               {isSavingProfile ? 'Saving Profile…' : 'Save Profile Changes'}
@@ -603,13 +603,13 @@ export default function ProfileDrawer({
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
                 <div className="text-[10px] font-semibold text-slate-500">Visits</div>
-                <div className="text-base font-extrabold text-purple-700 tabular-nums mt-0.5">
+                <div className="text-base font-extrabold text-violet-700 tabular-nums mt-0.5">
                   {assessmentsCount}
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
                 <div className="text-[10px] font-semibold text-slate-500">Paid</div>
-                <div className="text-base font-extrabold text-teal-700 tabular-nums mt-0.5">
+                <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">
                   {paidCount}
                 </div>
               </div>
@@ -832,7 +832,7 @@ export default function ProfileDrawer({
                     }}
                     className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${pushStatus === 'enabled'
                         ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                        : 'bg-[#0B1B3D] hover:bg-[#142b5c] text-white border-transparent'
+                        : 'bg-[#0B1B3D] hover:bg-[#163168] text-white border-transparent'
                       }`}
                   >
                     {isUpdatingPush

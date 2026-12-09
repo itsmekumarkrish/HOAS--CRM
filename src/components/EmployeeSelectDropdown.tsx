@@ -53,15 +53,15 @@ export default function EmployeeSelectDropdown({
   const ringClass =
     accent === 'purple'
       ? open
-        ? 'border-purple-500 ring-2 ring-purple-500/20 bg-white'
-        : 'border-slate-200 hover:border-purple-300 bg-slate-50/70'
+        ? 'border-violet-500 ring-2 ring-violet-500/20 bg-white'
+        : 'border-slate-200 hover:border-violet-300 bg-slate-50/70'
       : open
       ? 'border-blue-500 ring-2 ring-blue-500/20 bg-white'
       : 'border-slate-200 hover:border-blue-300 bg-slate-50/70';
 
   const selectedBg =
-    accent === 'purple' ? 'bg-purple-50 text-purple-800' : 'bg-blue-50 text-blue-800';
-  const checkColor = accent === 'purple' ? 'text-purple-600' : 'text-blue-600';
+    accent === 'purple' ? 'bg-violet-50 text-violet-800' : 'bg-blue-50 text-blue-800';
+  const checkColor = accent === 'purple' ? 'text-violet-600' : 'text-blue-600';
 
   const nowMs = Date.now();
   const selectedPresence = selected ? resolveEffectivePresence(selected, nowMs) : 'offline';
@@ -71,7 +71,7 @@ export default function EmployeeSelectDropdown({
     <div className="relative" ref={containerRef}>
       {label && (
         <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 mb-1.5">
-          <UserCheck className={`w-3.5 h-3.5 ${accent === 'purple' ? 'text-purple-600' : 'text-blue-600'}`} />
+          <UserCheck className={`w-3.5 h-3.5 ${accent === 'purple' ? 'text-violet-600' : 'text-blue-600'}`} />
           <span>{label}</span>
         </label>
       )}
@@ -103,8 +103,8 @@ export default function EmployeeSelectDropdown({
                     selected.role === 'admin'
                       ? 'bg-slate-200 text-slate-700'
                       : selected.role === 'manager'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'bg-purple-100 text-purple-700'
+                      ? 'bg-blue-100 text-blue-700'
+                      : 'bg-violet-100 text-violet-700'
                   }`}
                 >
                   {selected.role === 'admin'
@@ -173,7 +173,7 @@ export default function EmployeeSelectDropdown({
                         </span>
                       )}
                       {u.role === 'manager' && (
-                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700">
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-blue-100 text-blue-700">
                           Manager
                         </span>
                       )}

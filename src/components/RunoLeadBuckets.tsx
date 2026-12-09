@@ -62,19 +62,19 @@ const BUCKETS: BucketConfig[] = [
   {
     key: 'fresh',
     label: 'Fresh',
-    activeClass: 'bg-sky-500 text-white shadow-xs',
-    inactiveClass: 'bg-white text-sky-700 border border-sky-200 hover:bg-sky-50/50',
-    activeBadge: 'bg-white text-sky-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-sky-50 text-sky-700 border border-sky-300 font-bold',
+    activeClass: 'bg-blue-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50/50',
+    activeBadge: 'bg-white text-blue-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-blue-50 text-blue-700 border border-blue-300 font-bold',
     emptyMsg: 'No fresh undialed leads yet. Add a lead or upload a Google Sheet to queue new customers to dial.',
   },
   {
     key: 'followup',
     label: 'Follow-up Today',
-    activeClass: 'bg-blue-600 text-white shadow-xs',
-    inactiveClass: 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50/50',
-    activeBadge: 'bg-white text-blue-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-blue-50 text-blue-700 border border-blue-300 font-bold',
+    activeClass: 'bg-[#0B1B3D] text-white shadow-xs',
+    inactiveClass: 'bg-white text-[#0B1B3D] border border-slate-300 hover:bg-slate-50',
+    activeBadge: 'bg-white text-[#0B1B3D] border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-slate-100 text-[#0B1B3D] border border-slate-300 font-bold',
     emptyMsg: 'No follow-ups scheduled for today.',
   },
   {
@@ -89,16 +89,16 @@ const BUCKETS: BucketConfig[] = [
   {
     key: 'site_visit',
     label: 'Visits',
-    activeClass: 'bg-purple-600 text-white shadow-xs',
-    inactiveClass: 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50/50',
-    activeBadge: 'bg-white text-purple-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-purple-50 text-purple-700 border border-purple-300 font-bold',
+    activeClass: 'bg-violet-600 text-white shadow-xs',
+    inactiveClass: 'bg-white text-violet-700 border border-violet-200 hover:bg-violet-50/50',
+    activeBadge: 'bg-white text-violet-600 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-violet-50 text-violet-700 border border-violet-300 font-bold',
     emptyMsg: 'No site visits scheduled yet.',
   },
   {
     key: 'hot',
     label: 'Interested',
-    activeClass: 'bg-emerald-600 text-white shadow-xs',
+    activeClass: 'bg-emerald-500 text-white shadow-xs',
     inactiveClass: 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50/50',
     activeBadge: 'bg-white text-emerald-600 border border-white/90 shadow-2xs font-black',
     inactiveBadge: 'bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold',
@@ -107,10 +107,10 @@ const BUCKETS: BucketConfig[] = [
   {
     key: 'closed',
     label: 'Paid',
-    activeClass: 'bg-teal-600 text-white shadow-xs',
-    inactiveClass: 'bg-white text-teal-700 border border-teal-200 hover:bg-teal-50/50',
-    activeBadge: 'bg-white text-teal-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-teal-50 text-teal-700 border border-teal-300 font-bold',
+    activeClass: 'bg-emerald-700 text-white shadow-xs',
+    inactiveClass: 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50/50',
+    activeBadge: 'bg-white text-emerald-700 border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold',
     emptyMsg: 'No paid / closed deals yet.',
   },
   {
@@ -136,14 +136,14 @@ const BUCKETS: BucketConfig[] = [
 function sourceBadge(source?: string) {
   if (!source) return null;
   const map: Record<string, string> = {
-    '99acres': 'bg-orange-100 text-orange-700 border-orange-200',
-    MagicBricks: 'bg-red-100 text-red-700 border-red-200',
-    'Housing.com': 'bg-blue-100 text-blue-700 border-blue-200',
-    'Meta / FB Ads': 'bg-indigo-100 text-indigo-700 border-indigo-200',
-    'Google Ads': 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    Justdial: 'bg-amber-100 text-amber-700 border-amber-200',
-    'Direct / Walk-in': 'bg-teal-100 text-teal-700 border-teal-200',
-    Referral: 'bg-purple-100 text-purple-700 border-purple-200',
+    '99acres': 'bg-amber-100 text-amber-800 border-amber-300',
+    MagicBricks: 'bg-rose-100 text-rose-700 border-rose-200',
+    'Housing.com': 'bg-blue-50 text-blue-700 border-blue-200',
+    'Meta / FB Ads': 'bg-blue-100 text-blue-800 border-blue-300',
+    'Google Ads': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Justdial: 'bg-amber-50 text-amber-700 border-amber-200',
+    'Direct / Walk-in': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    Referral: 'bg-violet-100 text-violet-700 border-violet-200',
     Other: 'bg-slate-100 text-slate-700 border-slate-200',
   };
   const cls = map[source] ?? 'bg-slate-100 text-slate-700 border-slate-200';
@@ -379,20 +379,20 @@ function LeadCard({
       {leadVisit && (() => {
         const visitMapHref = buildVisitMapHref(leadVisit.locationUrl, leadVisit.locationAddress);
         return (
-          <div className="bg-purple-50 border border-purple-200 rounded-xl px-2.5 py-2 space-y-1.5">
+          <div className="bg-violet-50 border border-violet-200 rounded-xl px-2.5 py-2 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-purple-900 flex items-center gap-1 truncate">
-                  <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+                <div className="text-[11px] font-bold text-violet-900 flex items-center gap-1 truncate">
+                  <UserCheck className="w-3 h-3 text-violet-600 shrink-0" />
                   <span>Visit → {leadVisit.assignedToName}</span>
                 </div>
-                <div className="text-[10px] text-purple-700 font-medium">
+                <div className="text-[10px] text-violet-700 font-medium">
                   {leadVisit.visitDate} · {formatTimeDisplay(leadVisit.visitTime)}
                   {leadVisit.status === 'completed'
                     ? ' · Completed ✓'
                     : leadVisit.status === 'no_show'
-                    ? ' · No-Show'
-                    : ''}
+                      ? ' · No-Show'
+                      : ''}
                 </div>
               </div>
               <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
@@ -401,7 +401,7 @@ function LeadCard({
                     href={visitMapHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold"
                   >
                     <Navigation className="w-2.5 h-2.5" />
                     Map
@@ -413,7 +413,7 @@ function LeadCard({
                     <button
                       type="button"
                       onClick={() => onOpenAssignVisit(lead, leadVisit)}
-                      className="px-2 py-1 rounded-lg bg-white hover:bg-purple-100 border border-purple-200 text-purple-700 text-[10px] font-bold cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white hover:bg-violet-100 border border-violet-200 text-violet-700 text-[10px] font-bold cursor-pointer"
                     >
                       Reassign
                     </button>
@@ -423,7 +423,7 @@ function LeadCard({
                     <button
                       type="button"
                       onClick={() => onOpenUpdateVisit(leadVisit)}
-                      className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-bold cursor-pointer"
                     >
                       Update Done
                     </button>
@@ -431,8 +431,8 @@ function LeadCard({
               </div>
             </div>
             {leadVisit.locationAddress && (
-              <div className="text-[10px] text-indigo-900 font-medium flex items-center gap-1 truncate">
-                <MapPin className="w-3 h-3 text-indigo-600 shrink-0" />
+              <div className="text-[10px] text-blue-900 font-medium flex items-center gap-1 truncate">
+                <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
                 <span className="truncate">{leadVisit.locationAddress}</span>
               </div>
             )}
@@ -444,7 +444,7 @@ function LeadCard({
         <button
           type="button"
           onClick={() => onOpenAssignVisit(lead)}
-          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-[11px] font-bold cursor-pointer"
+          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 text-[11px] font-bold cursor-pointer"
         >
           <MapPin className="w-3.5 h-3.5" />
           Assign Site Visit to Employee
@@ -462,25 +462,25 @@ function LeadCard({
 
       {/* Row 3b: Payment Proof (Screenshot + Ref No.) & Invoice Workflow for ₹9,999 Subscription Paid */}
       {isPaidLead && (
-        <div className="bg-teal-50/60 border border-teal-200/80 rounded-2xl p-3 space-y-2.5">
+        <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-3 space-y-2.5">
           <PaymentProofControl
             lead={lead}
             compact
             fullWidth
             onSavePaymentProof={onSavePaymentProof}
           />
-          <div className="pt-2 border-t border-teal-200/70 flex items-center justify-between gap-2 flex-wrap">
+          <div className="pt-2 border-t border-emerald-200/70 flex items-center justify-between gap-2 flex-wrap">
             {!leadInvoice ? (
               <>
-                <span className="text-[11px] font-semibold text-teal-800 flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                <span className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   Ready for Accounts Invoice
                 </span>
                 {onOpenInvoiceModal && (
                   <button
                     type="button"
                     onClick={() => onOpenInvoiceModal(lead)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#142b5c] text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white transition-colors cursor-pointer"
                   >
                     <FileText className="w-3 h-3" />
                     Request Invoice
@@ -625,8 +625,8 @@ function LeadCard({
                         onTrustScoreChange(lead.id, val);
                       }}
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${active
-                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                     >
                       {val}%
@@ -776,9 +776,9 @@ export default function RunoLeadBuckets({
   const [showBulkModal, setShowBulkModal] = useState(false);
   const canBulkUpload = Boolean(
     currentUser &&
-      onBulkImportLeads &&
-      onFetchSheetForBulk &&
-      hasManagerPermission(currentUser, 'manageTeamLeads')
+    onBulkImportLeads &&
+    onFetchSheetForBulk &&
+    hasManagerPermission(currentUser, 'manageTeamLeads')
   );
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -916,7 +916,7 @@ export default function RunoLeadBuckets({
               type="button"
               onClick={() => setShowBulkModal(true)}
               title="Bulk upload leads from Google Sheets or CSV"
-              className="shrink-0 flex items-center gap-1 bg-[#0B1B3D] hover:bg-[#142b5c] text-white text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer transition-all"
+              className="shrink-0 flex items-center gap-1 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer transition-all"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
               <span className="hidden sm:inline">Bulk Upload</span>
@@ -971,11 +971,10 @@ export default function RunoLeadBuckets({
               <button
                 type="button"
                 onClick={() => setFollowUpDateFilter('all')}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                  followUpDateFilter === 'all'
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${followUpDateFilter === 'all'
                     ? 'bg-blue-500 text-white shadow-xs'
                     : 'bg-white/10 text-blue-100 hover:bg-white/20'
-                }`}
+                  }`}
               >
                 All ({bucketCounts.followup ?? 0})
               </button>
@@ -1021,18 +1020,16 @@ export default function RunoLeadBuckets({
                   onClick={() =>
                     setFollowUpDateFilter((prev) => (prev === day.iso ? 'all' : day.iso))
                   }
-                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all cursor-pointer relative ${
-                    isSelected
+                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all cursor-pointer relative ${isSelected
                       ? 'bg-blue-500 text-white ring-2 ring-blue-300 shadow-md'
                       : day.isToday
-                      ? 'bg-white/15 text-white border border-blue-400/50 hover:bg-white/20'
-                      : 'bg-white/5 text-blue-100 hover:bg-white/15'
-                  }`}
+                        ? 'bg-white/15 text-white border border-blue-400/50 hover:bg-white/20'
+                        : 'bg-white/5 text-blue-100 hover:bg-white/15'
+                    }`}
                 >
                   <span
-                    className={`text-[9px] font-bold tracking-wider ${
-                      isSelected ? 'text-blue-100' : 'text-blue-300'
-                    }`}
+                    className={`text-[9px] font-bold tracking-wider ${isSelected ? 'text-blue-100' : 'text-blue-300'
+                      }`}
                   >
                     {day.weekday}
                   </span>
@@ -1040,13 +1037,12 @@ export default function RunoLeadBuckets({
                     {day.dayNum}
                   </span>
                   <span
-                    className={`mt-1 min-w-[16px] h-3.5 px-1 rounded-full text-[9px] font-extrabold leading-none flex items-center justify-center tabular-nums ${
-                      count > 0
+                    className={`mt-1 min-w-[16px] h-3.5 px-1 rounded-full text-[9px] font-extrabold leading-none flex items-center justify-center tabular-nums ${count > 0
                         ? isSelected
                           ? 'bg-white text-blue-700'
                           : 'bg-amber-400 text-slate-900'
                         : 'opacity-0'
-                    }`}
+                      }`}
                   >
                     {count}
                   </span>
@@ -1064,8 +1060,8 @@ export default function RunoLeadBuckets({
             {activeBucket === 'followup' && followUpDateFilter !== 'all'
               ? `No follow-ups scheduled for ${followUpDateFilter}.`
               : activeBucket === 'fresh' && leads.length === 0
-              ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
-              : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
+                ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
+                : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
           </p>
           {activeBucket === 'followup' && followUpDateFilter !== 'all' && (
             <button
@@ -1114,9 +1110,9 @@ export default function RunoLeadBuckets({
                   onOpenUpdateVisit={onOpenUpdateVisit}
                   canReassignVisit={Boolean(
                     currentUser &&
-                      leadVisit &&
-                      (hasManagerPermission(currentUser, 'manageTeamVisits') ||
-                        leadVisit.assignedById === currentUser.id)
+                    leadVisit &&
+                    (hasManagerPermission(currentUser, 'manageTeamVisits') ||
+                      leadVisit.assignedById === currentUser.id)
                   )}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
@@ -1285,8 +1281,8 @@ export default function RunoLeadBuckets({
                           {activeBucket === 'closed' ? (
                             <td className="py-3.5 px-3 align-middle">
                               <div className="space-y-1.5 w-fit">
-                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
-                                  <CheckCircle2 className="w-3 h-3 text-teal-600 shrink-0" />
+                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                                   <span className="truncate">Deal Paid / Closed</span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2 py-1">
@@ -1409,7 +1405,7 @@ export default function RunoLeadBuckets({
                                     <button
                                       type="button"
                                       onClick={() => openInvoiceModal(lead)}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142b5c] text-white shadow-2xs transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white shadow-2xs transition-colors cursor-pointer"
                                     >
                                       <FileText className="w-3 h-3 text-emerald-400 shrink-0" />
                                       <span>Request Invoice</span>
@@ -1486,8 +1482,8 @@ export default function RunoLeadBuckets({
                                   );
                                   return (
                                     <div className="flex flex-col items-start gap-1 mt-0.5">
-                                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-200">
-                                        <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
+                                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-violet-50 text-violet-800 border border-violet-200">
+                                        <UserCheck className="w-3 h-3 text-violet-600 shrink-0" />
                                         <span>
                                           {leadVisit.assignedToName} · {leadVisit.visitDate}
                                         </span>
@@ -1497,7 +1493,7 @@ export default function RunoLeadBuckets({
                                           href={visitMapHref}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg"
+                                          className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg"
                                         >
                                           <Navigation className="w-2.5 h-2.5" />
                                           {leadVisit.locationAddress
@@ -1511,13 +1507,13 @@ export default function RunoLeadBuckets({
                                 {activeBucket === 'site_visit' && (
                                   <div className="flex items-center gap-1 mt-1">
                                     {leadVisit &&
-                                    (leadVisit.status === 'scheduled' ||
-                                      leadVisit.status === 'rescheduled') &&
-                                    onOpenUpdateVisit ? (
+                                      (leadVisit.status === 'scheduled' ||
+                                        leadVisit.status === 'rescheduled') &&
+                                      onOpenUpdateVisit ? (
                                       <button
                                         type="button"
                                         onClick={() => onOpenUpdateVisit(leadVisit)}
-                                        className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                                        className="px-2 py-0.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-bold cursor-pointer"
                                       >
                                         Update Visit Done
                                       </button>
@@ -1526,7 +1522,7 @@ export default function RunoLeadBuckets({
                                       <button
                                         type="button"
                                         onClick={() => onOpenAssignVisit(lead, leadVisit)}
-                                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-bold cursor-pointer"
+                                        className="px-2 py-0.5 rounded-lg bg-white hover:bg-violet-50 border border-violet-200 text-violet-700 text-[10px] font-bold cursor-pointer"
                                       >
                                         {leadVisit ? 'Reassign' : 'Assign Visit'}
                                       </button>
@@ -1599,8 +1595,8 @@ export default function RunoLeadBuckets({
                                     setExpandedAudioLeadId(isAudioOpen ? null : lead.id)
                                   }
                                   className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${isAudioOpen
-                                      ? 'bg-blue-600 text-white border-blue-600'
-                                      : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+                                    ? 'bg-blue-600 text-white border-blue-600'
+                                    : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
                                     }`}
                                   title="Play Latest Recording"
                                 >

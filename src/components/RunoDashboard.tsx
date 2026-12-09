@@ -302,12 +302,12 @@ export default function RunoDashboard({
   ).length;
 
   const buckets = [
-    { key: 'fresh', label: 'Fresh', count: freshCount, color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
-    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-blue-500', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+    { key: 'fresh', label: 'Fresh', count: freshCount, color: 'bg-blue-600', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
+    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-[#0B1B3D]', text: 'text-[#0B1B3D]', bg: 'bg-slate-100/80 border-slate-300' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
-    { key: 'site', label: 'Visits', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-purple-500', text: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
-    { key: 'closed', label: 'Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-teal-500', text: 'text-teal-700', bg: 'bg-teal-50 border-teal-200' },
+    { key: 'site', label: 'Visits', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50 border-violet-200' },
+    { key: 'closed', label: 'Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-emerald-700', text: 'text-emerald-800', bg: 'bg-emerald-100/70 border-emerald-300' },
   ];
 
   const rnrBusyCount = scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
@@ -386,9 +386,9 @@ export default function RunoDashboard({
       value: remainingTarget,
       icon: <PhoneOutgoing className="w-4 h-4" />,
       iconBg: unifiedIconBg,
-      deskIconBg: 'bg-sky-50 text-sky-700 border border-sky-200/80',
-      deskPillStyle: 'bg-sky-50 text-sky-700 border-sky-200/80',
-      deskBarColor: 'bg-sky-500',
+      deskIconBg: 'bg-blue-50 text-blue-700 border border-blue-200/80',
+      deskPillStyle: 'bg-blue-50 text-blue-700 border-blue-200/80',
+      deskBarColor: 'bg-blue-500',
       cardStyle: unifiedCardStyle,
       pill: remainingTarget === 0 ? 'Done' : 'To dial',
       pillStyle: unifiedPillStyle,
@@ -421,9 +421,9 @@ export default function RunoDashboard({
       value: me.siteVisitsScheduled,
       icon: <MapPin className="w-4 h-4" />,
       iconBg: unifiedIconBg,
-      deskIconBg: 'bg-purple-50 text-purple-700 border border-purple-200/80',
-      deskPillStyle: 'bg-purple-50 text-purple-700 border-purple-200/80',
-      deskBarColor: 'bg-purple-600',
+      deskIconBg: 'bg-violet-50 text-violet-700 border border-violet-200/80',
+      deskPillStyle: 'bg-violet-50 text-violet-700 border-violet-200/80',
+      deskBarColor: 'bg-violet-600',
       cardStyle: unifiedCardStyle,
       pill:
         pendingAssignedVisitsCount > 0
@@ -547,11 +547,10 @@ export default function RunoDashboard({
                         setIsDateMenuOpen(false);
                         setIsAgentMenuOpen((o) => !o);
                       }}
-                      className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-bold border transition-all cursor-pointer max-w-[155px] sm:max-w-[210px] ${
-                        selectedAgent === 'all'
+                      className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-bold border transition-all cursor-pointer max-w-[155px] sm:max-w-[210px] ${selectedAgent === 'all'
                           ? 'bg-slate-100/90 hover:bg-slate-200/80 border-slate-200/90 text-slate-800'
                           : 'bg-blue-50 hover:bg-blue-100/80 border-blue-200 text-blue-900 shadow-2xs'
-                      }`}
+                        }`}
                     >
                       {selectedUser ? (
                         <span className="relative shrink-0">
@@ -581,9 +580,8 @@ export default function RunoDashboard({
                         </span>
                       )}
                       <ChevronDown
-                        className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
-                          isAgentMenuOpen ? 'rotate-180' : ''
-                        }`}
+                        className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${isAgentMenuOpen ? 'rotate-180' : ''
+                          }`}
                       />
                     </button>
                   );
@@ -600,11 +598,10 @@ export default function RunoDashboard({
                         setSelectedAgent('all');
                         setIsAgentMenuOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                        selectedAgent === 'all'
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${selectedAgent === 'all'
                           ? 'bg-blue-50 text-blue-700 font-bold'
                           : 'text-slate-700 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center shrink-0">
@@ -640,11 +637,10 @@ export default function RunoDashboard({
                             setSelectedAgent(emp.name);
                             setIsAgentMenuOpen(false);
                           }}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                            active
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${active
                               ? 'bg-blue-50 text-blue-700 font-bold'
                               : 'text-slate-700 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <span className="relative shrink-0">
@@ -690,8 +686,8 @@ export default function RunoDashboard({
                   type="button"
                   onClick={() => onChangeDateRange(opt.id)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${dateRange === opt.id
-                      ? 'bg-[#0B1B3D] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#0B1B3D] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
                   {opt.label}
@@ -707,7 +703,7 @@ export default function RunoDashboard({
                   setIsAgentMenuOpen(false);
                   setIsDateMenuOpen((o) => !o);
                 }}
-                className="flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#142b5c] text-white rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
+                className="flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
               >
                 <span>{activeDateOptionLabel}</span>
                 <ChevronDown
@@ -732,8 +728,8 @@ export default function RunoDashboard({
                           setIsDateMenuOpen(false);
                         }}
                         className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${active
-                            ? 'bg-blue-50 text-blue-700 font-bold'
-                            : 'text-slate-700 hover:bg-slate-50'
+                          ? 'bg-blue-50 text-blue-700 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50'
                           }`}
                       >
                         <span>{opt.label}</span>
@@ -819,10 +815,10 @@ export default function RunoDashboard({
                         : 'All synced · Tap to refresh sync'
                   }
                   className={`p-1.5 rounded-xl transition-colors cursor-pointer ${!isOnline
-                      ? 'bg-rose-500/30 text-rose-200'
-                      : pendingSyncCount > 0
-                        ? 'bg-amber-500/30 text-amber-200'
-                        : 'bg-blue-800/40 text-blue-300 hover:bg-blue-700/50'
+                    ? 'bg-rose-500/30 text-rose-200'
+                    : pendingSyncCount > 0
+                      ? 'bg-amber-500/30 text-amber-200'
+                      : 'bg-blue-800/40 text-blue-300 hover:bg-blue-700/50'
                     }`}
                 >
                   {!isOnline ? (
@@ -1004,7 +1000,7 @@ export default function RunoDashboard({
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
             <div className="flex items-center justify-between mb-3 gap-2">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5 whitespace-nowrap min-w-0">
-                <TrendingUp className="w-4 h-4 text-purple-600 shrink-0" />
+                <TrendingUp className="w-4 h-4 text-violet-600 shrink-0" />
                 <span className="truncate">Today&apos;s Follow-ups</span>
                 <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-none tabular-nums shrink-0">
                   {todayFollowUps.length}
@@ -1035,8 +1031,8 @@ export default function RunoDashboard({
                     <div
                       key={f.id}
                       className={`flex items-center justify-between p-3 rounded-2xl border gap-3 transition-colors ${isOverdue
-                          ? 'bg-rose-50/90 border-rose-200'
-                          : 'bg-slate-50 border-slate-200/80'
+                        ? 'bg-rose-50/90 border-rose-200'
+                        : 'bg-slate-50 border-slate-200/80'
                         }`}
                     >
                       <button
@@ -1073,8 +1069,8 @@ export default function RunoDashboard({
                       <div className="shrink-0 flex flex-col items-end gap-1.5">
                         <span
                           className={`text-[10px] font-bold border px-2 py-0.5 rounded-lg whitespace-nowrap ${isOverdue
-                              ? 'text-rose-700 bg-white border-rose-300'
-                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                            ? 'text-rose-700 bg-white border-rose-300'
+                            : 'text-blue-700 bg-blue-50 border-blue-200'
                             }`}
                         >
                           {isOverdue ? f.overdueLabel : f.time}
@@ -1090,8 +1086,8 @@ export default function RunoDashboard({
                           }}
                           title={`Call ${f.leadName}`}
                           className={`p-1.5 rounded-xl transition-colors cursor-pointer ${isOverdue
-                              ? 'bg-rose-600 hover:bg-rose-500'
-                              : 'bg-emerald-600 hover:bg-emerald-500'
+                            ? 'bg-rose-600 hover:bg-rose-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
                             }`}
                         >
                           <Phone className="w-3 h-3 text-white" />
@@ -1109,7 +1105,7 @@ export default function RunoDashboard({
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
               <div className="flex items-center justify-between mb-3 gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
-                  <Users className="w-4 h-4 text-teal-600 shrink-0" />
+                  <Users className="w-4 h-4 text-emerald-600 shrink-0" />
                   Employee Report
                 </h3>
                 {canViewAnalytics && (
@@ -1145,8 +1141,8 @@ export default function RunoDashboard({
                       type="button"
                       onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
                       className={`w-full text-left flex items-center gap-3 p-2.5 rounded-2xl border transition-all cursor-pointer ${isSelected
-                          ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
-                          : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100/80'
+                        ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
+                        : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100/80'
                         }`}
                     >
                       {/* Avatar */}
@@ -1178,7 +1174,7 @@ export default function RunoDashboard({
                           <span>{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} visits</span>
+                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} visits</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
@@ -1234,9 +1230,9 @@ export default function RunoDashboard({
         {/* Row 1: Hero Cockpit (4 cols) + 6 Color-Accented KPI Bento Cards (8 cols) */}
         <div className="grid grid-cols-12 gap-4 items-stretch">
           {/* Left Hero Target Cockpit */}
-          <div className="col-span-4 bg-gradient-to-br from-[#081533] via-[#0B1B3D] to-[#163472] rounded-2xl p-5 text-white relative overflow-hidden flex flex-col justify-between shadow-md">
+          <div className="col-span-4 bg-gradient-to-br from-[#08142E] via-[#0B1B3D] to-[#163168] rounded-2xl p-5 text-white relative overflow-hidden flex flex-col justify-between shadow-md">
             <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/15 rounded-full pointer-events-none" />
-            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-indigo-500/15 rounded-full pointer-events-none" />
+            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-500/15 rounded-full pointer-events-none" />
 
             {/* Top Identity + Live Presence */}
             <div className="flex items-start justify-between gap-2 relative z-10">
@@ -1365,7 +1361,7 @@ export default function RunoDashboard({
                 </div>
                 <div className="w-full bg-white/15 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="bg-gradient-to-r from-sky-400 to-blue-400 h-1.5 rounded-full transition-all duration-500"
+                    className="bg-gradient-to-r from-blue-400 to-blue-400 h-1.5 rounded-full transition-all duration-500"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -1491,8 +1487,8 @@ export default function RunoDashboard({
           <div className="col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
             <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+                <div className="w-7 h-7 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-3.5 h-3.5 text-violet-600" />
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-slate-900 text-sm">Today&apos;s Follow-ups</h3>
@@ -1522,8 +1518,8 @@ export default function RunoDashboard({
                       type="button"
                       onClick={() => setFollowUpTab(t.id)}
                       className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${followUpTab === t.id
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
                         }`}
                     >
                       {t.label}
@@ -1558,8 +1554,8 @@ export default function RunoDashboard({
                     <div
                       key={`desk-fu-${f.id}`}
                       className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border gap-3 transition-colors ${isOverdue
-                          ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
-                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/70'
+                        ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
+                        : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/70'
                         }`}
                     >
                       <button
@@ -1598,8 +1594,8 @@ export default function RunoDashboard({
                       <div className="shrink-0 flex items-center gap-1.5">
                         <span
                           className={`text-[10px] font-bold border px-2 py-1 rounded-lg whitespace-nowrap ${isOverdue
-                              ? 'text-rose-700 bg-white border-rose-300'
-                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                            ? 'text-rose-700 bg-white border-rose-300'
+                            : 'text-blue-700 bg-blue-50 border-blue-200'
                             }`}
                         >
                           {isOverdue ? f.overdueLabel : f.time}
@@ -1625,8 +1621,8 @@ export default function RunoDashboard({
                           }}
                           title={`Call ${f.leadName}`}
                           className={`px-2.5 py-1.5 rounded-lg text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${isOverdue
-                              ? 'bg-rose-600 hover:bg-rose-500'
-                              : 'bg-emerald-600 hover:bg-emerald-500'
+                            ? 'bg-rose-600 hover:bg-rose-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
                             }`}
                         >
                           <Phone className="w-3 h-3" />
@@ -1645,8 +1641,8 @@ export default function RunoDashboard({
             <div className="col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3 gap-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
-                    <Users className="w-3.5 h-3.5 text-teal-600" />
+                  <div className="w-7 h-7 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+                    <Users className="w-3.5 h-3.5 text-emerald-600" />
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900 text-sm leading-tight">Employee Report</h3>
@@ -1698,8 +1694,8 @@ export default function RunoDashboard({
                       type="button"
                       onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
                       className={`w-full text-left flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer ${isSelected
-                          ? 'bg-blue-50/90 border-blue-400 ring-1 ring-blue-300'
-                          : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/80'
+                        ? 'bg-blue-50/90 border-blue-400 ring-1 ring-blue-300'
+                        : 'bg-slate-50/80 border-slate-200/80 hover:bg-slate-100/80'
                         }`}
                     >
                       <div className="relative shrink-0">
@@ -1730,7 +1726,7 @@ export default function RunoDashboard({
                           <span className="font-semibold text-slate-700">{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-purple-700 font-semibold">· {agent.assessmentsCount} visits</span>
+                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} visits</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>

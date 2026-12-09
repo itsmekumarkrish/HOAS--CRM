@@ -9,14 +9,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        runo: {
+        hoas: {
           navy: "#0B1B3D",
-          dark: "#08132B",
-          blue: "#1E3A8A",
-          primary: "#2563EB",
-          accent: "#0EA5E9",
+          navyHover: "#163168",
+          navyDeep: "#08142E",
+          whatsapp: "#25D366",
+          whatsappHover: "#20BD5A",
           surface: "#F8FAFC",
           border: "#E2E8F0",
+          ink: "#0F172A",
+          muted: "#64748B",
         },
       },
     },

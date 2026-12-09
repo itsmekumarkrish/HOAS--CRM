@@ -264,10 +264,10 @@ export default function SiteVisitModal({
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs sm:p-4">
       <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#13295B] text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4 text-purple-300" />
+            <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-400/30 flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4 text-violet-300" />
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-sm truncate">
@@ -315,7 +315,7 @@ export default function SiteVisitModal({
                 </div>
               </div>
               {visit && (
-                <span className="text-[10px] font-bold px-2.5 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 shrink-0">
+                <span className="text-[10px] font-bold px-2.5 py-1 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 shrink-0">
                   {visit.assignedToName}
                 </span>
               )}
@@ -324,9 +324,9 @@ export default function SiteVisitModal({
             {mode === 'complete' && visit && (visit.locationAddress || visit.locationUrl) && (() => {
               const mapHref = buildVisitMapHref(visit.locationUrl, visit.locationAddress);
               return (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 flex items-center justify-between gap-2.5">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 flex items-center gap-1">
                       <MapPin className="w-3 h-3 shrink-0" />
                       Visit Location
                     </div>
@@ -339,7 +339,7 @@ export default function SiteVisitModal({
                       href={mapHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shadow-2xs"
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-2xs"
                     >
                       <Navigation className="w-3 h-3" />
                       Open Map
@@ -366,13 +366,13 @@ export default function SiteVisitModal({
                 />
 
                 {/* Date & Time Card */}
-                <div className="bg-purple-50/50 border border-purple-200/80 rounded-2xl p-3.5 space-y-3">
+                <div className="bg-violet-50/50 border border-violet-200/80 rounded-2xl p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-purple-900 uppercase tracking-wide flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-purple-600" />
+                    <span className="text-[11px] font-bold text-violet-900 uppercase tracking-wide flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-violet-600" />
                       Visit Schedule
                     </span>
-                    <span className="text-[11px] font-bold text-purple-700 bg-white border border-purple-200 px-2 py-0.5 rounded-lg">
+                    <span className="text-[11px] font-bold text-violet-700 bg-white border border-violet-200 px-2 py-0.5 rounded-lg">
                       {formatReadableDate(visitDate, todayIso, tomorrowIso)} · {formatTimeDisplay(visitTime)}
                     </span>
                   </div>
@@ -384,8 +384,8 @@ export default function SiteVisitModal({
                       onClick={() => setVisitDate(todayIso)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                         visitDate === todayIso
-                          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                          ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300'
                       }`}
                     >
                       Today
@@ -395,8 +395,8 @@ export default function SiteVisitModal({
                       onClick={() => setVisitDate(tomorrowIso)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                         visitDate === tomorrowIso
-                          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                          ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300'
                       }`}
                     >
                       Tomorrow
@@ -406,27 +406,27 @@ export default function SiteVisitModal({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="min-w-0">
                       <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
-                        <Calendar className="w-3 h-3 text-purple-600 shrink-0" />
+                        <Calendar className="w-3 h-3 text-violet-600 shrink-0" />
                         <span>Visit Date *</span>
                       </label>
                       <input
                         type="date"
                         value={visitDate}
                         onChange={(e) => setVisitDate(e.target.value)}
-                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                         required
                       />
                     </div>
                     <div className="min-w-0">
                       <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
-                        <Clock className="w-3 h-3 text-purple-600 shrink-0" />
+                        <Clock className="w-3 h-3 text-violet-600 shrink-0" />
                         <span>Visit Time *</span>
                       </label>
                       <input
                         type="time"
                         value={visitTime}
                         onChange={(e) => setVisitTime(e.target.value)}
-                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                        className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                         required
                       />
                     </div>
@@ -443,7 +443,7 @@ export default function SiteVisitModal({
                     value={propertyInterest}
                     onChange={(e) => setPropertyInterest(e.target.value)}
                     placeholder="e.g. Keyown Habitat - 3 BHK / Plot"
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                 </div>
 
@@ -451,7 +451,7 @@ export default function SiteVisitModal({
                 <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-violet-600 shrink-0" />
                       <span>Visit Location (Visible to Employee)</span>
                     </label>
                     <a
@@ -463,7 +463,7 @@ export default function SiteVisitModal({
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg shrink-0"
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg shrink-0"
                     >
                       <ExternalLink className="w-2.5 h-2.5" />
                       {sanitizeMapUrl(locationUrl) ? 'Test Link' : 'Open Google Maps'}
@@ -474,14 +474,14 @@ export default function SiteVisitModal({
                     value={locationAddress}
                     onChange={(e) => setLocationAddress(e.target.value)}
                     placeholder="Site address or landmark (e.g. Keyown Greens Main Gate)"
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                   <input
                     type="url"
                     value={locationUrl}
                     onChange={(e) => setLocationUrl(e.target.value)}
                     placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                 </div>
 
@@ -494,7 +494,7 @@ export default function SiteVisitModal({
                     value={locationNotes}
                     onChange={(e) => setLocationNotes(e.target.value)}
                     placeholder="Meeting point, gate details, customer preferences..."
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 resize-none"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 resize-none"
                   />
                 </div>
               </>
@@ -650,7 +650,7 @@ export default function SiteVisitModal({
                             ? 'What unit/plot did the client like? Budget, objections, or token update...'
                             : 'Reason customer missed / next contact plan...'
                         }
-                        className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:border-purple-500 resize-none"
+                        className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:border-violet-500 resize-none"
                       />
                     </div>
 
@@ -695,7 +695,7 @@ export default function SiteVisitModal({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold shadow-md shadow-purple-600/20 cursor-pointer transition-all"
+              className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-bold shadow-md shadow-violet-600/20 cursor-pointer transition-all"
             >
               {isSubmitting
                 ? 'Saving...'

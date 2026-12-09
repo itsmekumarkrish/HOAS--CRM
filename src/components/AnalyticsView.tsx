@@ -376,11 +376,11 @@ export default function AnalyticsView({
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2">
                     <div className="text-[10px] font-semibold text-slate-500">Visits</div>
-                    <div className="text-sm font-extrabold text-purple-700 tabular-nums">{agent.assessmentsCount}</div>
+                    <div className="text-sm font-extrabold text-violet-700 tabular-nums">{agent.assessmentsCount}</div>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2 col-span-2 sm:col-span-1">
                     <div className="text-[10px] font-semibold text-slate-500">Paid</div>
-                    <div className="text-sm font-extrabold text-teal-700 tabular-nums">{agent.paidCount}</div>
+                    <div className="text-sm font-extrabold text-emerald-700 tabular-nums">{agent.paidCount}</div>
                   </div>
                 </div>
 

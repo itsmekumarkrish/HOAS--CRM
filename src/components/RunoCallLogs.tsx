@@ -123,13 +123,13 @@ export default function RunoCallLogs({
 
   const filters: { key: CallLogFilterKey; label: string; color: string }[] = [
     { key: 'all', label: 'All', color: 'bg-slate-900 text-white' },
-    { key: 'recorded', label: 'Audio Recorded', color: 'bg-indigo-600 text-white' },
+    { key: 'recorded', label: 'Audio Recorded', color: 'bg-[#0B1B3D] text-white' },
     { key: 'connected', label: 'Connected', color: 'bg-emerald-600 text-white' },
     { key: 'not_connected', label: 'Not Connected', color: 'bg-amber-500 text-white' },
-    { key: 'incoming', label: 'Incoming', color: 'bg-teal-600 text-white' },
+    { key: 'incoming', label: 'Incoming', color: 'bg-emerald-700 text-white' },
     { key: 'outgoing', label: 'Outgoing', color: 'bg-blue-600 text-white' },
     { key: 'missed', label: 'Missed', color: 'bg-rose-500 text-white' },
-    { key: 'rnr', label: 'RNR', color: 'bg-orange-500 text-white' },
+    { key: 'rnr', label: 'RNR', color: 'bg-amber-600 text-white' },
   ];
 
   return (

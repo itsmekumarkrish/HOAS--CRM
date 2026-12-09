@@ -108,7 +108,7 @@ const ADMIN_DROPDOWN_NAV: {
     id: 'cloud',
     label: 'Backup',
     sublabel: 'Cloud sync & CRM database export',
-    icon: <Cloud className="w-4 h-4 text-sky-400" />,
+    icon: <Cloud className="w-4 h-4 text-blue-400" />,
   },
 ];
 
@@ -322,7 +322,7 @@ export default function Navbar({
 
                   {/* Dropdown Popover */}
                   {isAdminMenuOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-64 bg-[#0A1630] border border-blue-900/60 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
+                    <div className="absolute right-0 top-full mt-2 w-64 bg-[#08142E] border border-blue-900/60 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
                       <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-blue-300/70 border-b border-white/5 mb-1 flex items-center justify-between">
                         <span>{isAdmin ? 'Admin Management' : 'Manager Team Tools'}</span>
                         <span className="text-[9px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">

@@ -190,7 +190,7 @@ export default function RunoLeaderboard({
                       </span>
                     )}
                     {agent.role === 'manager' && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
                         Manager
                       </span>
                     )}
