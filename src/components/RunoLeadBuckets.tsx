@@ -897,39 +897,44 @@ export default function RunoLeadBuckets({
       {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
       <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
         {/* ── Search Bar ── */}
-        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none flex items-center gap-2 px-3 py-2.5 lg:py-2">
-          <User className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            placeholder="Search leads by name or number…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
-          />
-          {searchQuery && (
-            <button onClick={() => setSearchQuery('')} className="cursor-pointer">
-              <X className="w-4 h-4 text-slate-400" />
-            </button>
-          )}
-          {canBulkUpload && (
+        {/* ── Search + Actions Row (stacks cleanly on mobile so search isn't crushed) ── */}
+        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none p-2.5 sm:px-3 sm:py-2.5 lg:py-2 flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-1 sm:px-0 pb-2 sm:pb-0 border-b border-slate-100 sm:border-b-0">
+            <User className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search leads by name or number…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer shrink-0">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            )}
+          </div>
+          <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
+            {canBulkUpload && (
+              <button
+                type="button"
+                onClick={() => setShowBulkModal(true)}
+                title="Bulk upload leads from Google Sheets or CSV"
+                className="flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span>Bulk Upload</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setShowBulkModal(true)}
-              title="Bulk upload leads from Google Sheets or CSV"
-              className="shrink-0 flex items-center gap-1 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer transition-all"
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
-              <span className="hidden sm:inline">Bulk Upload</span>
-              <span className="sm:hidden">Sheet</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Add Lead</span>
             </button>
-          )}
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="shrink-0 flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Lead
-          </button>
+          </div>
         </div>
 
         {/* ── Bucket Tabs (horizontal scroll) ── */}
