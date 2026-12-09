@@ -31,7 +31,7 @@ export const RUNO_DISPOSITIONS: Record<
   follow_up: {
     label: 'Call Back Later / Follow-up',
     color: 'bg-blue-600 text-white',
-    badge: 'bg-slate-100 text-slate-700 border-slate-200',
+    badge: 'bg-blue-50 text-blue-700 border-blue-200',
   },
   rnr: {
     label: 'RNR (Ringing No Response)',
