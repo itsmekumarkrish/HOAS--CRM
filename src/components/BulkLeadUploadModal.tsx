@@ -250,8 +250,8 @@ export default function BulkLeadUploadModal({
                 <h3 className="font-bold text-white text-sm sm:text-base truncate">
                   Bulk Upload Leads
                 </h3>
-                <p className="text-[11px] text-blue-200/90 truncate">
-                  Import directly from Google Sheets, paste rows, or upload CSV
+                <p className="text-[11px] text-blue-200/90 leading-snug">
+                  Import from Google Sheets, paste rows, or CSV
                 </p>
               </div>
             </div>

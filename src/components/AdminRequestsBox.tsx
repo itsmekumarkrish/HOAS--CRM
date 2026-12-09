@@ -124,25 +124,26 @@ export default function AdminRequestsBox({
                 ? {
                     label: 'Invoice Sent ✓',
                     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                    accent: 'border-l-4 border-l-emerald-500 border-slate-200/90',
+                    bar: 'bg-emerald-500',
                   }
                 : req.status === 'uploaded'
                 ? {
                     label: 'Invoice Ready',
                     badge: 'bg-blue-50 text-blue-700 border-blue-200',
-                    accent: 'border-l-4 border-l-blue-500 border-slate-200/90',
+                    bar: 'bg-blue-500',
                   }
                 : {
                     label: 'Requested',
                     badge: 'bg-amber-50 text-amber-800 border-amber-200',
-                    accent: 'border-l-4 border-l-amber-500 border-slate-200/90',
+                    bar: 'bg-amber-500',
                   };
 
             return (
               <div
                 key={req.id}
-                className={`bg-white rounded-2xl border p-3.5 space-y-2.5 shadow-2xs ${statusCfg.accent}`}
+                className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 pl-4 pr-3.5 py-3.5 space-y-2.5 shadow-2xs"
               >
+                <span className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${statusCfg.bar}`} />
                 {/* Row 1: Customer Name, Amount & Status */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -248,53 +249,51 @@ export default function AdminRequestsBox({
                   className="hidden"
                 />
 
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <div className="flex items-center gap-1.5">
-                    {onUploadInvoice && (
-                      <button
-                        type="button"
-                        disabled={isUploading}
-                        onClick={() => fileInputRefs.current[req.id]?.click()}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <Upload className="w-3 h-3 text-blue-600 shrink-0" />
-                        <span className="truncate">
-                          {isUploading
-                            ? 'Uploading…'
-                            : req.invoiceUrl
-                            ? 'Replace PDF'
-                            : 'Upload Invoice'}
-                        </span>
-                      </button>
-                    )}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {onUploadInvoice && (
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={() => fileInputRefs.current[req.id]?.click()}
+                      className="flex-1 min-w-[105px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      <Upload className="w-3 h-3 text-blue-600 shrink-0" />
+                      <span>
+                        {isUploading
+                          ? 'Uploading…'
+                          : req.invoiceUrl
+                          ? 'Replace PDF'
+                          : 'Upload Invoice'}
+                      </span>
+                    </button>
+                  )}
 
-                    {req.invoiceUrl && (
-                      <a
-                        href={req.invoiceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="View Uploaded Invoice"
-                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors shrink-0"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>View</span>
-                      </a>
-                    )}
-                  </div>
+                  {req.invoiceUrl && (
+                    <a
+                      href={req.invoiceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="View Uploaded Invoice"
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span>View</span>
+                    </a>
+                  )}
 
                   {req.status !== 'sent' ? (
                     onMarkInvoiceSent && (
                       <button
                         type="button"
                         onClick={() => onMarkInvoiceSent(req.id)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                        className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Send className="w-3 h-3 shrink-0" />
                         <span>Invoice Sent</span>
                       </button>
                     )
                   ) : (
-                    <div className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold truncate">
+                    <div className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
                         {req.sentBy ? `Sent · ${req.sentBy.split(' ')[0]}` : 'Reported Sent'}
