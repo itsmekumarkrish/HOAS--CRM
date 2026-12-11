@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { Pool } from 'pg';
 import {
   AttendanceRecord,
   BreakEntry,
@@ -21,23 +22,111 @@ import {
 } from '@/lib/password';
 import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 
-type SqlClient = ReturnType<typeof neon>;
+export type SqlClient = (
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+) => Promise<Record<string, unknown>[]>;
 
 let _sql: SqlClient | null = null;
+let _sqlConnKey: string | null = null;
 let _schemaPromise: Promise<void> | null = null;
 
+const globalForPg = globalThis as typeof globalThis & {
+  __hoasPgPool?: Pool;
+  __hoasPgConnStr?: string;
+};
+
+function getConnectionString(): string | undefined {
+  const raw =
+    process.env.SUPABASE_DB_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL;
+  const trimmed = raw?.trim();
+  return trimmed || undefined;
+}
+
+function isNeonUrl(connStr: string): boolean {
+  try {
+    return new URL(connStr).hostname.toLowerCase().endsWith('.neon.tech');
+  } catch {
+    return connStr.toLowerCase().includes('.neon.tech');
+  }
+}
+
+function buildPgPoolConfig(connStr: string): {
+  connectionString: string;
+  max: number;
+  idleTimeoutMillis: number;
+  connectionTimeoutMillis: number;
+  ssl?: { rejectUnauthorized: boolean };
+} {
+  let cleanConnStr = connStr;
+  let useSsl = true;
+  try {
+    const parsed = new URL(connStr);
+    const host = parsed.hostname.toLowerCase();
+    const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || sslMode === 'disable') {
+      useSsl = false;
+    } else if (parsed.searchParams.has('sslmode')) {
+      // Let node-postgres use the explicit { rejectUnauthorized: false } object for cloud poolers
+      parsed.searchParams.delete('sslmode');
+      cleanConnStr = parsed.toString();
+    }
+  } catch {
+    // Keep raw connection string if URL parsing fails
+  }
+
+  return {
+    connectionString: cleanConnStr,
+    max: 5,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 10_000,
+    ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
+}
+
 export function hasDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+  return Boolean(getConnectionString());
 }
 
 export function getSql(): SqlClient {
-  if (!_sql) {
-    const connStr = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-    if (!connStr) {
-      throw new Error('DATABASE_URL is not configured');
-    }
-    _sql = neon(connStr);
+  const connStr = getConnectionString();
+  if (!connStr) {
+    throw new Error('DATABASE_URL is not configured');
   }
+
+  if (_sql && _sqlConnKey === connStr) {
+    return _sql;
+  }
+
+  if (isNeonUrl(connStr)) {
+    const neonFn = neon(connStr);
+    _sql = (strings, ...values) =>
+      neonFn(strings, ...values) as Promise<Record<string, unknown>[]>;
+  } else {
+    if (!globalForPg.__hoasPgPool || globalForPg.__hoasPgConnStr !== connStr) {
+      if (globalForPg.__hoasPgPool) {
+        void globalForPg.__hoasPgPool.end().catch(() => {});
+      }
+      globalForPg.__hoasPgPool = new Pool(buildPgPoolConfig(connStr));
+      globalForPg.__hoasPgConnStr = connStr;
+    }
+    const pool = globalForPg.__hoasPgPool;
+    _sql = async (strings, ...values) => {
+      let text = strings[0] ?? '';
+      const params: unknown[] = [];
+      for (let i = 0; i < values.length; i += 1) {
+        const val = values[i];
+        params.push(val === undefined ? null : val);
+        text += `$${i + 1}${strings[i + 1] ?? ''}`;
+      }
+      const res = await pool.query(text, params);
+      return res.rows as Record<string, unknown>[];
+    };
+  }
+
+  _sqlConnKey = connStr;
   return _sql;
 }
 

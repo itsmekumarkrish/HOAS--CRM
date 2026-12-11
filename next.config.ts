@@ -6,6 +6,7 @@ const APP_BUILD_ID =
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ["pg"],
   env: {
     NEXT_PUBLIC_APP_BUILD: APP_BUILD_ID,
   },
