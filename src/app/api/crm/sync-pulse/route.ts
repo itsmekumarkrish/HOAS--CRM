@@ -44,17 +44,28 @@ export async function GET(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    const [userRows, dataVersion] = await Promise.all([
-      sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
-      getDataSyncVersion(sql),
-    ]);
-
-    const users = (userRows as Record<string, unknown>[]).map(
-      auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
-    );
+    const dataVersion = await getDataSyncVersion(sql);
     const dataChanged = Number.isFinite(sinceVer) && sinceVer > 0 && dataVersion > sinceVer;
 
     if (!dataChanged) {
+      const presenceRows = (await sql`
+        SELECT id, live_status, last_seen_at, is_active
+        FROM crm_users
+        ORDER BY created_at ASC
+      `) as Record<string, unknown>[];
+
+      const userPresence = presenceRows.map((row) => ({
+        id: String(row.id),
+        liveStatus:
+          row.live_status === 'online' ||
+          row.live_status === 'calling' ||
+          row.live_status === 'idle'
+            ? row.live_status
+            : 'offline',
+        lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
+        isActive: Boolean(row.is_active),
+      }));
+
       return NextResponse.json({
         success: true,
         source: 'postgres',
@@ -62,17 +73,22 @@ export async function GET(request: Request) {
         serverNowMs: Date.now(),
         dataVersion,
         dataChanged: false,
-        users,
+        userPresence,
       });
     }
 
-    const [leadRows, callRows, attendanceRows, invoiceRows, visitRows] = await Promise.all([
+    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows] = await Promise.all([
+      sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
       sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
       sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
       sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
       sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
     ]);
+
+    const users = (userRows as Record<string, unknown>[]).map(
+      auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
+    );
 
     const calls = await hydrateCallRecordingUrls(
       (callRows as Record<string, unknown>[]).map(mapCallRow)

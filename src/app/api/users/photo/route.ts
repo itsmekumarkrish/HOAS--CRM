@@ -46,9 +46,9 @@ export async function POST(request: Request) {
       });
       photoUrl = blob.url;
     } else {
-      if (file.size > 1_500_000) {
+      if (file.size > 250_000) {
         return NextResponse.json(
-          { success: false, error: 'Profile photo exceeds 1.5MB fallback limit.' },
+          { success: false, error: 'Profile photo exceeds 250KB fallback limit.' },
           { status: 400 }
         );
       }

@@ -120,6 +120,7 @@ export default function HomePage() {
   const agentStatusRef = useRef<PresenceStatus>(agentStatus);
   agentStatusRef.current = agentStatus;
   const dataVersionRef = useRef<number>(0);
+  const lastPulseAtRef = useRef<number>(0);
 
   const [simBannerDismissed, setSimBannerDismissed] = useState(false);
 
@@ -223,6 +224,49 @@ export default function HomePage() {
           }
         }
       }
+    } else if (Array.isArray(data.userPresence) && data.userPresence.length > 0) {
+      const presenceMap = new Map<
+        string,
+        { liveStatus: PresenceStatus; lastSeenAt?: string; isActive: boolean }
+      >();
+      for (const p of data.userPresence as {
+        id: string;
+        liveStatus: PresenceStatus;
+        lastSeenAt?: string;
+        isActive: boolean;
+      }[]) {
+        if (p?.id) presenceMap.set(p.id, p);
+      }
+      setUsers((prev) => {
+        const next = prev.map((u) => {
+          const p = presenceMap.get(u.id);
+          return p
+            ? {
+                ...u,
+                liveStatus: p.liveStatus,
+                lastSeenAt: p.lastSeenAt ?? u.lastSeenAt,
+                isActive: p.isActive,
+              }
+            : u;
+        });
+        try {
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      if (activeSessionId) {
+        const mePresence = presenceMap.get(activeSessionId);
+        if (mePresence && !mePresence.isActive) {
+          setCurrentUser(null);
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+        }
+      }
     }
     if (Array.isArray(data.leads)) {
       setLeads(data.leads as Lead[]);
@@ -290,11 +334,13 @@ export default function HomePage() {
     }
   };
 
-  const syncPulseFromCloud = async () => {
+  const syncPulseFromCloud = async (force = false) => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!currentUserRef.current) return;
       if (Date.now() - lastLocalMutationAtRef.current < 4000) return;
+      if (!force && Date.now() - lastPulseAtRef.current < 8000) return;
+      lastPulseAtRef.current = Date.now();
       if (dataVersionRef.current <= 0) {
         await refreshFromCloud(currentUserRef.current?.id);
         return;
@@ -465,7 +511,7 @@ export default function HomePage() {
       if (document.visibilityState === 'visible') {
         syncPulseFromCloud();
       }
-    }, 2000);
+    }, 20000);
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
@@ -508,7 +554,7 @@ export default function HomePage() {
             : 'online';
         sendPresenceHeartbeat(current, activeUserId);
       }
-    }, 10000);
+    }, 60000);
 
     const handleVisibilityPresence = () => {
       if (document.visibilityState === 'visible') {

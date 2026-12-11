@@ -123,7 +123,13 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
   await ensureDbReady();
   const sql = getSql();
   const rows = (await sql`
-    SELECT * FROM crm_users WHERE id = ${parsed.uid} AND is_active = TRUE LIMIT 1
+    SELECT
+      id, name, username, role, avatar, target_calls, is_active, created_at,
+      live_status, last_seen_at, phone, work_sim_slot, email, designation,
+      permissions, managed_agent_ids
+    FROM crm_users
+    WHERE id = ${parsed.uid} AND is_active = TRUE
+    LIMIT 1
   `) as Record<string, unknown>[];
 
   if (!rows[0]) return null;
