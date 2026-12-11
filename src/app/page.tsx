@@ -1994,6 +1994,124 @@ export default function HomePage() {
     }
   };
 
+  const handleSetInvoiceArchived = async (requestId: string, archived: boolean) => {
+    const activeUser = currentUserRef.current;
+    lastLocalMutationAtRef.current = Date.now();
+    const nowIso = new Date().toISOString();
+    const archivedBy = activeUser?.name || 'Admin / Accounts';
+    setInvoiceRequests((prev) => {
+      const next = prev.map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              archivedAt: archived ? nowIso : undefined,
+              archivedBy: archived ? archivedBy : undefined,
+              updatedAt: nowIso,
+            }
+          : r
+      );
+      try {
+        localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    showToast(archived ? 'Cleared from Home Requests (moved to History).' : 'Restored to Home Requests.');
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: requestId, archived, archivedBy }),
+      });
+      const json = res.ok ? await res.json() : null;
+      if (json?.success && json.data) {
+        setInvoiceRequests((prev) => {
+          const next = prev.map((r) =>
+            r.id === requestId ? (json.data as InvoiceRequest) : r
+          );
+          try {
+            localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    } catch {
+      // optimistic state kept
+    }
+  };
+
+  const handleArchiveAllSentInvoices = async () => {
+    const activeUser = currentUserRef.current;
+    lastLocalMutationAtRef.current = Date.now();
+    const nowIso = new Date().toISOString();
+    const archivedBy = activeUser?.name || 'Admin / Accounts';
+    setInvoiceRequests((prev) => {
+      const next = prev.map((r) =>
+        r.status === 'sent' && !r.archivedAt
+          ? { ...r, archivedAt: nowIso, archivedBy, updatedAt: nowIso }
+          : r
+      );
+      try {
+        localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    showToast('Cleared all Sent requests to History.');
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'archive_sent' }),
+      });
+      const json = res.ok ? await res.json() : null;
+      if (json?.success && Array.isArray(json.data)) {
+        const updatedById = new Map<string, InvoiceRequest>(
+          (json.data as InvoiceRequest[]).map((r) => [r.id, r])
+        );
+        setInvoiceRequests((prev) => {
+          const next = prev.map((r) => updatedById.get(r.id) ?? r);
+          try {
+            localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    } catch {
+      // optimistic state kept
+    }
+  };
+
+  const handleDeleteInvoiceRequest = async (requestId: string) => {
+    lastLocalMutationAtRef.current = Date.now();
+    setInvoiceRequests((prev) => {
+      const next = prev.filter((r) => r.id !== requestId);
+      try {
+        localStorage.setItem(INVOICE_REQUESTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    showToast('Invoice request permanently deleted.');
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      await fetch(`/api/invoices?id=${encodeURIComponent(requestId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      // optimistic removal kept
+    }
+  };
+
   const handleTrustScoreChange = (leadId: string, trustScore: number) => {
     const safe = Math.max(0, Math.min(100, Math.round(trustScore)));
     const targetLead = leadsRef.current.find((l) => l.id === leadId);
@@ -2528,6 +2646,10 @@ export default function HomePage() {
             invoiceRequests={scopedInvoiceRequests}
             onUploadInvoice={handleUploadInvoice}
             onMarkInvoiceSent={handleMarkInvoiceSent}
+            onArchiveInvoiceRequest={(id) => handleSetInvoiceArchived(id, true)}
+            onRestoreInvoiceRequest={(id) => handleSetInvoiceArchived(id, false)}
+            onArchiveAllSentInvoices={handleArchiveAllSentInvoices}
+            onDeleteInvoiceRequest={handleDeleteInvoiceRequest}
             siteVisits={siteVisits}
             onOpenUpdateVisit={(visit) =>
               setSiteVisitModalState({ mode: 'complete', visit })

@@ -72,6 +72,10 @@ interface RunoDashboardProps {
   invoiceRequests?: InvoiceRequest[];
   onUploadInvoice?: (requestId: string, file: File, markSent?: boolean) => Promise<void> | void;
   onMarkInvoiceSent?: (requestId: string) => Promise<void> | void;
+  onArchiveInvoiceRequest?: (requestId: string) => Promise<void> | void;
+  onRestoreInvoiceRequest?: (requestId: string) => Promise<void> | void;
+  onArchiveAllSentInvoices?: () => Promise<void> | void;
+  onDeleteInvoiceRequest?: (requestId: string) => Promise<void> | void;
   siteVisits?: SiteVisit[];
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onOpenReassignVisit?: (visit: SiteVisit) => void;
@@ -99,6 +103,10 @@ export default function RunoDashboard({
   invoiceRequests = [],
   onUploadInvoice,
   onMarkInvoiceSent,
+  onArchiveInvoiceRequest,
+  onRestoreInvoiceRequest,
+  onArchiveAllSentInvoices,
+  onDeleteInvoiceRequest,
   siteVisits = [],
   onOpenUpdateVisit,
   onOpenReassignVisit,
@@ -1218,8 +1226,13 @@ export default function RunoDashboard({
         {canManageInvoices && (
           <AdminRequestsBox
             requests={invoiceRequests}
+            isAdmin={isAdmin}
             onUploadInvoice={onUploadInvoice}
             onMarkInvoiceSent={onMarkInvoiceSent}
+            onArchiveRequest={onArchiveInvoiceRequest}
+            onRestoreRequest={onRestoreInvoiceRequest}
+            onArchiveAllSent={onArchiveAllSentInvoices}
+            onDeleteRequest={onDeleteInvoiceRequest}
             onViewHistory={onViewHistory}
           />
         )}
@@ -1844,8 +1857,13 @@ export default function RunoDashboard({
             {canManageInvoices && (
               <AdminRequestsBox
                 requests={invoiceRequests}
+                isAdmin={isAdmin}
                 onUploadInvoice={onUploadInvoice}
                 onMarkInvoiceSent={onMarkInvoiceSent}
+                onArchiveRequest={onArchiveInvoiceRequest}
+                onRestoreRequest={onRestoreInvoiceRequest}
+                onArchiveAllSent={onArchiveAllSentInvoices}
+                onDeleteRequest={onDeleteInvoiceRequest}
                 onViewHistory={onViewHistory}
                 compact={showDesktopBothBottom}
               />

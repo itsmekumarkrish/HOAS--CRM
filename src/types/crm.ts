@@ -182,6 +182,8 @@ export interface InvoiceRequest {
   uploadedBy?: string;
   sentBy?: string;
   sentAt?: string;
+  archivedAt?: string;
+  archivedBy?: string;
   createdAt: string;
   updatedAt: string;
 }

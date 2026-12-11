@@ -283,6 +283,8 @@ export async function ensureDbReady(): Promise<void> {
         uploaded_by TEXT,
         sent_by TEXT,
         sent_at TIMESTAMPTZ,
+        archived_at TIMESTAMPTZ,
+        archived_by TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
@@ -318,6 +320,8 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;
     await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS payment_screenshot_url TEXT`;
     await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS payment_screenshot_name TEXT`;
+    await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`;
+    await sql`ALTER TABLE crm_invoice_requests ADD COLUMN IF NOT EXISTS archived_by TEXT`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS crm_push_subscriptions (
@@ -581,6 +585,8 @@ export function mapInvoiceRequestRow(row: Record<string, unknown>): InvoiceReque
     uploadedBy: row.uploaded_by ? String(row.uploaded_by) : undefined,
     sentBy: row.sent_by ? String(row.sent_by) : undefined,
     sentAt: row.sent_at ? new Date(String(row.sent_at)).toISOString() : undefined,
+    archivedAt: row.archived_at ? new Date(String(row.archived_at)).toISOString() : undefined,
+    archivedBy: row.archived_by ? String(row.archived_by) : undefined,
     createdAt: new Date(String(row.created_at)).toISOString(),
     updatedAt: new Date(String(row.updated_at)).toISOString(),
   };

@@ -181,6 +181,30 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
+
+    if (body.action === 'archive_sent') {
+      if (!hasDatabaseConfigured()) {
+        return NextResponse.json({ success: true, data: [] });
+      }
+      await ensureDbReady();
+      const sql = getSql();
+      const nowIso = new Date().toISOString();
+      const rows = (await sql`
+        UPDATE crm_invoice_requests
+        SET
+          archived_at = ${nowIso}::timestamptz,
+          archived_by = ${auth.user.name},
+          updated_at = ${nowIso}
+        WHERE archived_at IS NULL AND status = 'sent'
+        RETURNING *
+      `) as Record<string, unknown>[];
+      await touchDataSyncVersion(sql);
+      return NextResponse.json({
+        success: true,
+        data: rows.map(mapInvoiceRequestRow),
+      });
+    }
+
     const id = String(body.id || '');
     if (!id) {
       return NextResponse.json(
@@ -211,9 +235,12 @@ export async function PATCH(request: Request) {
     const nextUrl = hasUrl ? (body.invoiceUrl ? String(body.invoiceUrl) : null) : null;
     const hasFileName = body.invoiceFileName !== undefined;
     const nextFileName = hasFileName ? (body.invoiceFileName ? String(body.invoiceFileName) : null) : null;
+    const hasArchived = typeof body.archived === 'boolean';
+    const nextArchived = body.archived === true;
     const uploader = body.uploadedBy ? String(body.uploadedBy) : auth.user.name;
     const sender = body.sentBy ? String(body.sentBy) : auth.user.name;
     const sentAt = body.sentAt ? String(body.sentAt) : nowIso;
+    const archivedBy = body.archivedBy ? String(body.archivedBy) : auth.user.name;
 
     const rows = (await sql`
       UPDATE crm_invoice_requests
@@ -224,6 +251,16 @@ export async function PATCH(request: Request) {
         uploaded_by = CASE WHEN ${hasUrl || hasFileName} THEN ${uploader} ELSE uploaded_by END,
         sent_by = CASE WHEN ${hasStatus && nextStatus === 'sent'} THEN ${sender} ELSE sent_by END,
         sent_at = CASE WHEN ${hasStatus && nextStatus === 'sent'} THEN ${sentAt}::timestamptz ELSE sent_at END,
+        archived_at = CASE
+          WHEN ${hasArchived && nextArchived} THEN ${nowIso}::timestamptz
+          WHEN ${hasArchived && !nextArchived} THEN NULL
+          ELSE archived_at
+        END,
+        archived_by = CASE
+          WHEN ${hasArchived && nextArchived} THEN ${archivedBy}
+          WHEN ${hasArchived && !nextArchived} THEN NULL
+          ELSE archived_by
+        END,
         updated_at = ${nowIso}
       WHERE id = ${id}
       RETURNING *
@@ -256,6 +293,58 @@ export async function PATCH(request: Request) {
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update invoice request';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+    if (auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Only Admin can permanently delete invoice requests.' },
+        { status: 403 }
+      );
+    }
+
+    const url = new URL(request.url);
+    let id = url.searchParams.get('id') || '';
+    if (!id) {
+      try {
+        const body = await request.json();
+        id = String(body.id || '');
+      } catch {
+        // Ignore empty body when query param missing
+      }
+    }
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: 'Invoice request id is required.' },
+        { status: 400 }
+      );
+    }
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({ success: true, deletedId: id });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+    const deletedRows = (await sql`
+      DELETE FROM crm_invoice_requests WHERE id = ${id} RETURNING id
+    `) as { id: string }[];
+    if (!deletedRows[0]) {
+      return NextResponse.json(
+        { success: false, error: 'Invoice request not found.' },
+        { status: 404 }
+      );
+    }
+
+    await touchDataSyncVersion(sql);
+    return NextResponse.json({ success: true, deletedId: deletedRows[0].id });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to delete invoice request';
     return NextResponse.json({ success: false, error: message }, { status: 400 });
   }
 }
