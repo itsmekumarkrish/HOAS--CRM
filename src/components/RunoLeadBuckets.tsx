@@ -1172,23 +1172,28 @@ export default function RunoLeadBuckets({
           </div>
         </div>
 
-        {/* ── Bucket Tabs (horizontal scroll) ── */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+        {/* ── Bucket Tabs (Segmented Switcher) ── */}
+        <div className="flex items-center w-full overflow-x-auto no-scrollbar bg-slate-100 border border-slate-200 p-1 rounded-xl gap-0.5">
           {visibleBuckets.map((b) => {
             const isActive = activeBucket === b.key;
             return (
               <button
                 key={b.key}
+                type="button"
                 onClick={() => setActiveBucket(b.key)}
-                className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
-                  }`}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  isActive
+                    ? `${b.activeClass} shadow-xs`
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                }`}
               >
                 <span>{b.label}</span>
                 <span
-                  className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
-                    }`}
+                  className={`text-[11px] font-bold tabular-nums leading-none ${
+                    isActive ? 'opacity-90' : 'text-slate-500'
+                  }`}
                 >
-                  {bucketCounts[b.key] ?? 0}
+                  ({bucketCounts[b.key] ?? 0})
                 </span>
               </button>
             );
