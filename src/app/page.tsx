@@ -99,6 +99,7 @@ export default function HomePage() {
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRefreshingApp, setIsRefreshingApp] = useState(false);
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showPushPromptBanner, setShowPushPromptBanner] = useState(false);
   const pushPromptDismissedRef = useRef(false);
@@ -121,6 +122,21 @@ export default function HomePage() {
   agentStatusRef.current = agentStatus;
   const dataVersionRef = useRef<number>(0);
   const lastPulseAtRef = useRef<number>(0);
+  const lastNativeSyncAtRef = useRef<number>(0);
+
+  const triggerNativeCallSync = (minIntervalMs = 4000) => {
+    if (typeof window === 'undefined') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const now = Date.now();
+    if (minIntervalMs > 0 && now - lastNativeSyncAtRef.current < minIntervalMs) return;
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: { syncCallsNow?: () => void };
+    }).HoasAndroidBridge;
+    if (bridge?.syncCallsNow) {
+      lastNativeSyncAtRef.current = now;
+      bridge.syncCallsNow();
+    }
+  };
 
   const [simBannerDismissed, setSimBannerDismissed] = useState(false);
 
@@ -318,6 +334,7 @@ export default function HomePage() {
   };
 
   const refreshFromCloud = async (activeSessionId?: string | null, forceReload = false) => {
+    setIsCloudSyncing(true);
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const res = await fetch('/api/crm/bootstrap', { cache: 'no-store' });
@@ -331,6 +348,8 @@ export default function HomePage() {
       applyCloudPayload(data, activeSessionId);
     } catch {
       // fallback silently to localStorage when offline
+    } finally {
+      setIsCloudSyncing(false);
     }
   };
 
@@ -338,8 +357,8 @@ export default function HomePage() {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!currentUserRef.current) return;
-      if (Date.now() - lastLocalMutationAtRef.current < 4000) return;
-      if (!force && Date.now() - lastPulseAtRef.current < 8000) return;
+      if (!force && Date.now() - lastLocalMutationAtRef.current < 4000) return;
+      if (!force && Date.now() - lastPulseAtRef.current < 3000) return;
       lastPulseAtRef.current = Date.now();
       if (dataVersionRef.current <= 0) {
         await refreshFromCloud(currentUserRef.current?.id);
@@ -481,6 +500,35 @@ export default function HomePage() {
     (async () => {
       try {
         if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        if (activeSessionId) {
+          triggerNativeCallSync(0);
+          // Fetch session validation and cloud dataset in parallel to eliminate 2-step cold-start lag
+          const [meRes] = await Promise.all([
+            fetch('/api/auth/me', { cache: 'no-store' }),
+            refreshFromCloud(activeSessionId),
+          ]);
+          const meJson = meRes.ok ? await meRes.json().catch(() => null) : null;
+          if (meJson?.authenticated && meJson.user) {
+            const authUser = meJson.user as CRMUser;
+            authTokenRef.current = meJson.token ? String(meJson.token) : null;
+            setCurrentUser(authUser);
+            try {
+              localStorage.setItem(SESSION_STORAGE_KEY, authUser.id);
+            } catch {
+              // ignore
+            }
+            syncAndroidSession(authUser, authTokenRef.current);
+          } else if (meJson && meJson.authenticated === false) {
+            setCurrentUser(null);
+            try {
+              localStorage.removeItem(SESSION_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
+
         const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
         const meJson = meRes.ok ? await meRes.json().catch(() => null) : null;
         if (meJson?.authenticated && meJson.user) {
@@ -511,21 +559,28 @@ export default function HomePage() {
       if (document.visibilityState === 'visible') {
         syncPulseFromCloud();
       }
-    }, 20000);
+    }, 5000);
 
-    const onVisible = () => {
+    const onResumeSync = () => {
       if (document.visibilityState === 'visible') {
-        syncPulseFromCloud();
+        triggerNativeCallSync(4000);
+        void syncPulseFromCloud(true);
       }
     };
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onResumeSync);
+    window.addEventListener('focus', onResumeSync);
+    window.addEventListener('pageshow', onResumeSync);
 
     const win = window as unknown as { hoasCheckAppUpdate?: () => void };
-    win.hoasCheckAppUpdate = () => refreshFromCloud(currentUserRef.current?.id);
+    win.hoasCheckAppUpdate = () => {
+      void syncPulseFromCloud(true);
+    };
 
     return () => {
       clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', onResumeSync);
+      window.removeEventListener('focus', onResumeSync);
+      window.removeEventListener('pageshow', onResumeSync);
       delete win.hoasCheckAppUpdate;
     };
   }, []);
@@ -919,25 +974,23 @@ export default function HomePage() {
     const handleOnline = () => {
       setIsOnline(true);
       setAgentStatus('online');
+      triggerNativeCallSync(0);
       const queued = pendingSyncQueueRef.current;
       if (queued.length > 0) {
         void flushSyncQueue(queued, currentUserRef.current);
       } else {
         showToast('Back online.');
       }
+      void syncPulseFromCloud(true);
     };
     const handleOffline = () => {
       setIsOnline(false);
       showToast('You are offline. Changes will sync when reconnected.');
     };
 
-    (window as unknown as { hoasCheckAppUpdate?: () => void }).hoasCheckAppUpdate = () => {
-      void syncPulseFromCloud();
-    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
-      delete (window as unknown as { hoasCheckAppUpdate?: () => void }).hoasCheckAppUpdate;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -2482,20 +2535,24 @@ export default function HomePage() {
         onOpenProfile={() => setIsProfileOpen(true)}
         onLogout={handleLogout}
         onRefreshApp={handleRefreshApp}
-        isRefreshingApp={isRefreshingApp}
+        isRefreshingApp={isRefreshingApp || isCloudSyncing}
       />
 
-      {/* Offline / Pending Sync Banner */}
-      {(!isOnline || pendingSyncQueue.length > 0) && (
+      {/* Offline / Pending Sync / Live Startup Sync Banner */}
+      {(!isOnline || pendingSyncQueue.length > 0 || isCloudSyncing) && (
         <div
-          className={`w-full px-4 py-2 text-center text-xs font-bold ${!isOnline
+          className={`w-full px-4 py-1.5 text-center text-xs font-bold ${!isOnline
             ? 'bg-rose-600 text-white'
-            : 'bg-amber-500 text-slate-950'
+            : pendingSyncQueue.length > 0
+              ? 'bg-amber-500 text-slate-950'
+              : 'bg-blue-50 text-blue-800 border-b border-blue-200'
             }`}
         >
           {!isOnline
             ? `Offline Mode — ${pendingSyncQueue.length} pending change(s) saved locally`
-            : `Syncing ${pendingSyncQueue.length} pending item(s)…`}
+            : pendingSyncQueue.length > 0
+              ? `Syncing ${pendingSyncQueue.length} pending item(s)…`
+              : 'Syncing live CRM data…'}
         </div>
       )}
 

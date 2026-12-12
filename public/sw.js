@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hoas-crm-v5';
+const CACHE_NAME = 'hoas-crm-v6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -19,6 +19,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  // Never intercept or fall back to cached /api/* responses
+  if (reqUrl.origin === self.location.origin && reqUrl.pathname.startsWith('/api/')) {
+    return;
+  }
   // Always bypass HTTP cache for document/navigation requests so UI updates appear immediately
   if (event.request.mode === 'navigate') {
     event.respondWith(
