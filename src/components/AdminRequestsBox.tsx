@@ -9,12 +9,15 @@ import {
   Clock,
   Send,
   User,
-  History,
   Archive,
   RotateCcw,
   Trash2,
+  ChevronRight,
+  Search,
+  X,
+  History,
 } from 'lucide-react';
-import { InvoiceRequest, InvoiceRequestStatus } from '@/types/crm';
+import { InvoiceRequest } from '@/types/crm';
 
 interface AdminRequestsBoxProps {
   requests: InvoiceRequest[];
@@ -29,7 +32,8 @@ interface AdminRequestsBoxProps {
   compact?: boolean;
 }
 
-type RequestsFilter = 'all' | InvoiceRequestStatus | 'history';
+type ActiveRequestsFilter = 'all' | 'pending' | 'uploaded';
+type HistoryModalFilter = 'all' | 'cleared' | 'sent';
 
 export default function AdminRequestsBox({
   requests,
@@ -43,7 +47,10 @@ export default function AdminRequestsBox({
   onViewHistory,
   compact = false,
 }: AdminRequestsBoxProps) {
-  const [filter, setFilter] = useState<RequestsFilter>('all');
+  const [filter, setFilter] = useState<ActiveRequestsFilter>('all');
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<HistoryModalFilter>('all');
+  const [historySearch, setHistorySearch] = useState('');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -61,11 +68,27 @@ export default function AdminRequestsBox({
   const activeSentCount = activeRequests.filter((r) => r.status === 'sent').length;
   const actionNeededCount = pendingCount + uploadedCount;
 
-  const filtered = useMemo(() => {
-    if (filter === 'history') return historyRequests;
+  const filteredActive = useMemo(() => {
     if (filter === 'all') return activeRequests;
     return activeRequests.filter((r) => r.status === filter);
-  }, [activeRequests, historyRequests, filter]);
+  }, [activeRequests, filter]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return historyRequests.filter((req) => {
+      if (historyFilter === 'cleared' && !req.archivedAt) return false;
+      if (historyFilter === 'sent' && (req.status !== 'sent' || Boolean(req.archivedAt))) return false;
+      if (!q) return true;
+      return (
+        req.customerName.toLowerCase().includes(q) ||
+        req.customerPhone.toLowerCase().includes(q) ||
+        (req.customerEmail || '').toLowerCase().includes(q) ||
+        (req.paymentRef || '').toLowerCase().includes(q) ||
+        req.requestedByName.toLowerCase().includes(q) ||
+        (req.sentBy || '').toLowerCase().includes(q)
+      );
+    });
+  }, [historyRequests, historyFilter, historySearch]);
 
   const handleFileChange = async (reqId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -100,50 +123,74 @@ export default function AdminRequestsBox({
     }
   };
 
+  const formatShortDate = (iso?: string) => {
+    if (!iso) return '';
+    return new Date(iso).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  };
+
   return (
-    <div className="bg-white rounded-3xl lg:rounded-2xl border border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 flex flex-col h-full">
-      {/* Header Row */}
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-            <FileText className="w-3.5 h-3.5 text-blue-600" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-bold text-slate-900 text-sm leading-tight">Requests</h3>
-              {actionNeededCount > 0 ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold leading-none">
-                  {pendingCount > 0 ? `${pendingCount} Pending` : `${uploadedCount} To Send`}
-                </span>
-              ) : activeRequests.length > 0 ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold leading-none">
-                  All Sent ✓
-                </span>
-              ) : null}
-              {filter !== 'history' && activeSentCount > 0 && onArchiveAllSent && (
-                <button
-                  type="button"
-                  disabled={clearingAll}
-                  onClick={handleArchiveAllSentClick}
-                  title="Clear all Sent cards from Home (kept in History)"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Archive className="w-2.5 h-2.5" />
-                  {clearingAll ? 'Clearing…' : 'Clear Sent'}
-                </button>
-              )}
+    <>
+      <div className="bg-white rounded-3xl lg:rounded-2xl border border-slate-200/90 shadow-sm lg:shadow-2xs p-4 sm:p-5 lg:p-4 flex flex-col h-full">
+        {/* Header Row matching Today's Follow-ups & Employee Report */}
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
             </div>
-            <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
-              {filter === 'history'
-                ? 'Sent & Cleared Invoice History'
-                : 'Payment Invoice Requests'}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-slate-900 text-sm leading-tight">Requests</h3>
+                {actionNeededCount > 0 ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold leading-none">
+                    {pendingCount > 0 ? `${pendingCount} Pending` : `${uploadedCount} To Send`}
+                  </span>
+                ) : activeRequests.length > 0 ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold leading-none">
+                    All Sent ✓
+                  </span>
+                ) : null}
+                {activeSentCount > 0 && onArchiveAllSent && (
+                  <button
+                    type="button"
+                    disabled={clearingAll}
+                    onClick={handleArchiveAllSentClick}
+                    title="Clear all Sent cards from Home (kept in History)"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Archive className="w-2.5 h-2.5" />
+                    {clearingAll ? 'Clearing…' : 'Clear Sent'}
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
+                Payment Invoice Requests
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDeleteId(null);
+              setIsHistoryOpen(true);
+            }}
+            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer shrink-0 pt-0.5 whitespace-nowrap"
+          >
+            <span>History{historyRequests.length > 0 ? ` (${historyRequests.length})` : ''}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        {(requests.length > 0 || filter === 'history') && (
+        {/* Compact 3-pill Active Queue Filter */}
+        <div className="mb-3">
           <div className="inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/60 overflow-x-auto max-w-full">
-            {(['all', 'pending', 'uploaded', 'sent'] as const).map((key) => {
+            {(['all', 'pending', 'uploaded'] as const).map((key) => {
               const count =
                 key === 'all'
                   ? activeRequests.length
@@ -166,344 +213,511 @@ export default function AdminRequestsBox({
                     ? 'Pending'
                     : key === 'uploaded'
                     ? 'Uploaded'
-                    : key === 'sent'
-                    ? 'Sent'
                     : 'All'}{' '}
                   <span className="opacity-75">({count})</span>
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmDeleteId(null);
-                setFilter('history');
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap ${
-                filter === 'history'
-                  ? 'bg-[#0B1B3D] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <History className="w-3 h-3 shrink-0" />
-              History <span className="opacity-75">({historyRequests.length})</span>
-            </button>
+          </div>
+        </div>
+
+        {filteredActive.length === 0 ? (
+          <div className="text-center py-6 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+            No pending invoice requests.
+          </div>
+        ) : (
+          <div className={`grid grid-cols-1 ${compact ? '' : 'lg:grid-cols-2'} gap-3`}>
+            {filteredActive.map((req) => {
+              const isUploading = uploadingId === req.id;
+              const isBusy = busyId === req.id;
+              const isConfirmingDelete = confirmDeleteId === req.id;
+              const statusCfg =
+                req.status === 'sent'
+                  ? {
+                      label: 'Invoice Sent ✓',
+                      badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                      bar: 'bg-emerald-500',
+                    }
+                  : req.status === 'uploaded'
+                  ? {
+                      label: 'Invoice Ready',
+                      badge: 'bg-blue-50 text-blue-700 border-blue-200',
+                      bar: 'bg-blue-500',
+                    }
+                  : {
+                      label: 'Requested',
+                      badge: 'bg-amber-50 text-amber-800 border-amber-200',
+                      bar: 'bg-amber-500',
+                    };
+
+              return (
+                <div
+                  key={req.id}
+                  className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 pl-4 pr-3.5 py-3.5 space-y-2.5 shadow-2xs"
+                >
+                  <span className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${statusCfg.bar}`} />
+                  {/* Row 1: Customer Name, Amount & Status */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onViewHistory?.({
+                              name: req.customerName,
+                              phone: req.customerPhone,
+                            })
+                          }
+                          className="font-bold text-slate-900 hover:text-blue-600 text-sm truncate cursor-pointer"
+                        >
+                          {req.customerName}
+                        </button>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                          {req.amountLabel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono font-semibold text-slate-700">
+                          {req.customerPhone}
+                        </span>
+                        {req.customerEmail && (
+                          <>
+                            <span className="text-slate-300">·</span>
+                            <span className="truncate max-w-[180px]">{req.customerEmail}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${statusCfg.badge}`}
+                    >
+                      {statusCfg.label}
+                    </span>
+                  </div>
+
+                  {/* Row 2: Compact Meta + Payment Proof Box */}
+                  <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-2.5 py-2 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 flex-wrap">
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                        <User className="w-3 h-3 text-slate-400 shrink-0" />
+                        By {req.requestedByName}
+                      </span>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                        {formatShortDate(req.createdAt)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 flex-wrap">
+                      <div className="min-w-0">
+                        <span className="text-[10px] text-slate-500 font-semibold">Ref / UTR: </span>
+                        {req.paymentRef ? (
+                          <span className="font-mono font-bold text-blue-700 text-[11px] break-all">
+                            {req.paymentRef}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">Not entered</span>
+                        )}
+                      </div>
+
+                      {req.paymentScreenshotUrl ? (
+                        <a
+                          href={req.paymentScreenshotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-bold shrink-0"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5" />
+                          Screenshot
+                        </a>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic shrink-0">
+                          No screenshot
+                        </span>
+                      )}
+                    </div>
+
+                    {req.notes && (
+                      <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
+                        {req.notes}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Row 3: Full-Width Balanced Accounts Actions */}
+                  <input
+                    ref={(el) => {
+                      fileInputRefs.current[req.id] = el;
+                    }}
+                    type="file"
+                    accept="application/pdf,image/*"
+                    onChange={(e) => handleFileChange(req.id, e)}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {onUploadInvoice && (
+                      <button
+                        type="button"
+                        disabled={isUploading}
+                        onClick={() => fileInputRefs.current[req.id]?.click()}
+                        className="flex-1 min-w-[105px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        <Upload className="w-3 h-3 text-blue-600 shrink-0" />
+                        <span>
+                          {isUploading
+                            ? 'Uploading…'
+                            : req.invoiceUrl
+                            ? 'Replace PDF'
+                            : 'Upload Invoice'}
+                        </span>
+                      </button>
+                    )}
+
+                    {req.invoiceUrl && (
+                      <a
+                        href={req.invoiceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="View Uploaded Invoice"
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors shrink-0 whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                        <span>View</span>
+                      </a>
+                    )}
+
+                    {req.status !== 'sent' ? (
+                      onMarkInvoiceSent && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkInvoiceSent(req.id)}
+                          className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Send className="w-3 h-3 shrink-0" />
+                          <span>Invoice Sent</span>
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        <div className="flex-1 min-w-[100px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {req.sentBy ? `Sent · ${req.sentBy.split(' ')[0]}` : 'Reported Sent'}
+                          </span>
+                        </div>
+                        {onArchiveRequest && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleActionWithBusy(req.id, onArchiveRequest)}
+                            title="Clear card from Home (stays in History)"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Archive className="w-3 h-3 shrink-0" />
+                            <span>{isBusy ? 'Clearing…' : 'Clear'}</span>
+                          </button>
+                        )}
+                      </>
+                    )}
+
+                    {isAdmin && onDeleteRequest && (
+                      isConfirmingDelete ? (
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleActionWithBusy(req.id, onDeleteRequest)}
+                            className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {isBusy ? 'Deleting…' : 'Confirm'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(req.id)}
+                          title="Delete request (Admin)"
+                          className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="text-center py-6 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
-          {filter === 'history' ? (
-            'No sent or cleared invoice requests in history yet.'
-          ) : requests.length === 0 ? (
-            'No invoice requests yet. Employees can request an invoice from the Paid tab.'
-          ) : activeRequests.length === 0 ? (
-            <div className="space-y-1.5">
-              <p>All caught up — no pending invoice requests on Home.</p>
-              {historyRequests.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFilter('history')}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-                >
-                  <History className="w-3 h-3" />
-                  View Invoice History ({historyRequests.length})
-                </button>
-              )}
-            </div>
-          ) : (
-            'No requests in this filter.'
-          )}
-        </div>
-      ) : (
-        <div className={`grid grid-cols-1 ${compact ? '' : 'lg:grid-cols-2'} gap-3`}>
-          {filtered.map((req) => {
-            const isUploading = uploadingId === req.id;
-            const isBusy = busyId === req.id;
-            const isArchived = Boolean(req.archivedAt);
-            const isConfirmingDelete = confirmDeleteId === req.id;
-            const statusCfg = isArchived
-              ? {
-                  label: 'Cleared · Sent',
-                  badge: 'bg-slate-100 text-slate-700 border-slate-200',
-                  bar: 'bg-slate-400',
-                }
-              : req.status === 'sent'
-              ? {
-                  label: 'Invoice Sent ✓',
-                  badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                  bar: 'bg-emerald-500',
-                }
-              : req.status === 'uploaded'
-              ? {
-                  label: 'Invoice Ready',
-                  badge: 'bg-blue-50 text-blue-700 border-blue-200',
-                  bar: 'bg-blue-500',
-                }
-              : {
-                  label: 'Requested',
-                  badge: 'bg-amber-50 text-amber-800 border-amber-200',
-                  bar: 'bg-amber-500',
-                };
-
-            return (
-              <div
-                key={req.id}
-                className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 pl-4 pr-3.5 py-3.5 space-y-2.5 shadow-2xs"
-              >
-                <span className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${statusCfg.bar}`} />
-                {/* Row 1: Customer Name, Amount & Status */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onViewHistory?.({
-                            name: req.customerName,
-                            phone: req.customerPhone,
-                          })
-                        }
-                        className="font-bold text-slate-900 hover:text-blue-600 text-sm truncate cursor-pointer"
-                      >
-                        {req.customerName}
-                      </button>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        {req.amountLabel}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono font-semibold text-slate-700">
-                        {req.customerPhone}
-                      </span>
-                      {req.customerEmail && (
-                        <>
-                          <span className="text-slate-300">·</span>
-                          <span className="truncate max-w-[180px]">{req.customerEmail}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <span
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${statusCfg.badge}`}
-                  >
-                    {statusCfg.label}
-                  </span>
+      {/* Dedicated Invoice History Modal */}
+      {isHistoryOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => {
+            setConfirmDeleteId(null);
+            setIsHistoryOpen(false);
+          }}
+        >
+          <div
+            className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-4 bg-[#0B1B3D] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                  <History className="w-4 h-4 text-blue-300" />
                 </div>
-
-                {/* Row 2: Compact Meta + Payment Proof Box */}
-                <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-2.5 py-2 space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 flex-wrap">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                      <User className="w-3 h-3 text-slate-400 shrink-0" />
-                      By {req.requestedByName}
-                    </span>
-                    <span className="inline-flex items-center gap-1 shrink-0">
-                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                      {new Date(req.createdAt).toLocaleString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: true,
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 flex-wrap">
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-slate-500 font-semibold">Ref / UTR: </span>
-                      {req.paymentRef ? (
-                        <span className="font-mono font-bold text-blue-700 text-[11px] break-all">
-                          {req.paymentRef}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 italic">Not entered</span>
-                      )}
-                    </div>
-
-                    {req.paymentScreenshotUrl ? (
-                      <a
-                        href={req.paymentScreenshotUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-bold shrink-0"
-                      >
-                        <ExternalLink className="w-2.5 h-2.5" />
-                        Screenshot
-                      </a>
-                    ) : (
-                      <span className="text-[10px] text-slate-400 italic shrink-0">
-                        No screenshot
-                      </span>
-                    )}
-                  </div>
-
-                  {(req.sentAt || req.archivedAt) && filter === 'history' && (
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 text-[10px] text-slate-500 flex-wrap">
-                      {req.sentAt && (
-                        <span>
-                          Sent{' '}
-                          {new Date(req.sentAt).toLocaleString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true,
-                          })}
-                          {req.sentBy ? ` by ${req.sentBy.split(' ')[0]}` : ''}
-                        </span>
-                      )}
-                      {req.archivedAt && (
-                        <span>
-                          Cleared{' '}
-                          {new Date(req.archivedAt).toLocaleString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true,
-                          })}
-                          {req.archivedBy ? ` by ${req.archivedBy.split(' ')[0]}` : ''}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {req.notes && (
-                    <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
-                      {req.notes}
-                    </div>
-                  )}
-                </div>
-
-                {/* Row 3: Full-Width Balanced Accounts Actions */}
-                <input
-                  ref={(el) => {
-                    fileInputRefs.current[req.id] = el;
-                  }}
-                  type="file"
-                  accept="application/pdf,image/*"
-                  onChange={(e) => handleFileChange(req.id, e)}
-                  className="hidden"
-                />
-
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  {onUploadInvoice && !isArchived && (
-                    <button
-                      type="button"
-                      disabled={isUploading}
-                      onClick={() => fileInputRefs.current[req.id]?.click()}
-                      className="flex-1 min-w-[105px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                    >
-                      <Upload className="w-3 h-3 text-blue-600 shrink-0" />
-                      <span>
-                        {isUploading
-                          ? 'Uploading…'
-                          : req.invoiceUrl
-                          ? 'Replace PDF'
-                          : 'Upload Invoice'}
-                      </span>
-                    </button>
-                  )}
-
-                  {req.invoiceUrl && (
-                    <a
-                      href={req.invoiceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="View Uploaded Invoice"
-                      className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors shrink-0 whitespace-nowrap"
-                    >
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span>View</span>
-                    </a>
-                  )}
-
-                  {req.status !== 'sent' ? (
-                    onMarkInvoiceSent && (
-                      <button
-                        type="button"
-                        onClick={() => onMarkInvoiceSent(req.id)}
-                        className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Send className="w-3 h-3 shrink-0" />
-                        <span>Invoice Sent</span>
-                      </button>
-                    )
-                  ) : !isArchived ? (
-                    <>
-                      <div className="flex-1 min-w-[100px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          {req.sentBy ? `Sent · ${req.sentBy.split(' ')[0]}` : 'Reported Sent'}
-                        </span>
-                      </div>
-                      {onArchiveRequest && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleActionWithBusy(req.id, onArchiveRequest)}
-                          title="Clear card from Home (stays in History)"
-                          className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
-                        >
-                          <Archive className="w-3 h-3 shrink-0" />
-                          <span>{isBusy ? 'Clearing…' : 'Clear'}</span>
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    onRestoreRequest && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleActionWithBusy(req.id, onRestoreRequest)}
-                        title="Move back to active Requests"
-                        className="flex-1 min-w-[100px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                      >
-                        <RotateCcw className="w-3 h-3 shrink-0" />
-                        <span>{isBusy ? 'Restoring…' : 'Restore'}</span>
-                      </button>
-                    )
-                  )}
-
-                  {isAdmin && onDeleteRequest && (
-                    isConfirmingDelete ? (
-                      <div className="inline-flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleActionWithBusy(req.id, onDeleteRequest)}
-                          className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        >
-                          {isBusy ? 'Deleting…' : 'Confirm Delete'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(req.id)}
-                        title="Permanently delete request (Admin)"
-                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 transition-colors cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )
-                  )}
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base leading-tight">
+                    Invoice Requests History
+                  </h3>
+                  <p className="text-[11px] text-blue-200/80 leading-tight mt-0.5">
+                    All sent &amp; cleared payment invoice records ({historyRequests.length})
+                  </p>
                 </div>
               </div>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  setIsHistoryOpen(false);
+                }}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                aria-label="Close invoice history"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Search & Filter Strip */}
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="Search customer, phone, UTR, or staff…"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="inline-flex items-center bg-white p-0.5 rounded-xl border border-slate-200 shrink-0 self-start sm:self-auto">
+                {(['all', 'cleared', 'sent'] as const).map((key) => {
+                  const count =
+                    key === 'all'
+                      ? historyRequests.length
+                      : key === 'cleared'
+                      ? historyRequests.filter((r) => Boolean(r.archivedAt)).length
+                      : historyRequests.filter((r) => r.status === 'sent' && !r.archivedAt).length;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setHistoryFilter(key)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                        historyFilter === key
+                          ? 'bg-[#0B1B3D] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {key === 'all' ? 'All' : key === 'cleared' ? 'Cleared' : 'Active Sent'} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* History List */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+              {filteredHistory.length === 0 ? (
+                <div className="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                  {historyRequests.length === 0
+                    ? 'No sent or cleared invoice requests yet.'
+                    : 'No matching invoice history found.'}
+                </div>
+              ) : (
+                filteredHistory.map((req) => {
+                  const isBusy = busyId === req.id;
+                  const isArchived = Boolean(req.archivedAt);
+                  const isConfirmingDelete = confirmDeleteId === req.id;
+
+                  return (
+                    <div
+                      key={req.id}
+                      className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsHistoryOpen(false);
+                                onViewHistory?.({
+                                  name: req.customerName,
+                                  phone: req.customerPhone,
+                                });
+                              }}
+                              className="font-bold text-slate-900 hover:text-blue-600 text-sm cursor-pointer truncate"
+                            >
+                              {req.customerName}
+                            </button>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                              {req.amountLabel}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-semibold text-slate-700">
+                              {req.customerPhone}
+                            </span>
+                            {req.customerEmail && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span className="truncate max-w-[200px]">{req.customerEmail}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${
+                            isArchived
+                              ? 'bg-slate-100 text-slate-700 border-slate-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {isArchived ? 'Cleared · Sent' : 'Invoice Sent ✓'}
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 flex-wrap">
+                          <span>
+                            Requested by <strong className="text-slate-700">{req.requestedByName}</strong> ·{' '}
+                            {formatShortDate(req.createdAt)}
+                          </span>
+                          {req.sentAt && (
+                            <span>
+                              Sent {formatShortDate(req.sentAt)}
+                              {req.sentBy ? ` by ${req.sentBy.split(' ')[0]}` : ''}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 flex-wrap">
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-500 font-semibold">Ref / UTR: </span>
+                            {req.paymentRef ? (
+                              <span className="font-mono font-bold text-blue-700 break-all">
+                                {req.paymentRef}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 italic">Not entered</span>
+                            )}
+                          </div>
+                          {req.archivedAt && (
+                            <span className="text-[10px] text-slate-500">
+                              Cleared {formatShortDate(req.archivedAt)}
+                              {req.archivedBy ? ` by ${req.archivedBy.split(' ')[0]}` : ''}
+                            </span>
+                          )}
+                        </div>
+
+                        {req.notes && (
+                          <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
+                            {req.notes}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {req.paymentScreenshotUrl && (
+                          <a
+                            href={req.paymentScreenshotUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Screenshot
+                          </a>
+                        )}
+
+                        {req.invoiceUrl && (
+                          <a
+                            href={req.invoiceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            View Invoice
+                          </a>
+                        )}
+
+                        {isArchived && onRestoreRequest && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleActionWithBusy(req.id, onRestoreRequest)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            {isBusy ? 'Restoring…' : 'Restore to Home'}
+                          </button>
+                        )}
+
+                        {isAdmin && onDeleteRequest && (
+                          isConfirmingDelete ? (
+                            <div className="inline-flex items-center gap-1 ml-auto">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleActionWithBusy(req.id, onDeleteRequest)}
+                                className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                {isBusy ? 'Deleting…' : 'Confirm Delete'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(req.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-[11px] font-bold cursor-pointer ml-auto"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Delete
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
