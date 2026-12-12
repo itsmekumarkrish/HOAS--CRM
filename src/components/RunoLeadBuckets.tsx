@@ -271,7 +271,7 @@ function LeadCard({
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       {/* Cloud Blue Light Header: Name, Phone, Call Count & Owner */}
-      <div className="bg-blue-50/90 text-slate-900 border-b border-blue-100 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+      <div className="bg-blue-50/90 text-slate-900 border-b border-blue-100 px-3 py-2 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
@@ -344,7 +344,7 @@ function LeadCard({
       </div>
 
       {/* White Lower Body: Stage, Trust, Notes & Actions */}
-      <div className="p-3.5 space-y-2.5">
+      <div className="p-2.5 sm:p-3 space-y-2">
         {/* Row 1: Stage + Source badges + Trust Score */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -990,34 +990,33 @@ export default function RunoLeadBuckets({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
-      {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
-      <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
-        {/* ── Search Bar ── */}
-        {/* ── Search + Actions Row (stacks cleanly on mobile so search isn't crushed) ── */}
-        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none p-2.5 sm:px-3 sm:py-2.5 lg:py-2 flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0 px-1 sm:px-0 pb-2 sm:pb-0 border-b border-slate-100 sm:border-b-0">
-            <User className="w-4 h-4 text-slate-400 shrink-0" />
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-2.5 sm:space-y-3 pb-6">
+      {/* ── Compact Search & Pipeline Filter Bar ── */}
+      <div className="space-y-2 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3">
+        {/* ── Search + Compact Actions Row ── */}
+        <div className="bg-white lg:bg-slate-50 rounded-xl border border-slate-200/90 shadow-2xs lg:shadow-none p-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-50 lg:bg-white border border-slate-200/70">
+            <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <input
               type="text"
               placeholder="Search leads by name or number…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+              className="min-w-0 flex-1 text-xs sm:text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
             />
             {searchQuery && (
               <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer shrink-0">
-                <X className="w-4 h-4 text-slate-400" />
+                <X className="w-3.5 h-3.5 text-slate-400" />
               </button>
             )}
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {showAgentFilter && (
-              <div className="relative" ref={agentMenuRef}>
+              <div className="relative flex-1 sm:flex-none min-w-0" ref={agentMenuRef}>
                 <button
                   type="button"
                   onClick={() => setIsAgentMenuOpen((o) => !o)}
-                  className={`w-full sm:w-auto flex items-center justify-between gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  className={`w-full sm:w-auto h-8 flex items-center justify-between gap-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                     agentFilter !== 'all'
                       ? 'bg-blue-50 border-blue-300 text-blue-800'
                       : 'bg-slate-50 lg:bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -1025,7 +1024,7 @@ export default function RunoLeadBuckets({
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate max-w-[160px]">
+                    <span className="truncate max-w-[120px] sm:max-w-[150px]">
                       {agentFilter === 'all'
                         ? 'All Agents'
                         : agentFilter === '__unassigned__'
@@ -1148,32 +1147,34 @@ export default function RunoLeadBuckets({
               </div>
             )}
 
-            <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
+            <div className="flex items-center gap-1.5 shrink-0">
               {canBulkUpload && (
                 <button
                   type="button"
                   onClick={() => setShowBulkModal(true)}
                   title="Bulk upload leads from Google Sheets or CSV"
-                  className="flex items-center justify-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                  className="h-8 flex items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold px-2.5 rounded-lg cursor-pointer transition-all whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>Bulk Upload</span>
+                  <span className="sm:hidden">Bulk</span>
+                  <span className="hidden sm:inline">Bulk Upload</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                className="h-8 flex items-center justify-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 sm:px-3 rounded-lg cursor-pointer transition-all whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>Add Lead</span>
+                <span className="sm:hidden">Lead</span>
+                <span className="hidden sm:inline">Add Lead</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* ── Bucket Tabs (Segmented Switcher) ── */}
-        <div className="flex items-center w-full overflow-x-auto no-scrollbar bg-slate-100 border border-slate-200 p-1 rounded-xl gap-0.5">
+        {/* ── Bucket Tabs (Compact Segmented Switcher) ── */}
+        <div className="flex items-center w-full overflow-x-auto no-scrollbar bg-slate-100 border border-slate-200 p-0.5 rounded-xl gap-0.5">
           {visibleBuckets.map((b) => {
             const isActive = activeBucket === b.key;
             return (
@@ -1181,7 +1182,7 @@ export default function RunoLeadBuckets({
                 key={b.key}
                 type="button"
                 onClick={() => setActiveBucket(b.key)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? `${b.activeClass} shadow-xs`
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
@@ -1189,7 +1190,7 @@ export default function RunoLeadBuckets({
               >
                 <span>{b.label}</span>
                 <span
-                  className={`text-[11px] font-bold tabular-nums leading-none ${
+                  className={`text-[10px] sm:text-[11px] font-bold tabular-nums leading-none ${
                     isActive ? 'opacity-90' : 'text-slate-500'
                   }`}
                 >
@@ -1329,8 +1330,8 @@ export default function RunoLeadBuckets({
         </div>
       ) : (
         <>
-          {/* Mobile & Tablet Lead Cards (Unchanged) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
+          {/* Mobile & Tablet Lead Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:hidden">
             {filteredLeads.map((lead) => {
               const leadPhoneKey = normalizePhone10(lead.phone);
               const leadCalls = leadPhoneKey
