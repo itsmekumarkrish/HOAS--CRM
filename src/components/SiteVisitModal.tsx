@@ -264,20 +264,20 @@ export default function SiteVisitModal({
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs sm:p-4">
       <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="bg-blue-50 border-b border-blue-200 text-slate-900 px-5 py-4 flex items-center justify-between shrink-0">
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-white border border-blue-200 flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4 text-blue-600" />
+            <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-400/30 flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4 text-violet-300" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-sm text-slate-900 truncate">
+              <h3 className="font-bold text-sm truncate">
                 {mode === 'assign'
                   ? visit
                     ? 'Reassign / Edit Site Visit'
                     : 'Schedule & Assign Site Visit'
                   : 'Update Site Visit Status'}
               </h3>
-              <p className="text-[11px] text-blue-700 truncate font-medium">
+              <p className="text-[11px] text-blue-200/90 truncate">
                 {mode === 'assign'
                   ? 'Assignee gets an instant phone alert & visit alarm'
                   : 'Log client feedback & notify Admin immediately'}
@@ -287,7 +287,7 @@ export default function SiteVisitModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 cursor-pointer shrink-0 transition-colors"
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer shrink-0 transition-colors"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -304,7 +304,7 @@ export default function SiteVisitModal({
                   name={customerName || 'Client'}
                   avatar={(customerName || 'CL').trim().slice(0, 2).toUpperCase()}
                   sizeClass="w-9 h-9 text-xs"
-                  fallbackClass="bg-blue-600 text-white"
+                  fallbackClass="bg-[#0B1B3D] text-white"
                 />
                 <div className="min-w-0">
                   <div className="font-bold text-slate-900 text-sm truncate">{customerName}</div>

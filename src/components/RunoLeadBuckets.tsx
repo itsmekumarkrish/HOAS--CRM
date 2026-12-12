@@ -72,10 +72,10 @@ const BUCKETS: BucketConfig[] = [
   {
     key: 'followup',
     label: 'Follow-up Today',
-    activeClass: 'bg-sky-700 text-white shadow-xs',
-    inactiveClass: 'bg-white text-sky-700 border border-sky-200 hover:bg-sky-50',
-    activeBadge: 'bg-white text-sky-700 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-sky-50 text-sky-700 border border-sky-200 font-bold',
+    activeClass: 'bg-[#0B1B3D] text-white shadow-xs',
+    inactiveClass: 'bg-white text-[#0B1B3D] border border-slate-300 hover:bg-slate-50',
+    activeBadge: 'bg-white text-[#0B1B3D] border border-white/90 shadow-2xs font-black',
+    inactiveBadge: 'bg-slate-100 text-[#0B1B3D] border border-slate-300 font-bold',
     emptyMsg: 'No follow-ups scheduled for today.',
   },
   {
@@ -270,8 +270,8 @@ function LeadCard({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      {/* Cloud Blue Light Header: Name, Phone, Call Count & Owner */}
-      <div className="bg-blue-50/90 text-slate-900 border-b border-blue-100 px-3 py-2 flex items-center justify-between gap-2">
+      {/* Navy Top Banner (Option D): Name, Phone, Call Count & Owner */}
+      <div className="bg-[#0B1B3D] text-white px-3.5 py-2.5 flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
@@ -279,23 +279,23 @@ function LeadCard({
           title="View 1st, 2nd, 3rd call history"
         >
           <div className="flex items-center gap-1.5">
-            <span className="font-bold text-slate-900 group-hover:text-blue-700 text-sm truncate transition-colors">
+            <span className="font-bold text-white group-hover:text-blue-200 text-sm truncate transition-colors">
               {lead.name}
             </span>
             {lead.disposition === 'interested_hot' && (
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
             )}
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-600 flex-wrap">
-            <span className="font-mono font-semibold text-slate-700">{lead.phone}</span>
-            <span className="text-slate-300">·</span>
-            <span className="font-bold text-blue-700">
+          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-blue-200 flex-wrap">
+            <span className="font-mono font-semibold">{lead.phone}</span>
+            <span className="text-blue-400/70">·</span>
+            <span className="font-bold text-blue-100">
               {totalCallCount} {totalCallCount === 1 ? 'call' : 'calls'}
             </span>
             {lead.lastCallTimestamp && (
               <>
-                <span className="text-slate-300">·</span>
-                <span className="text-slate-500 text-[10px]">
+                <span className="text-blue-400/70">·</span>
+                <span className="text-slate-300 text-[10px]">
                   {new Date(lead.lastCallTimestamp).toLocaleString('en-IN', {
                     day: '2-digit',
                     month: 'short',
@@ -317,7 +317,7 @@ function LeadCard({
                 if (e.target.value) onReassignLead(lead.id, e.target.value);
               }}
               aria-label={`Reassign ${lead.name}`}
-              className="text-[11px] font-semibold text-blue-700 bg-white border border-blue-200 rounded-lg px-2 py-1 outline-none cursor-pointer max-w-[100px] shadow-2xs"
+              className="text-[11px] font-semibold text-white bg-[#163168] border border-white/15 rounded-lg px-2 py-1 outline-none cursor-pointer max-w-[100px]"
             >
               {!teamUsers.some(
                 (u) => u.name.toLowerCase() === (lead.assignedAgent || '').toLowerCase()
@@ -335,7 +335,7 @@ function LeadCard({
             </select>
           ) : (
             lead.assignedAgent && (
-              <span className="inline-block text-[11px] font-semibold text-blue-700 bg-white border border-blue-200 rounded-lg px-2 py-1 shadow-2xs">
+              <span className="inline-block text-[11px] font-semibold text-white bg-[#163168] border border-white/15 rounded-lg px-2 py-1">
                 {lead.assignedAgent.split(' ')[0]}
               </span>
             )
@@ -344,7 +344,7 @@ function LeadCard({
       </div>
 
       {/* White Lower Body: Stage, Trust, Notes & Actions */}
-      <div className="p-2.5 sm:p-3 space-y-2">
+      <div className="p-3.5 space-y-2.5">
         {/* Row 1: Stage + Source badges + Trust Score */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -508,7 +508,7 @@ function LeadCard({
                   <button
                     type="button"
                     onClick={() => onOpenInvoiceModal(lead)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white transition-colors cursor-pointer"
                   >
                     <FileText className="w-3 h-3" />
                     Request Invoice
@@ -639,7 +639,7 @@ function LeadCard({
                     onTrustScoreChange(lead.id, committed);
                   }
                 }}
-                className="w-full accent-blue-600 cursor-pointer h-1.5"
+                className="w-full accent-[#0B1B3D] cursor-pointer h-1.5"
               />
               <div className="flex items-center gap-1 flex-wrap">
                 {[0, 20, 40, 60, 80, 100].map((val) => {
@@ -653,7 +653,7 @@ function LeadCard({
                         onTrustScoreChange(lead.id, val);
                       }}
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${active
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                     >
@@ -990,33 +990,34 @@ export default function RunoLeadBuckets({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-2.5 sm:space-y-3 pb-6">
-      {/* ── Compact Search & Pipeline Filter Bar ── */}
-      <div className="space-y-2 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3">
-        {/* ── Search + Compact Actions Row ── */}
-        <div className="bg-white lg:bg-slate-50 rounded-xl border border-slate-200/90 shadow-2xs lg:shadow-none p-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-50 lg:bg-white border border-slate-200/70">
-            <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
+      {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
+      <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
+        {/* ── Search Bar ── */}
+        {/* ── Search + Actions Row (stacks cleanly on mobile so search isn't crushed) ── */}
+        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none p-2.5 sm:px-3 sm:py-2.5 lg:py-2 flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-1 sm:px-0 pb-2 sm:pb-0 border-b border-slate-100 sm:border-b-0">
+            <User className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
               placeholder="Search leads by name or number…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-w-0 flex-1 text-xs sm:text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+              className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
             />
             {searchQuery && (
               <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer shrink-0">
-                <X className="w-3.5 h-3.5 text-slate-400" />
+                <X className="w-4 h-4 text-slate-400" />
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
             {showAgentFilter && (
-              <div className="relative flex-1 sm:flex-none min-w-0" ref={agentMenuRef}>
+              <div className="relative" ref={agentMenuRef}>
                 <button
                   type="button"
                   onClick={() => setIsAgentMenuOpen((o) => !o)}
-                  className={`w-full sm:w-auto h-8 flex items-center justify-between gap-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                  className={`w-full sm:w-auto flex items-center justify-between gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                     agentFilter !== 'all'
                       ? 'bg-blue-50 border-blue-300 text-blue-800'
                       : 'bg-slate-50 lg:bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -1024,7 +1025,7 @@ export default function RunoLeadBuckets({
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate max-w-[120px] sm:max-w-[150px]">
+                    <span className="truncate max-w-[160px]">
                       {agentFilter === 'all'
                         ? 'All Agents'
                         : agentFilter === '__unassigned__'
@@ -1147,54 +1148,47 @@ export default function RunoLeadBuckets({
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
               {canBulkUpload && (
                 <button
                   type="button"
                   onClick={() => setShowBulkModal(true)}
                   title="Bulk upload leads from Google Sheets or CSV"
-                  className="h-8 flex items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold px-2.5 rounded-lg cursor-pointer transition-all whitespace-nowrap"
+                  className="flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="sm:hidden">Bulk</span>
-                  <span className="hidden sm:inline">Bulk Upload</span>
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span>Bulk Upload</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="h-8 flex items-center justify-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 sm:px-3 rounded-lg cursor-pointer transition-all whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">Lead</span>
-                <span className="hidden sm:inline">Add Lead</span>
+                <span>Add Lead</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* ── Bucket Tabs (Compact Segmented Switcher) ── */}
-        <div className="flex items-center w-full overflow-x-auto no-scrollbar bg-slate-100 border border-slate-200 p-0.5 rounded-xl gap-0.5">
+        {/* ── Bucket Tabs (horizontal scroll) ── */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
           {visibleBuckets.map((b) => {
             const isActive = activeBucket === b.key;
             return (
               <button
                 key={b.key}
-                type="button"
                 onClick={() => setActiveBucket(b.key)}
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  isActive
-                    ? `${b.activeClass} shadow-xs`
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                }`}
+                className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
+                  }`}
               >
                 <span>{b.label}</span>
                 <span
-                  className={`text-[10px] sm:text-[11px] font-bold tabular-nums leading-none ${
-                    isActive ? 'opacity-90' : 'text-slate-500'
-                  }`}
+                  className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
+                    }`}
                 >
-                  ({bucketCounts[b.key] ?? 0})
+                  {bucketCounts[b.key] ?? 0}
                 </span>
               </button>
             );
@@ -1204,10 +1198,10 @@ export default function RunoLeadBuckets({
 
       {/* ── 7-Day Calendar Bar (Only inside Follow-ups bucket) ── */}
       {activeBucket === 'followup' && (
-        <div className="bg-blue-50/90 text-slate-900 rounded-2xl p-3 sm:p-3.5 shadow-xs border border-blue-200 space-y-2.5">
+        <div className="bg-[#0B1B3D] text-white rounded-2xl p-3 sm:p-3.5 shadow-sm border border-blue-900/40 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+              <Calendar className="w-4 h-4 text-blue-300 shrink-0" />
               <span className="text-xs font-bold truncate">
                 {sevenDays[0]?.monthYear}
               </span>
@@ -1218,8 +1212,8 @@ export default function RunoLeadBuckets({
                 type="button"
                 onClick={() => setFollowUpDateFilter('all')}
                 className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${followUpDateFilter === 'all'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-100/70'
+                    ? 'bg-blue-500 text-white shadow-xs'
+                    : 'bg-white/10 text-blue-100 hover:bg-white/20'
                   }`}
               >
                 All ({bucketCounts.followup ?? 0})
@@ -1231,7 +1225,7 @@ export default function RunoLeadBuckets({
                     setCalendarOffsetDays(0);
                     setFollowUpDateFilter(todayIstIso);
                   }}
-                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-100/70 cursor-pointer"
+                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/10 text-blue-100 hover:bg-white/20 cursor-pointer"
                 >
                   Today
                 </button>
@@ -1239,7 +1233,7 @@ export default function RunoLeadBuckets({
               <button
                 type="button"
                 onClick={() => setCalendarOffsetDays((d) => d - 7)}
-                className="p-1 rounded-lg bg-white hover:bg-blue-100/70 text-slate-700 border border-blue-200 cursor-pointer"
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-100 cursor-pointer"
                 aria-label="Previous 7 days"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1247,7 +1241,7 @@ export default function RunoLeadBuckets({
               <button
                 type="button"
                 onClick={() => setCalendarOffsetDays((d) => d + 7)}
-                className="p-1 rounded-lg bg-white hover:bg-blue-100/70 text-slate-700 border border-blue-200 cursor-pointer"
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-blue-100 cursor-pointer"
                 aria-label="Next 7 days"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1267,14 +1261,14 @@ export default function RunoLeadBuckets({
                     setFollowUpDateFilter((prev) => (prev === day.iso ? 'all' : day.iso))
                   }
                   className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all cursor-pointer relative ${isSelected
-                      ? 'bg-blue-600 text-white ring-2 ring-blue-300 shadow-sm'
+                      ? 'bg-blue-500 text-white ring-2 ring-blue-300 shadow-md'
                       : day.isToday
-                        ? 'bg-white text-blue-700 border-2 border-blue-400 hover:bg-blue-100/50'
-                        : 'bg-white/80 text-slate-700 border border-blue-100 hover:bg-white'
+                        ? 'bg-white/15 text-white border border-blue-400/50 hover:bg-white/20'
+                        : 'bg-white/5 text-blue-100 hover:bg-white/15'
                     }`}
                 >
                   <span
-                    className={`text-[9px] font-bold tracking-wider ${isSelected ? 'text-blue-100' : 'text-slate-500'
+                    className={`text-[9px] font-bold tracking-wider ${isSelected ? 'text-blue-100' : 'text-blue-300'
                       }`}
                   >
                     {day.weekday}
@@ -1330,8 +1324,8 @@ export default function RunoLeadBuckets({
         </div>
       ) : (
         <>
-          {/* Mobile & Tablet Lead Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:hidden">
+          {/* Mobile & Tablet Lead Cards (Unchanged) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
             {filteredLeads.map((lead) => {
               const leadPhoneKey = normalizePhone10(lead.phone);
               const leadCalls = leadPhoneKey
@@ -1651,7 +1645,7 @@ export default function RunoLeadBuckets({
                                     <button
                                       type="button"
                                       onClick={() => openInvoiceModal(lead)}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white shadow-2xs transition-colors cursor-pointer"
                                     >
                                       <FileText className="w-3 h-3 text-emerald-400 shrink-0" />
                                       <span>Request Invoice</span>
@@ -1896,18 +1890,18 @@ export default function RunoLeadBuckets({
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="bg-white rounded-3xl w-full max-w-sm lg:max-w-md shadow-2xl overflow-hidden max-h-[86vh] flex flex-col">
-            {/* Cloud Blue Header */}
-            <div className="bg-blue-50 border-b border-blue-100 px-5 py-4 text-slate-900 flex items-center justify-between shrink-0">
+            {/* Navy Header */}
+            <div className="bg-[#0B1B3D] px-5 py-4 text-white flex items-center justify-between shrink-0">
               <div>
                 <h3 className="font-extrabold text-base leading-tight">Add New Lead</h3>
-                <p className="text-blue-700 text-[11px] mt-0.5 font-medium">
+                <p className="text-blue-300 text-[11px] mt-0.5">
                   Assigns to your Fresh calling bucket
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="p-1.5 rounded-xl bg-white hover:bg-blue-100 text-slate-600 border border-blue-200 transition-colors cursor-pointer"
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1992,7 +1986,7 @@ export default function RunoLeadBuckets({
                       type="button"
                       onClick={() => setNewSource(src)}
                       className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${newSource === src
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
                         : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                         }`}
                     >

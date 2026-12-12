@@ -18,38 +18,38 @@ export default function AndroidAppGuideView() {
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4">
       {/* Hero Download Card */}
-      <div className="bg-blue-50 text-slate-900 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4 border border-blue-200">
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] text-white rounded-3xl p-5 sm:p-6 shadow-md space-y-4 border border-blue-900/40">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white border border-blue-200 flex items-center justify-center shrink-0">
-              <Smartphone className="w-6 h-6 text-blue-600" />
+            <div className="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+              <Smartphone className="w-6 h-6 text-blue-300" />
             </div>
             <div>
-              <h2 className="font-extrabold text-slate-900 text-base sm:text-lg leading-tight">
+              <h2 className="font-extrabold text-base sm:text-lg leading-tight">
                 HOAS- CRM Android Companion App
               </h2>
-              <p className="text-xs text-blue-700 mt-0.5 font-medium">
+              <p className="text-xs text-blue-200 mt-0.5">
                 Auto-sync SIM call logs, call recordings &amp; live On-Call status
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200">
             <CheckCircle2 className="w-3 h-3" />
             Staff Ready
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-semibold text-slate-700">
-          <div className="bg-white border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2">
-            <PhoneCall className="w-4 h-4 text-blue-600 shrink-0" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <PhoneCall className="w-4 h-4 text-blue-300 shrink-0" />
             <span>1-Tap SIM Dialing</span>
           </div>
-          <div className="bg-white border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2">
-            <Mic className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <Mic className="w-4 h-4 text-emerald-300 shrink-0" />
             <span>Auto Recording Upload</span>
           </div>
-          <div className="bg-white border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="bg-white/10 rounded-xl px-3 py-2 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0" />
             <span>Live On-Call Status</span>
           </div>
         </div>
@@ -58,7 +58,7 @@ export default function AndroidAppGuideView() {
           href={APK_BUILDS_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs transition-colors"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white text-xs font-extrabold shadow transition-colors"
         >
           <Download className="w-4 h-4" />
           Download Latest Android APK
@@ -74,7 +74,7 @@ export default function AndroidAppGuideView() {
 
         <div className="space-y-2.5 text-xs">
           <div className="flex items-start gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
-            <span className="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+            <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
               1
             </span>
             <div>
@@ -87,7 +87,7 @@ export default function AndroidAppGuideView() {
           </div>
 
           <div className="flex items-start gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
-            <span className="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+            <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
               2
             </span>
             <div>

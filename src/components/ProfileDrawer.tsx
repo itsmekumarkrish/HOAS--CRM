@@ -365,8 +365,8 @@ export default function ProfileDrawer({
         className="w-full max-w-md h-full bg-slate-50 shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cloud Blue Light Profile Header */}
-        <div className="bg-blue-50 px-5 py-4 text-slate-900 shrink-0 border-b border-blue-200">
+        {/* Navy Profile Header */}
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] px-5 py-4 text-white shrink-0 border-b border-blue-900/40">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div
@@ -378,14 +378,14 @@ export default function ProfileDrawer({
                     src={currentUser.photoUrl}
                     alt={currentUser.name}
                     onError={() => setFailedPhotoUrl(currentUser.photoUrl || null)}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-white bg-white shadow-sm group-hover:opacity-90 transition-opacity"
+                    className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 bg-white shadow-md group-hover:opacity-90 transition-opacity"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white flex items-center justify-center text-xl font-extrabold text-white shadow-sm group-hover:bg-blue-700 transition-colors">
+                  <div className="w-16 h-16 rounded-2xl bg-blue-600 border-2 border-white/25 flex items-center justify-center text-xl font-extrabold text-white shadow-md group-hover:bg-blue-500 transition-colors">
                     {currentUser.avatar}
                   </div>
                 )}
-                <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-blue-700 group-hover:bg-blue-50 shadow-sm flex items-center justify-center border border-blue-200 pointer-events-none">
+                <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-[#0B1B3D] group-hover:bg-blue-50 shadow-md flex items-center justify-center border border-slate-200 pointer-events-none">
                   <Camera className="w-3.5 h-3.5" />
                 </span>
                 <input
@@ -400,27 +400,27 @@ export default function ProfileDrawer({
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-extrabold text-slate-900 text-base leading-tight truncate">
+                  <h2 className="font-extrabold text-base leading-tight truncate">
                     {currentUser.name}
                   </h2>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white border border-blue-200 text-blue-700">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/15 border border-white/15 text-blue-100">
                     <Shield className="w-2.5 h-2.5" />
                     {currentUser.role}
                   </span>
                 </div>
-                <div className="text-xs text-slate-600 font-medium mt-0.5 truncate">
+                <div className="text-xs text-blue-200 font-medium mt-0.5 truncate">
                   {designation || (currentUser.role === 'admin' ? 'Admin Manager' : 'Relationship Manager')}
                 </div>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                  <span className="text-[11px] font-mono text-blue-700">
+                  <span className="text-[11px] font-mono text-blue-300">
                     @{currentUser.username}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-blue-200 text-slate-700">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white">
                     <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
                     {statusMeta.label}
                   </span>
                   <span
-                    className={`relative overflow-hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white hover:bg-blue-100 text-blue-700 border border-blue-200 cursor-pointer transition-colors ${isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
+                    className={`relative overflow-hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 cursor-pointer transition-colors ${isUploadingPhoto ? 'opacity-60 pointer-events-none' : ''
                       }`}
                   >
                     <Camera className="w-2.5 h-2.5 pointer-events-none" />
@@ -444,7 +444,7 @@ export default function ProfileDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close Profile"
-              className="p-2 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -486,7 +486,7 @@ export default function ProfileDrawer({
                     type="button"
                     onClick={() => onChangeStatus(st)}
                     className={`flex items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${active
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                   >
@@ -573,7 +573,7 @@ export default function ProfileDrawer({
               type="button"
               disabled={isSavingProfile}
               onClick={handleSaveDetails}
-              className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              className="w-full bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-60 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
               <Check className="w-3.5 h-3.5 text-emerald-400" />
               {isSavingProfile ? 'Saving Profile…' : 'Save Profile Changes'}
@@ -699,7 +699,7 @@ export default function ProfileDrawer({
                         onClick={() => onUpdateProfile({ workSimSlot: sim.slot })}
                         className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all cursor-pointer ${
                           active
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
@@ -832,7 +832,7 @@ export default function ProfileDrawer({
                     }}
                     className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${pushStatus === 'enabled'
                         ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white border-transparent'
+                        : 'bg-[#0B1B3D] hover:bg-[#163168] text-white border-transparent'
                       }`}
                   >
                     {isUpdatingPush

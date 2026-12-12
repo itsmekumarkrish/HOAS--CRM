@@ -123,7 +123,7 @@ export default function RunoCallLogs({
 
   const filters: { key: CallLogFilterKey; label: string; color: string }[] = [
     { key: 'all', label: 'All', color: 'bg-slate-900 text-white' },
-    { key: 'recorded', label: 'Audio Recorded', color: 'bg-sky-700 text-white' },
+    { key: 'recorded', label: 'Audio Recorded', color: 'bg-[#0B1B3D] text-white' },
     { key: 'connected', label: 'Connected', color: 'bg-emerald-600 text-white' },
     { key: 'not_connected', label: 'Not Connected', color: 'bg-amber-500 text-white' },
     { key: 'incoming', label: 'Incoming', color: 'bg-emerald-700 text-white' },
@@ -320,7 +320,7 @@ export default function RunoCallLogs({
                           <span
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
                               attemptInfo.attemptNumber >= 2
-                                ? 'bg-blue-600 text-white'
+                                ? 'bg-[#0B1B3D] text-white'
                                 : 'bg-slate-200 text-slate-700'
                             }`}
                           >
@@ -546,7 +546,7 @@ export default function RunoCallLogs({
                             <span
                               className={`inline-flex text-[10px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                                 attemptInfo.attemptNumber >= 2
-                                  ? 'bg-blue-600 text-white'
+                                  ? 'bg-[#0B1B3D] text-white'
                                   : 'bg-slate-200 text-slate-700'
                               }`}
                             >

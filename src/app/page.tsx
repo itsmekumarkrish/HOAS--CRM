@@ -2680,7 +2680,7 @@ export default function HomePage() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 w-full flex flex-col items-center justify-start px-3 sm:px-4 pt-2.5 pb-20 sm:py-5 md:pb-6 box-border">
+      <main className="flex-1 w-full flex flex-col items-center justify-start px-3 sm:px-4 py-4 sm:py-6 pb-24 md:pb-6 box-border">
         {activeTab === 'dashboard' && (
           <RunoDashboard
             currentUser={currentUser}

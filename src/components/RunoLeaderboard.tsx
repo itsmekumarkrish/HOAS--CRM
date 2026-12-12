@@ -70,21 +70,21 @@ export default function RunoLeaderboard({
 
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
-      {/* ── Header (Cloud Blue Light) ── */}
-      <div className="bg-gradient-to-br from-white via-blue-50/70 to-blue-100/60 border border-blue-200 rounded-3xl p-5 text-slate-900 relative overflow-hidden shadow-xs">
-        <div className="absolute -top-8 -right-8 w-32 h-32 bg-blue-200/35 rounded-full" />
+      {/* ── Header ── */}
+      <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white relative overflow-hidden">
+        <div className="absolute -top-8 -right-8 w-32 h-32 bg-blue-600/10 rounded-full" />
         <div className="flex items-center justify-between gap-3 relative z-10 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-100 border border-amber-200 rounded-2xl">
-              <Trophy className="w-6 h-6 text-amber-600" />
+            <div className="p-2.5 bg-amber-500/20 rounded-2xl">
+              <Trophy className="w-6 h-6 text-amber-400" />
             </div>
             <div>
-              <h2 className="font-extrabold text-slate-900 text-base">Team Leaderboard</h2>
-              <p className="text-blue-700 text-xs mt-0.5 font-medium">{activeRangeLabel} · Live Database Report</p>
+              <h2 className="font-extrabold text-white text-base">Team Leaderboard</h2>
+              <p className="text-blue-300 text-xs mt-0.5">{activeRangeLabel} · Live Database Report</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1 bg-white/90 border border-blue-200 p-1 rounded-xl">
+          <div className="flex flex-wrap gap-1 bg-white/10 p-1 rounded-xl">
             {(['today', 'yesterday', 'week', 'month', 'all_time'] as DateRangeKey[]).map((id) => {
               const label = DATE_OPTIONS.find((o) => o.id === id)?.label ?? id;
               return (
@@ -93,8 +93,8 @@ export default function RunoLeaderboard({
                   type="button"
                   onClick={() => onChangeDateRange(id)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${dateRange === id
-                      ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-blue-700'
+                      ? 'bg-white text-[#0B1B3D]'
+                      : 'text-blue-200 hover:text-white'
                     }`}
                 >
                   {label}
@@ -106,21 +106,21 @@ export default function RunoLeaderboard({
 
         {/* Top performer banner */}
         {topAgent && (
-          <div className="mt-4 bg-white border border-blue-100 rounded-2xl p-3.5 flex items-center gap-3 relative z-10 shadow-2xs">
+          <div className="mt-4 bg-white/10 rounded-2xl p-3.5 flex items-center gap-3 relative z-10">
             <div className="relative">
               <UserAvatar
                 name={topAgent.name}
                 avatar={topAgent.avatar}
                 photoUrl={topAgent.photoUrl}
                 sizeClass="w-12 h-12 text-sm"
-                fallbackClass="bg-amber-100 border-2 border-amber-400 text-amber-800 font-extrabold"
+                fallbackClass="bg-amber-500/30 border-2 border-amber-400 text-amber-200 font-extrabold"
                 imgClassName="border-2 border-amber-400 bg-white"
               />
               <div className="absolute -top-1 -right-1 text-base">🥇</div>
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-slate-900 text-sm">{topAgent.name}</div>
-              <div className="text-slate-600 text-xs flex flex-wrap items-center gap-x-2">
+              <div className="font-bold text-white text-sm">{topAgent.name}</div>
+              <div className="text-blue-300 text-xs flex flex-wrap items-center gap-x-2">
                 <span>{topAgent.totalCalls} calls</span>
                 <span>·</span>
                 <span>{topAgent.connectedCalls} connected ({topAgent.connectRatePct}%)</span>
@@ -128,7 +128,7 @@ export default function RunoLeaderboard({
                 <span>{fmtDuration(topAgent.talkDurationSeconds)} talk time</span>
               </div>
             </div>
-            <Star className="w-5 h-5 text-amber-500 fill-amber-400 shrink-0" />
+            <Star className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
           </div>
         )}
       </div>
@@ -147,7 +147,7 @@ export default function RunoLeaderboard({
               type="button"
               onClick={() => setSortBy(s)}
               className={`flex-1 flex items-center justify-center gap-1 py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${sortBy === s
-                  ? 'bg-blue-600 text-white border-transparent shadow-sm'
+                  ? 'bg-[#0B1B3D] text-white border-transparent shadow'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
             >

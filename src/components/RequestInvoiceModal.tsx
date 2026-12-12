@@ -94,15 +94,15 @@ export default function RequestInvoiceModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4">
       <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-        <div className="bg-blue-50 border-b border-blue-200 text-slate-900 px-5 py-4 flex items-center justify-between">
+        <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-blue-600" />
-            <h3 className="font-bold text-sm text-slate-900">Request Payment Invoice to Accounts</h3>
+            <FileText className="w-4 h-4 text-emerald-400" />
+            <h3 className="font-bold text-sm">Request Payment Invoice to Accounts</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -201,7 +201,7 @@ export default function RequestInvoiceModal({
               type="button"
               disabled={isSubmitting}
               onClick={handleSubmit}
-              className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-60 text-white font-bold shadow cursor-pointer flex items-center justify-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-emerald-400" />
               {isSubmitting ? 'Sending…' : 'Send Request'}

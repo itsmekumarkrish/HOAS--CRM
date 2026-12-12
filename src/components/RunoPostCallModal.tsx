@@ -533,19 +533,19 @@ export default function RunoPostCallModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden">
       <div className="bg-slate-50 w-full h-full flex flex-col overflow-hidden">
-        {/* Cloud Blue Light Header */}
-        <div className="bg-blue-50 text-slate-900 shrink-0 border-b border-blue-200 shadow-2xs">
+        {/* Navy Gradient Header */}
+        <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
           <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-extrabold text-[15px] text-slate-900 tracking-tight leading-tight">
+                <h2 className="font-extrabold text-[15px] tracking-tight leading-tight">
                   {prefill?.isEdit ? 'Edit Call & Lead Details' : 'Post-Call Disposition'}
                 </h2>
                 {prefill?.attemptNumber && prefill.attemptNumber > 0 && (
                   <span
                     className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border ${prefill.attemptNumber >= 2
-                        ? 'bg-amber-100 text-amber-800 border-amber-300'
-                        : 'bg-white text-blue-700 border-blue-200'
+                        ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
+                        : 'bg-white/10 text-blue-200 border-white/15'
                       }`}
                   >
                     {getOrdinalLabel(prefill.attemptNumber)} Call
@@ -554,19 +554,19 @@ export default function RunoPostCallModal({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
-                <span className="inline-flex items-center gap-1 bg-white border border-blue-200 text-slate-800 px-2 py-0.5 rounded-full font-mono text-[11px]">
+                <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 text-blue-100 px-2 py-0.5 rounded-full font-mono text-[11px]">
                   {prefill?.callType === 'incoming' ? (
-                    <PhoneIncoming className="w-3 h-3 text-emerald-600 shrink-0" />
+                    <PhoneIncoming className="w-3 h-3 text-emerald-400 shrink-0" />
                   ) : (
-                    <PhoneOutgoing className="w-3 h-3 text-blue-600 shrink-0" />
+                    <PhoneOutgoing className="w-3 h-3 text-blue-300 shrink-0" />
                   )}
                   <span className="truncate max-w-[140px]">
                     {prefill?.callerNumber || callerNumber || 'New Call Log'}
                   </span>
                 </span>
                 {prefill?.durationSeconds !== undefined && (
-                  <span className="inline-flex items-center gap-1 bg-white border border-blue-200 text-blue-700 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
-                    <Clock className="w-3 h-3 text-blue-600" />
+                  <span className="inline-flex items-center gap-1 bg-blue-500/20 border border-blue-400/20 text-blue-100 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
+                    <Clock className="w-3 h-3 text-blue-300" />
                     {prefill.durationSeconds === 0
                       ? prefill.ringDurationSeconds
                         ? `Rang ${prefill.ringDurationSeconds}s · 0s`
@@ -575,12 +575,12 @@ export default function RunoPostCallModal({
                   </span>
                 )}
                 {prefill?.previousDisposition && (
-                  <span className="text-[10px] font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-semibold text-blue-200/90 bg-white/10 px-2 py-0.5 rounded-full">
                     Prev: {RUNO_DISPOSITIONS[prefill.previousDisposition]?.label}
                   </span>
                 )}
                 {prefill?.previousTrustScore !== undefined && (
-                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-semibold text-emerald-200/95 bg-emerald-500/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
                     Prev Trust: {prefill.previousTrustScore}%
                   </span>
                 )}
@@ -590,7 +590,7 @@ export default function RunoPostCallModal({
               type="button"
               onClick={onClose}
               aria-label="Close modal"
-              className="p-2 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 transition-colors shrink-0 cursor-pointer"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-blue-100 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -663,7 +663,7 @@ export default function RunoPostCallModal({
                           type="button"
                           onClick={() => setLeadSource(src)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${selected
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                              ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
                             }`}
                         >
@@ -1080,7 +1080,7 @@ export default function RunoPostCallModal({
                       setTrustScore(Number(e.target.value));
                       if (trustError) setTrustError('');
                     }}
-                    className="w-full accent-blue-600 cursor-pointer h-2"
+                    className="w-full accent-[#0B1B3D] cursor-pointer h-2"
                   />
                   <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
                     <span>0% Low</span>
@@ -1102,7 +1102,7 @@ export default function RunoPostCallModal({
                           if (trustError) setTrustError('');
                         }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${isSelected
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                           }`}
                       >
@@ -1228,9 +1228,9 @@ export default function RunoPostCallModal({
               type="button"
               onClick={handleSave}
               disabled={isSaving || Boolean(emailError)}
-              className="w-full lg:w-auto lg:px-7 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full lg:w-auto lg:px-7 bg-[#0B1B3D] hover:bg-[#163168] active:bg-[#08142E] disabled:opacity-60 text-white font-extrabold py-3.5 lg:py-2.5 rounded-2xl lg:rounded-xl text-sm lg:text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
             >
-              <CheckCircle className="w-4 h-4 text-blue-100" />
+              <CheckCircle className="w-4 h-4 text-blue-400" />
               {isSaving
                 ? 'SAVING & SYNCING…'
                 : prefill?.isEdit

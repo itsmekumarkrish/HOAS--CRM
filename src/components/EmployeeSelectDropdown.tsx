@@ -89,7 +89,7 @@ export default function EmployeeSelectDropdown({
                 avatar={selected.avatar}
                 photoUrl={selected.photoUrl}
                 sizeClass="w-8 h-8 text-[11px]"
-                fallbackClass="bg-blue-600 text-white"
+                fallbackClass="bg-[#0B1B3D] text-white"
               />
               <span
                 className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${selectedBadge.dotClass}`}
@@ -157,7 +157,7 @@ export default function EmployeeSelectDropdown({
                       photoUrl={u.photoUrl}
                       sizeClass="w-7 h-7 text-[10px]"
                       fallbackClass={
-                        isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'
+                        isSelected ? 'bg-[#0B1B3D] text-white' : 'bg-slate-200 text-slate-700'
                       }
                     />
                     <span
