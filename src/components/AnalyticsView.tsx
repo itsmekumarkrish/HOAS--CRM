@@ -272,7 +272,7 @@ export default function AnalyticsView({
               <Users className="w-3.5 h-3.5" />
               <span>Employee Report ({agentStats.length})</span>
               {activeSubTab === 'employees' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-blue-600 rounded-full" />
               )}
             </button>
 
@@ -286,7 +286,7 @@ export default function AnalyticsView({
               <BarChart3 className="w-3.5 h-3.5" />
               <span>Call Summary</span>
               {activeSubTab === 'summary' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-blue-600 rounded-full" />
               )}
             </button>
 
@@ -299,7 +299,7 @@ export default function AnalyticsView({
             >
               <span>Audio ({recordedCalls.length})</span>
               {activeSubTab === 'recordings' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-blue-600 rounded-full" />
               )}
             </button>
           </div>

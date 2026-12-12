@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Home Ownership Advisory Service Telecalling & Lead Management CRM',
     start_url: '/',
     display: 'standalone',
-    background_color: '#0B1B3D',
-    theme_color: '#0B1B3D',
+    background_color: '#FFFFFF',
+    theme_color: '#2563EB',
     orientation: 'portrait-primary',
     icons: [
       {

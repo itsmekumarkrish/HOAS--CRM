@@ -21,7 +21,7 @@ export default function UserAvatar({
   photoUrl,
   sizeClass = 'w-9 h-9 text-xs',
   roundedClass = 'rounded-full',
-  fallbackClass = 'bg-[#0B1B3D] text-white',
+  fallbackClass = 'bg-blue-600 text-white',
   imgClassName = 'border border-slate-200/80 bg-white',
 }: UserAvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);

@@ -311,7 +311,7 @@ export default function RunoDashboard({
 
   const buckets = [
     { key: 'fresh', label: 'Fresh', count: freshCount, color: 'bg-blue-600', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
-    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-[#0B1B3D]', text: 'text-[#0B1B3D]', bg: 'bg-slate-100/80 border-slate-300' },
+    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-sky-600', text: 'text-sky-700', bg: 'bg-sky-50 border-sky-200' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
     { key: 'site', label: 'Visits', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50 border-violet-200' },
@@ -336,9 +336,9 @@ export default function RunoDashboard({
 
   const unifiedCardStyle =
     'from-white to-slate-50/40 border-slate-200/90 hover:border-blue-300';
-  const unifiedIconBg = 'bg-slate-100 text-[#0B1B3D] border border-slate-200/80';
+  const unifiedIconBg = 'bg-blue-50 text-blue-700 border border-blue-200/80';
   const unifiedPillStyle = 'bg-slate-100/80 text-slate-600 border-slate-200/80';
-  const unifiedBarColor = 'bg-[#0B1B3D]';
+  const unifiedBarColor = 'bg-blue-600';
 
   const statCards = [
     {
@@ -575,7 +575,7 @@ export default function RunoDashboard({
                           )}
                         </span>
                       ) : (
-                        <span className="w-5 h-5 rounded-lg bg-[#0B1B3D] text-white flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                           <Users className="w-3 h-3" />
                         </span>
                       )}
@@ -612,7 +612,7 @@ export default function RunoDashboard({
                         }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-[#0B1B3D] text-white flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
                           <Users className="w-3 h-3" />
                         </span>
                         <span className="truncate">All Agents (Team Total)</span>
@@ -694,7 +694,7 @@ export default function RunoDashboard({
                   type="button"
                   onClick={() => onChangeDateRange(opt.id)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${dateRange === opt.id
-                    ? 'bg-[#0B1B3D] text-white shadow-xs'
+                    ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
@@ -711,11 +711,11 @@ export default function RunoDashboard({
                   setIsAgentMenuOpen(false);
                   setIsDateMenuOpen((o) => !o);
                 }}
-                className="flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
+                className="flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl px-3 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer"
               >
                 <span>{activeDateOptionLabel}</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-blue-300 transition-transform ${isDateMenuOpen ? 'rotate-180' : ''
+                  className={`w-3.5 h-3.5 text-blue-600 transition-transform ${isDateMenuOpen ? 'rotate-180' : ''
                     }`}
                 />
               </button>
@@ -783,19 +783,19 @@ export default function RunoDashboard({
       <div className="space-y-4 lg:hidden">
         {/* ── Top Row: Hero Card + 6 Compact Stat Cards ── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-          {/* ── Hero Card: Progress Ring ── */}
-          <div className="lg:col-span-5 bg-[#0B1B3D] rounded-2xl p-4 text-white relative overflow-hidden flex flex-col justify-between">
+          {/* ── Hero Card: Progress Ring (Cloud Blue Light) ── */}
+          <div className="lg:col-span-5 bg-gradient-to-br from-white via-blue-50/70 to-blue-100/60 border border-blue-200 rounded-2xl p-4 text-slate-900 relative overflow-hidden flex flex-col justify-between shadow-xs">
             {/* Background decoration */}
-            <div className="absolute -top-10 -right-10 w-36 h-36 bg-blue-600/10 rounded-full" />
-            <div className="absolute -bottom-6 -left-6 w-20 h-20 bg-blue-600/10 rounded-full" />
+            <div className="absolute -top-10 -right-10 w-36 h-36 bg-blue-200/35 rounded-full" />
+            <div className="absolute -bottom-6 -left-6 w-20 h-20 bg-blue-200/30 rounded-full" />
 
             {/* Header row */}
             <div className="flex items-center justify-between mb-2.5 relative z-10">
               <div>
-                <p className="text-blue-300 text-[11px] font-semibold tracking-wide">{greeting}</p>
-                <p className="text-white font-bold text-sm mt-0.5">{me.name}</p>
+                <p className="text-blue-700 text-[11px] font-semibold tracking-wide">{greeting}</p>
+                <p className="text-slate-900 font-bold text-sm mt-0.5">{me.name}</p>
                 {targetLastSeenText && (
-                  <p className="text-[10px] text-blue-200/80 mt-0.5">{targetLastSeenText}</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">{targetLastSeenText}</p>
                 )}
               </div>
               <div className="flex items-center gap-1.5">
@@ -805,10 +805,10 @@ export default function RunoDashboard({
                       ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
                       : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
                   }
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 border border-white/10"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-blue-200 shadow-2xs"
                 >
                   <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]} inline-block`} />
-                  <span className="text-[11px] text-blue-100 font-semibold">
+                  <span className="text-[11px] text-slate-700 font-semibold">
                     {PRESENCE_BADGE[liveStatus].label}
                   </span>
                 </div>
@@ -823,10 +823,10 @@ export default function RunoDashboard({
                         : 'All synced · Tap to refresh sync'
                   }
                   className={`p-1.5 rounded-xl transition-colors cursor-pointer ${!isOnline
-                    ? 'bg-rose-500/30 text-rose-200'
+                    ? 'bg-rose-100 text-rose-700'
                     : pendingSyncCount > 0
-                      ? 'bg-amber-500/30 text-amber-200'
-                      : 'bg-blue-800/40 text-blue-300 hover:bg-blue-700/50'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-white border border-blue-200 text-blue-700 hover:bg-blue-50'
                     }`}
                 >
                   {!isOnline ? (
@@ -849,14 +849,14 @@ export default function RunoDashboard({
                   <circle
                     cx="55" cy="55" r={radius}
                     fill="none"
-                    stroke="rgba(255,255,255,0.1)"
+                    stroke="rgba(37,99,235,0.14)"
                     strokeWidth="8"
                   />
                   {/* Progress arc */}
                   <circle
                     cx="55" cy="55" r={radius}
                     fill="none"
-                    stroke="#3B82F6"
+                    stroke="#2563EB"
                     strokeWidth="8"
                     strokeLinecap="round"
                     strokeDasharray={circ}
@@ -867,8 +867,8 @@ export default function RunoDashboard({
                 </svg>
                 {/* Center text */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
-                  <span className="text-[10px] text-blue-300 font-semibold">
+                  <span className="text-xl font-extrabold tabular-nums text-slate-900">{me.todayCalls}</span>
+                  <span className="text-[10px] text-blue-700 font-semibold">
                     {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
                   </span>
                 </div>
@@ -876,21 +876,21 @@ export default function RunoDashboard({
 
               {/* Quick stats */}
               <div className="flex-1 grid grid-cols-2 gap-1.5">
-                <div className="bg-white/10 rounded-xl p-2 text-center">
-                  <div className="text-base font-extrabold tabular-nums leading-tight">{me.connectedCalls}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Connected</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl p-2 text-center shadow-2xs">
+                  <div className="text-base font-extrabold tabular-nums leading-tight text-slate-900">{me.connectedCalls}</div>
+                  <div className="text-[10px] text-blue-700 font-semibold">Connected</div>
                 </div>
-                <div className="bg-white/10 rounded-xl p-2 text-center">
-                  <div className="text-base font-extrabold tabular-nums leading-tight">{me.siteVisitsScheduled}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Visits</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl p-2 text-center shadow-2xs">
+                  <div className="text-base font-extrabold tabular-nums leading-tight text-slate-900">{me.siteVisitsScheduled}</div>
+                  <div className="text-[10px] text-blue-700 font-semibold">Visits</div>
                 </div>
-                <div className="bg-white/10 rounded-xl p-2 text-center">
-                  <div className="text-base font-extrabold tabular-nums leading-tight">{me.dealsClosed}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Paid</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl p-2 text-center shadow-2xs">
+                  <div className="text-base font-extrabold tabular-nums leading-tight text-emerald-700">{me.dealsClosed}</div>
+                  <div className="text-[10px] text-blue-700 font-semibold">Paid</div>
                 </div>
-                <div className="bg-white/10 rounded-xl p-2 text-center">
-                  <div className="text-base font-extrabold tabular-nums leading-tight">{progressPct}%</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">
+                <div className="bg-white/90 border border-blue-100 rounded-xl p-2 text-center shadow-2xs">
+                  <div className="text-base font-extrabold tabular-nums leading-tight text-slate-900">{progressPct}%</div>
+                  <div className="text-[10px] text-blue-700 font-semibold">
                     {isSingleDay ? 'Target' : 'Connect'}
                   </div>
                 </div>
@@ -900,18 +900,18 @@ export default function RunoDashboard({
             {/* Progress bar */}
             <div className="mt-2.5 relative z-10">
               <div className="flex items-center justify-between text-[11px] mb-1">
-                <span className="text-blue-300 font-medium">
+                <span className="text-slate-600 font-medium">
                   {isSingleDay ? 'Daily Progress' : 'Connect Rate'}
                 </span>
-                <span className="text-white font-bold">
+                <span className="text-slate-900 font-bold">
                   {isSingleDay
                     ? `${me.todayCalls}/${me.targetCalls} calls`
                     : `${me.connectedCalls}/${me.todayCalls} connected`}
                 </span>
               </div>
-              <div className="w-full bg-white/10 rounded-full h-1.5">
+              <div className="w-full bg-blue-200/70 rounded-full h-1.5">
                 <div
-                  className="bg-gradient-to-r from-blue-400 to-blue-500 h-1.5 rounded-full transition-all"
+                  className="bg-gradient-to-r from-blue-500 to-blue-600 h-1.5 rounded-full transition-all"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -920,7 +920,7 @@ export default function RunoDashboard({
             {/* Start Calling CTA */}
             <button
               onClick={() => onNavigate('leads')}
-              className="mt-2.5 w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all relative z-10 shadow-lg cursor-pointer"
+              className="mt-2.5 w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all relative z-10 shadow-sm cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
               Start Calling
@@ -1242,10 +1242,10 @@ export default function RunoDashboard({
       <div className="hidden lg:flex lg:flex-col gap-4">
         {/* Row 1: Hero Cockpit (4 cols) + 6 Color-Accented KPI Bento Cards (8 cols) */}
         <div className="grid grid-cols-12 gap-4 items-stretch">
-          {/* Left Hero Target Cockpit */}
-          <div className="col-span-4 bg-gradient-to-br from-[#08142E] via-[#0B1B3D] to-[#163168] rounded-2xl p-5 text-white relative overflow-hidden flex flex-col justify-between shadow-md">
-            <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/15 rounded-full pointer-events-none" />
-            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-500/15 rounded-full pointer-events-none" />
+          {/* Left Hero Target Cockpit (Cloud Blue Light) */}
+          <div className="col-span-4 bg-gradient-to-br from-white via-blue-50/70 to-blue-100/60 border border-blue-200 rounded-2xl p-5 text-slate-900 relative overflow-hidden flex flex-col justify-between shadow-xs">
+            <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-200/35 rounded-full pointer-events-none" />
+            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-200/30 rounded-full pointer-events-none" />
 
             {/* Top Identity + Live Presence */}
             <div className="flex items-start justify-between gap-2 relative z-10">
@@ -1254,21 +1254,21 @@ export default function RunoDashboard({
                   name={targetPresenceUser?.name || me.name}
                   avatar={baseAvatar}
                   photoUrl={targetPresenceUser?.photoUrl}
-                  sizeClass="w-10 h-10 text-xs border border-white/20"
-                  fallbackClass="bg-blue-500/30 text-white"
+                  sizeClass="w-10 h-10 text-xs border border-blue-200"
+                  fallbackClass="bg-blue-600 text-white"
                 />
                 <div className="min-w-0">
-                  <p className="text-blue-200 text-[11px] font-semibold tracking-wide">{greeting}</p>
-                  <p className="text-white font-extrabold text-base leading-tight truncate">
+                  <p className="text-blue-700 text-[11px] font-semibold tracking-wide">{greeting}</p>
+                  <p className="text-slate-900 font-extrabold text-base leading-tight truncate">
                     {canViewTeamDashboard && selectedAgent === 'all' ? currentUser.name : me.name}
                   </p>
                   {canViewTeamDashboard && selectedAgent === 'all' ? (
-                    <p className="text-[10px] text-blue-300 font-semibold mt-0.5">
+                    <p className="text-[10px] text-blue-700 font-semibold mt-0.5">
                       Team Total · {employeeReports.length} Staff
                     </p>
                   ) : (
                     targetLastSeenText && (
-                      <p className="text-[10px] text-blue-200/80 truncate mt-0.5">{targetLastSeenText}</p>
+                      <p className="text-[10px] text-slate-500 truncate mt-0.5">{targetLastSeenText}</p>
                     )
                   )}
                 </div>
@@ -1281,7 +1281,7 @@ export default function RunoDashboard({
                       ? `${me.name}: ${PRESENCE_BADGE[liveStatus].label} (${targetLastSeenText})`
                       : `${PRESENCE_BADGE[liveStatus].label} · Automatic live status`
                   }
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-blue-200 text-slate-700 text-[11px] font-semibold shadow-2xs"
                 >
                   <span className={`w-2 h-2 rounded-full ${statusDot[liveStatus]}`} />
                   {PRESENCE_BADGE[liveStatus].label}
@@ -1290,7 +1290,7 @@ export default function RunoDashboard({
                   type="button"
                   onClick={onManualSync}
                   title="Sync status"
-                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-blue-200 cursor-pointer transition-colors"
+                  className="p-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 cursor-pointer transition-colors"
                 >
                   {!isOnline ? (
                     <WifiOff className="w-3.5 h-3.5" />
@@ -1312,7 +1312,7 @@ export default function RunoDashboard({
                     cy="55"
                     r={radius}
                     fill="none"
-                    stroke="rgba(255,255,255,0.12)"
+                    stroke="rgba(37,99,235,0.14)"
                     strokeWidth="9"
                   />
                   <circle
@@ -1320,7 +1320,7 @@ export default function RunoDashboard({
                     cy="55"
                     r={radius}
                     fill="none"
-                    stroke="#60A5FA"
+                    stroke="#2563EB"
                     strokeWidth="9"
                     strokeLinecap="round"
                     strokeDasharray={circ}
@@ -1330,31 +1330,31 @@ export default function RunoDashboard({
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-xl font-extrabold tabular-nums leading-none">{me.todayCalls}</span>
-                  <span className="text-[10px] text-blue-200 font-semibold mt-0.5">
+                  <span className="text-xl font-extrabold tabular-nums leading-none text-slate-900">{me.todayCalls}</span>
+                  <span className="text-[10px] text-blue-700 font-semibold mt-0.5">
                     {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
                   </span>
                 </div>
               </div>
 
               <div className="flex-1 grid grid-cols-2 gap-2">
-                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">Connected</div>
-                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.connectedCalls}</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] text-blue-700 font-medium">Connected</div>
+                  <div className="text-base font-extrabold tabular-nums text-slate-900 mt-0.5">{me.connectedCalls}</div>
                 </div>
-                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">Visits</div>
-                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.siteVisitsScheduled}</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] text-blue-700 font-medium">Visits</div>
+                  <div className="text-base font-extrabold tabular-nums text-slate-900 mt-0.5">{me.siteVisitsScheduled}</div>
                 </div>
-                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">Paid</div>
-                  <div className="text-base font-extrabold tabular-nums text-emerald-300 mt-0.5">{me.dealsClosed}</div>
+                <div className="bg-white/90 border border-blue-100 rounded-xl px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] text-blue-700 font-medium">Paid</div>
+                  <div className="text-base font-extrabold tabular-nums text-emerald-700 mt-0.5">{me.dealsClosed}</div>
                 </div>
-                <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">
+                <div className="bg-white/90 border border-blue-100 rounded-xl px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] text-blue-700 font-medium">
                     {isSingleDay ? 'Target' : 'Connect'}
                   </div>
-                  <div className="text-base font-extrabold tabular-nums mt-0.5">{progressPct}%</div>
+                  <div className="text-base font-extrabold tabular-nums text-slate-900 mt-0.5">{progressPct}%</div>
                 </div>
               </div>
             </div>
@@ -1363,18 +1363,18 @@ export default function RunoDashboard({
             <div className="space-y-3 relative z-10">
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
-                  <span className="text-blue-200 font-medium">
+                  <span className="text-slate-600 font-medium">
                     {isSingleDay ? 'Daily Target Progress' : 'Call Connect Rate'}
                   </span>
-                  <span className="text-white font-bold tabular-nums">
+                  <span className="text-slate-900 font-bold tabular-nums">
                     {isSingleDay
                       ? `${me.todayCalls} / ${me.targetCalls} calls`
                       : `${me.connectedCalls} / ${me.todayCalls} connected`}
                   </span>
                 </div>
-                <div className="w-full bg-white/15 rounded-full h-1.5 overflow-hidden">
+                <div className="w-full bg-blue-200/70 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="bg-gradient-to-r from-blue-400 to-blue-400 h-1.5 rounded-full transition-all duration-500"
+                    className="bg-gradient-to-r from-blue-500 to-blue-600 h-1.5 rounded-full transition-all duration-500"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -1384,7 +1384,7 @@ export default function RunoDashboard({
                 <button
                   type="button"
                   onClick={() => onNavigate('leads')}
-                  className="bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
+                  className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   Start Calling
@@ -1392,9 +1392,9 @@ export default function RunoDashboard({
                 <button
                   type="button"
                   onClick={() => onNavigate('followups')}
-                  className="bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  className="bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
                 >
-                  <TrendingUp className="w-3.5 h-3.5 text-amber-300" />
+                  <TrendingUp className="w-3.5 h-3.5 text-amber-500" />
                   Follow-ups ({todayFollowUps.length})
                 </button>
               </div>

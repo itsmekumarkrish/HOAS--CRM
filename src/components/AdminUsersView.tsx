@@ -333,7 +333,7 @@ export default function AdminUsersView({
           onClick={() => u.role !== 'admin' && onUpdateUserRole(u.id, 'admin')}
           className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             u.role === 'admin'
-              ? 'bg-[#0B1B3D] text-white shadow-2xs'
+              ? 'bg-blue-600 text-white shadow-2xs'
               : 'text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -346,19 +346,19 @@ export default function AdminUsersView({
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-3.5 pb-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#0B1B3D] to-[#163168] rounded-2xl p-4 sm:px-5 sm:py-4 text-white shadow-sm flex items-center justify-between gap-3">
+      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:px-5 sm:py-4 text-slate-900 shadow-2xs flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-extrabold text-base sm:text-lg leading-tight">
+          <h2 className="font-extrabold text-base sm:text-lg leading-tight text-slate-900">
             Users &amp; Role Management
           </h2>
-          <p className="text-blue-200 text-[11px] sm:text-xs mt-0.5 truncate sm:whitespace-normal">
+          <p className="text-blue-700 text-[11px] sm:text-xs mt-0.5 truncate sm:whitespace-normal font-medium">
             Manage team logins, roles, and access
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="shrink-0 inline-flex items-center gap-1.5 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition-all cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition-all cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Add User</span>
@@ -423,7 +423,7 @@ export default function AdminUsersView({
                 onClick={() => setRoleFilter(t.key)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                    ? 'bg-blue-600 text-white shadow-2xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -585,7 +585,7 @@ export default function AdminUsersView({
                       <button
                         type="button"
                         onClick={() => openManagerModal(u)}
-                        className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
                       >
                         <SlidersHorizontal className="w-3 h-3" />
                         <span>Team &amp; Access</span>
@@ -700,7 +700,7 @@ export default function AdminUsersView({
                             onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
                             setEditingSimUserId(null);
                           }}
-                          className="bg-[#0B1B3D] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                          className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
                         >
                           Save
                         </button>
@@ -726,7 +726,7 @@ export default function AdminUsersView({
                           setResetUserId(null);
                           setNewPasswordInput('');
                         }}
-                        className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
                       >
                         Save
                       </button>
@@ -982,7 +982,7 @@ export default function AdminUsersView({
                                   onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
                                   setEditingSimUserId(null);
                                 }}
-                                className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
                               >
                                 Save SIM
                               </button>
@@ -1009,7 +1009,7 @@ export default function AdminUsersView({
                                   setResetUserId(null);
                                   setNewPasswordInput('');
                                 }}
-                                className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
+                                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
                               >
                                 Save Password
                               </button>
@@ -1152,7 +1152,7 @@ export default function AdminUsersView({
                       onClick={() => setRole('admin')}
                       className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         role === 'admin'
-                          ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                          ? 'bg-blue-600 text-white shadow-2xs'
                           : 'text-slate-500'
                       }`}
                     >
@@ -1288,7 +1288,7 @@ export default function AdminUsersView({
 
             <button
               type="submit"
-              className="w-full bg-[#0B1B3D] hover:bg-[#163168] text-white font-bold py-3 rounded-2xl text-sm transition-all cursor-pointer"
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-2xl text-sm transition-all cursor-pointer"
             >
               Create Account
             </button>
@@ -1313,67 +1313,67 @@ export default function AdminUsersView({
                 onClick={(e) => e.stopPropagation()}
                 className="bg-slate-50 rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200/80"
               >
-                {/* Sticky Navy Header + Segmented Tabs */}
-                <div className="bg-[#0B1B3D] text-white px-4 pt-4 pb-3 sm:px-5 shrink-0 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <UserAvatar
-                        name={mgr.name}
-                        avatar={mgr.avatar}
-                        photoUrl={mgr.photoUrl}
-                        sizeClass="w-10 h-10 text-xs"
-                        fallbackClass="bg-blue-600 text-white"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-white text-sm sm:text-base truncate">
-                            {mgr.name}
-                          </h3>
-                          <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-white/15 text-blue-100 shrink-0">
-                            Manager
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-blue-200/90 font-mono truncate">
-                          @{mgr.username}
-                        </p>
-                      </div>
+            {/* Sticky Cloud Blue Header + Segmented Tabs */}
+            <div className="bg-blue-50 border-b border-blue-200 text-slate-900 px-4 pt-4 pb-3 sm:px-5 shrink-0 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar
+                    name={mgr.name}
+                    avatar={mgr.avatar}
+                    photoUrl={mgr.photoUrl}
+                    sizeClass="w-10 h-10 text-xs"
+                    fallbackClass="bg-blue-600 text-white"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">
+                        {mgr.name}
+                      </h3>
+                      <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-white border border-blue-200 text-blue-700 shrink-0">
+                        Manager
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditingManagerId(null)}
-                      aria-label="Close"
-                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 transition-colors cursor-pointer shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Segmented Tab Switcher */}
-                  <div className="grid grid-cols-2 gap-1 bg-white/10 p-1 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setManagerModalTab('permissions')}
-                      className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        managerModalTab === 'permissions'
-                          ? 'bg-white text-[#0B1B3D] shadow-xs'
-                          : 'text-blue-100 hover:text-white'
-                      }`}
-                    >
-                      Permissions ({enabledCount}/{MANAGER_PERMISSION_DEFINITIONS.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManagerModalTab('team')}
-                      className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        managerModalTab === 'team'
-                          ? 'bg-white text-[#0B1B3D] shadow-xs'
-                          : 'text-blue-100 hover:text-white'
-                      }`}
-                    >
-                      Team Members ({draftManagedIds.length})
-                    </button>
+                    <p className="text-[11px] text-slate-600 font-mono truncate">
+                      @{mgr.username}
+                    </p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingManagerId(null)}
+                  aria-label="Close"
+                  className="p-2 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Segmented Tab Switcher */}
+              <div className="grid grid-cols-2 gap-1 bg-blue-100/80 border border-blue-200 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setManagerModalTab('permissions')}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    managerModalTab === 'permissions'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-blue-800 hover:bg-white/70'
+                  }`}
+                >
+                  Permissions ({enabledCount}/{MANAGER_PERMISSION_DEFINITIONS.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManagerModalTab('team')}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    managerModalTab === 'team'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-blue-800 hover:bg-white/70'
+                  }`}
+                >
+                  Team Members ({draftManagedIds.length})
+                </button>
+              </div>
+            </div>
 
                 {/* Scrollable Body */}
                 <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 space-y-3">
@@ -1526,7 +1526,7 @@ export default function AdminUsersView({
                       );
                       setEditingManagerId(null);
                     }}
-                    className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shadow-sm cursor-pointer"
+                    className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer"
                   >
                     Save Changes ({draftManagedIds.length} Staff · {enabledCount} Perms)
                   </button>

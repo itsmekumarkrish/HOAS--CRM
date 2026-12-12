@@ -50,12 +50,12 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   return (
     <div className="min-h-screen w-full bg-slate-100 flex flex-col items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden">
-        {/* Navy Header */}
-        <div className="bg-[#0B1B3D] px-6 py-7 text-white relative overflow-hidden">
-          <div className="absolute -top-8 -right-8 w-28 h-28 bg-blue-600/15 rounded-full" />
+        {/* Cloud Blue Light Header */}
+        <div className="bg-blue-50 border-b border-blue-100 px-6 py-7 text-slate-900 relative overflow-hidden">
+          <div className="absolute -top-8 -right-8 w-28 h-28 bg-blue-200/40 rounded-full" />
           <div className="relative z-10">
             <div className="text-xl font-extrabold tracking-tight">HOAS- CRM</div>
-            <p className="text-blue-300 text-xs font-medium mt-1">
+            <p className="text-blue-700 text-xs font-medium mt-1">
               Sign in with your credentials
             </p>
           </div>
@@ -117,9 +117,9 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-[#0B1B3D] hover:bg-[#163168] active:bg-[#08142E] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+            className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
           >
-            <LogIn className="w-4 h-4 text-blue-400" />
+            <LogIn className="w-4 h-4 text-blue-100" />
             {isSubmitting ? 'Signing in…' : 'Sign In'}
           </button>
         </form>

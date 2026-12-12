@@ -205,7 +205,7 @@ export default function AdminRequestsBox({
                   }}
                   className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                     filter === key
-                      ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                      ? 'bg-blue-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -472,18 +472,18 @@ export default function AdminRequestsBox({
             className="w-full max-w-2xl bg-[#F8FAFC] rounded-3xl border border-slate-200 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Sleek Navy Ledger Header */}
-            <div className="px-5 py-4 bg-gradient-to-br from-[#08142E] via-[#0B1B3D] to-[#163168] text-white">
+            {/* Cloud Blue Light Ledger Header */}
+            <div className="px-5 py-4 bg-blue-50 border-b border-blue-200 text-slate-900">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                    <History className="w-4 h-4 text-blue-300" />
+                  <div className="w-9 h-9 rounded-2xl bg-white border border-blue-200 flex items-center justify-center shrink-0">
+                    <History className="w-4 h-4 text-blue-600" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-bold text-base leading-tight tracking-tight">
+                    <h3 className="font-bold text-slate-900 text-base leading-tight tracking-tight">
                       Invoice History
                     </h3>
-                    <p className="text-[11px] text-blue-200/80 leading-tight mt-0.5">
+                    <p className="text-[11px] text-blue-700 leading-tight mt-0.5 font-medium">
                       Verified payment receipts &amp; sent invoices
                     </p>
                   </div>
@@ -494,7 +494,7 @@ export default function AdminRequestsBox({
                     setConfirmDeleteId(null);
                     setIsHistoryOpen(false);
                   }}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors shrink-0"
+                  className="p-2 rounded-xl bg-white hover:bg-blue-100 border border-blue-200 text-slate-600 cursor-pointer transition-colors shrink-0"
                   aria-label="Close invoice history"
                 >
                   <X className="w-4 h-4" />
@@ -503,27 +503,27 @@ export default function AdminRequestsBox({
 
               {/* Quick Audit Summary Chips */}
               <div className="grid grid-cols-3 gap-2 mt-3.5">
-                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
-                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                <div className="rounded-xl bg-white border border-blue-200 px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] font-semibold text-blue-700 uppercase tracking-wider">
                     Total Records
                   </div>
-                  <div className="text-base font-extrabold text-white tabular-nums mt-0.5 leading-none">
+                  <div className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 leading-none">
                     {historyRequests.length}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
-                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                <div className="rounded-xl bg-white border border-blue-200 px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] font-semibold text-blue-700 uppercase tracking-wider">
                     Cleared
                   </div>
-                  <div className="text-base font-extrabold text-emerald-300 tabular-nums mt-0.5 leading-none">
+                  <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5 leading-none">
                     {historyRequests.filter((r) => Boolean(r.archivedAt)).length}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
-                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                <div className="rounded-xl bg-white border border-blue-200 px-3 py-2 shadow-2xs">
+                  <div className="text-[10px] font-semibold text-blue-700 uppercase tracking-wider">
                     On Home Queue
                   </div>
-                  <div className="text-base font-extrabold text-amber-300 tabular-nums mt-0.5 leading-none">
+                  <div className="text-base font-extrabold text-amber-600 tabular-nums mt-0.5 leading-none">
                     {activeRequests.length}
                   </div>
                 </div>
@@ -558,7 +558,7 @@ export default function AdminRequestsBox({
                       onClick={() => setHistoryFilter(key)}
                       className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-all whitespace-nowrap ${
                         historyFilter === key
-                          ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                          ? 'bg-blue-600 text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -604,7 +604,7 @@ export default function AdminRequestsBox({
                         {/* Top Receipt Header: Identity + Amount Highlight */}
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200/80 text-[#0B1B3D] font-extrabold text-xs flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-extrabold text-xs flex items-center justify-center shrink-0">
                               {initials}
                             </div>
                             <div className="min-w-0">

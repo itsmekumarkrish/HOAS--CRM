@@ -181,8 +181,8 @@ export default function Navbar({
 
   return (
     <>
-      {/* ── Top Header Bar ── */}
-      <header className="sticky top-0 z-40 bg-[#0B1B3D] w-full shadow-lg border-b border-blue-950/60">
+      {/* ── Top Header Bar (Clean Cloud Blue Light) ── */}
+      <header className="sticky top-0 z-40 bg-white w-full shadow-xs border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 w-full box-border">
           <div className="flex items-center justify-between h-14 sm:h-16 gap-2 lg:gap-4 w-full">
             {/* Brand */}
@@ -190,7 +190,7 @@ export default function Navbar({
               onClick={() => setActiveTab('dashboard')}
               className="flex items-center gap-2 shrink-0 cursor-pointer group"
             >
-              <span className="font-extrabold text-white tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-blue-200 transition-colors">
+              <span className="font-extrabold text-slate-900 tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-blue-600 transition-colors">
                 HOAS- CRM
               </span>
             </button>
@@ -205,8 +205,8 @@ export default function Navbar({
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                       activeTab === tab.id
-                        ? 'bg-blue-600 text-white font-bold shadow-sm'
-                        : 'text-blue-200 hover:text-white hover:bg-white/10'
+                        ? 'bg-blue-600 text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50'
                     }`}
                   >
                     {tab.icon}
@@ -230,8 +230,8 @@ export default function Navbar({
                     }}
                     className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                       activeTab === tab.id
-                        ? 'bg-blue-600 text-white font-bold shadow-sm'
-                        : 'text-blue-200 hover:text-white hover:bg-white/10'
+                        ? 'bg-blue-600 text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50'
                     }`}
                   >
                     {tab.icon}
@@ -262,8 +262,8 @@ export default function Navbar({
                       }}
                       className={`relative px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-600 text-white font-bold shadow-sm'
-                          : 'text-blue-200 hover:text-white hover:bg-white/10'
+                          ? 'bg-blue-600 text-white font-bold shadow-xs'
+                          : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50'
                       }`}
                     >
                       {tab.icon}
@@ -297,8 +297,8 @@ export default function Navbar({
                     onClick={() => setIsAdminMenuOpen((prev) => !prev)}
                     className={`px-2 xl:px-3 py-1.5 xl:py-2 rounded-xl transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer text-[11px] xl:text-xs ${
                       isDropdownActive
-                        ? 'bg-blue-600 text-white font-bold shadow-sm'
-                        : 'text-blue-200 hover:text-white hover:bg-white/10'
+                        ? 'bg-blue-600 text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50'
                     }`}
                     title={isAdmin ? 'Admin Management Tools' : 'Manager Team Tools'}
                   >
@@ -322,10 +322,10 @@ export default function Navbar({
 
                   {/* Dropdown Popover */}
                   {isAdminMenuOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-64 bg-[#08142E] border border-blue-900/60 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
-                      <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-blue-300/70 border-b border-white/5 mb-1 flex items-center justify-between">
+                    <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                      <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-100 mb-1 flex items-center justify-between">
                         <span>{isAdmin ? 'Admin Management' : 'Manager Team Tools'}</span>
-                        <span className="text-[9px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">
+                        <span className="text-[9px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-mono">
                           HOAS
                         </span>
                       </div>
@@ -342,13 +342,13 @@ export default function Navbar({
                               }}
                               className={`w-full text-left px-3 py-2 rounded-xl transition-all flex items-center gap-3 cursor-pointer ${
                                 isSelected
-                                  ? 'bg-blue-600 text-white font-bold shadow-md'
-                                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                  ? 'bg-blue-600 text-white font-bold shadow-sm'
+                                  : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
                               }`}
                             >
                               <div
                                 className={`p-1.5 rounded-lg shrink-0 ${
-                                  isSelected ? 'bg-white/20 text-white' : 'bg-white/5'
+                                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
                                 {item.icon}
@@ -386,7 +386,7 @@ export default function Navbar({
                   onClick={onRefreshApp}
                   disabled={isRefreshingApp}
                   title="Sync latest data & app update"
-                  className="flex items-center justify-center bg-white/10 hover:bg-white/20 text-blue-100 hover:text-white p-2 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-60"
+                  className="flex items-center justify-center bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 p-2 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingApp ? 'animate-spin' : ''}`} />
                 </button>
@@ -395,7 +395,7 @@ export default function Navbar({
               <button
                 onClick={onOpenPostCallModal}
                 title="Log Post-Call Disposition"
-                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold px-2.5 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow transition-all shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold px-2.5 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Log Call</span>
@@ -406,7 +406,7 @@ export default function Navbar({
                   type="button"
                   onClick={onOpenProfile}
                   title={`${currentUser.name} — Open Profile`}
-                  className="relative flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white p-1 xl:pr-2.5 rounded-xl border border-white/10 transition-all shrink-0 cursor-pointer"
+                  className="relative flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-800 p-1 xl:pr-2.5 rounded-xl border border-slate-200 transition-all shrink-0 cursor-pointer"
                 >
                   <div className="relative shrink-0">
                     {currentUser.photoUrl ? (
@@ -416,12 +416,12 @@ export default function Navbar({
                         className="w-6 h-6 rounded-lg object-cover"
                       />
                     ) : (
-                      <div className="w-6 h-6 rounded-lg bg-blue-500 text-white flex items-center justify-center text-[10px] font-extrabold">
+                      <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-[10px] font-extrabold">
                         {currentUser.avatar}
                       </div>
                     )}
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#0B1B3D] ${PRESENCE_BADGE[agentStatus].dotClass}`}
+                      className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white ${PRESENCE_BADGE[agentStatus].dotClass}`}
                     />
                   </div>
                   <span className="hidden xl:inline text-[11px] font-bold max-w-[90px] truncate">

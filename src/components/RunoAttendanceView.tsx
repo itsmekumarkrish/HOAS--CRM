@@ -163,15 +163,15 @@ export default function RunoAttendanceView({
       <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0 lg:items-start">
         {/* ── Left Column (Desktop): Shift Hero Card & Break Log ── */}
         <div className="lg:col-span-5 space-y-4">
-          {/* ── Shift Hero Card ── */}
-          <div className="bg-[#0B1B3D] rounded-3xl p-5 text-white shadow-lg space-y-4">
+          {/* ── Shift Hero Card (Cloud Blue Light) ── */}
+          <div className="bg-gradient-to-br from-white via-blue-50/70 to-blue-100/60 border border-blue-200 rounded-3xl p-5 text-slate-900 shadow-xs space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-blue-300 text-xs font-semibold uppercase tracking-wide">
+                <p className="text-blue-700 text-xs font-semibold uppercase tracking-wide">
                   Shift Schedule · 9:30 AM – 7:00 PM
                 </p>
-                <h2 className="text-lg font-extrabold text-white mt-0.5">{currentUser.name}</h2>
-                <p className="text-xs text-blue-200 font-mono mt-0.5">
+                <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">{currentUser.name}</h2>
+                <p className="text-xs text-slate-600 font-mono mt-0.5">
                   {now.toLocaleDateString('en-IN', {
                     weekday: 'short',
                     day: '2-digit',
@@ -184,12 +184,12 @@ export default function RunoAttendanceView({
 
               <span
                 className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${!myTodayRecord
-                  ? 'bg-slate-700 text-slate-200'
+                  ? 'bg-slate-200 text-slate-700'
                   : myTodayRecord.checkOutTime
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     : activeBreak
-                      ? 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                   }`}
               >
                 {!myTodayRecord
@@ -204,14 +204,14 @@ export default function RunoAttendanceView({
 
             {/* Summary Counters */}
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-white/10 rounded-2xl p-3 text-center">
-                <div className="text-xs text-blue-300 font-semibold">Login (9:30 AM)</div>
-                <div className="text-sm sm:text-base font-extrabold tabular-nums mt-0.5">
+              <div className="bg-white/90 border border-blue-100 rounded-2xl p-3 text-center shadow-2xs">
+                <div className="text-xs text-blue-700 font-semibold">Login (9:30 AM)</div>
+                <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {fmtTime(myTodayRecord?.checkInTime)}
                 </div>
                 {myTodayRecord && (
                   <div
-                    className={`text-[10px] font-bold mt-0.5 ${myTodayRecord.isLate ? 'text-amber-300' : 'text-emerald-300'
+                    className={`text-[10px] font-bold mt-0.5 ${myTodayRecord.isLate ? 'text-amber-700' : 'text-emerald-700'
                       }`}
                   >
                     {myTodayRecord.isLate ? 'Late' : 'On Time'}
@@ -219,22 +219,22 @@ export default function RunoAttendanceView({
                 )}
               </div>
 
-              <div className="bg-white/10 rounded-2xl p-3 text-center">
-                <div className="text-xs text-blue-300 font-semibold">Net Work</div>
-                <div className="text-sm sm:text-base font-extrabold tabular-nums mt-0.5">
+              <div className="bg-white/90 border border-blue-100 rounded-2xl p-3 text-center shadow-2xs">
+                <div className="text-xs text-blue-700 font-semibold">Net Work</div>
+                <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {myTodayRecord ? fmtDurationMs(netWorkMs(myTodayRecord)) : '--:--'}
                 </div>
-                <div className="text-[10px] text-blue-200 mt-0.5">
+                <div className="text-[10px] text-slate-500 mt-0.5">
                   Break: {myTodayRecord ? fmtDurationMs(totalBreakMs(myTodayRecord)) : '00:00'}
                 </div>
               </div>
 
-              <div className="bg-white/10 rounded-2xl p-3 text-center">
-                <div className="text-xs text-blue-300 font-semibold">Logout (7:00 PM)</div>
-                <div className="text-sm sm:text-base font-extrabold tabular-nums mt-0.5">
+              <div className="bg-white/90 border border-blue-100 rounded-2xl p-3 text-center shadow-2xs">
+                <div className="text-xs text-blue-700 font-semibold">Logout (7:00 PM)</div>
+                <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {fmtTime(myTodayRecord?.checkOutTime)}
                 </div>
-                <div className="text-[10px] text-blue-200 mt-0.5">
+                <div className="text-[10px] text-slate-500 mt-0.5">
                   {myTodayRecord?.breaks.length ?? 0} break(s)
                 </div>
               </div>
@@ -253,19 +253,19 @@ export default function RunoAttendanceView({
             ) : !myTodayRecord.checkOutTime ? (
               <div className="space-y-2.5">
                 {activeBreak ? (
-                  <div className="bg-amber-500/20 border border-amber-400/40 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-bold text-amber-200">
+                      <div className="text-xs font-bold text-amber-800">
                         {activeBreak.label} in progress
                       </div>
-                      <div className="text-lg font-extrabold font-mono tabular-nums text-white mt-0.5">
+                      <div className="text-lg font-extrabold font-mono tabular-nums text-amber-900 mt-0.5">
                         {fmtDurationMs(now.getTime() - new Date(activeBreak.startTime).getTime())}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={onEndBreak}
-                      className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer"
+                      className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       Resume Work
@@ -278,17 +278,17 @@ export default function RunoAttendanceView({
                         key={bp.type}
                         type="button"
                         onClick={() => onStartBreak(bp.type, bp.label)}
-                        className="flex items-center justify-between sm:justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/15 rounded-2xl px-3 py-2.5 text-left sm:text-center transition-all cursor-pointer"
+                        className="flex items-center justify-between sm:justify-center gap-2 bg-white hover:bg-blue-50 border border-blue-200 rounded-2xl px-3 py-2.5 text-left sm:text-center transition-all cursor-pointer shadow-2xs"
                       >
                         <div className="flex items-center gap-2">
                           {bp.icon === 'lunch' ? (
-                            <Utensils className="w-4 h-4 text-amber-300 shrink-0" />
+                            <Utensils className="w-4 h-4 text-amber-600 shrink-0" />
                           ) : (
-                            <Coffee className="w-4 h-4 text-amber-300 shrink-0" />
+                            <Coffee className="w-4 h-4 text-amber-600 shrink-0" />
                           )}
                           <div>
-                            <div className="text-xs font-bold text-white leading-tight">{bp.label}</div>
-                            <div className="text-[10px] text-blue-200">{bp.schedule}</div>
+                            <div className="text-xs font-bold text-slate-900 leading-tight">{bp.label}</div>
+                            <div className="text-[10px] text-slate-500">{bp.schedule}</div>
                           </div>
                         </div>
                       </button>
@@ -299,14 +299,14 @@ export default function RunoAttendanceView({
                 <button
                   type="button"
                   onClick={onCheckOut}
-                  className="w-full bg-rose-500 hover:bg-rose-400 active:bg-rose-600 text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  className="w-full bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
                 >
                   <LogOut className="w-4 h-4" />
                   Check Out (End Shift · 7:00 PM)
                 </button>
               </div>
             ) : (
-              <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-2xl p-3 text-center text-xs font-semibold text-emerald-200 flex items-center justify-center gap-2">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center text-xs font-semibold text-emerald-800 flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
                 Today&apos;s shift completed ({fmtTime(myTodayRecord.checkInTime)} – {fmtTime(myTodayRecord.checkOutTime)})
               </div>

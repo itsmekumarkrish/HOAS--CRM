@@ -79,7 +79,7 @@ export default function PaymentProofControl({
             type="button"
             disabled={isSavingRef}
             onClick={handleSaveRef}
-            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-[#0B1B3D] text-white text-[10px] font-bold hover:bg-[#163168] cursor-pointer disabled:opacity-60 shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 cursor-pointer disabled:opacity-60 shrink-0"
           >
             <Check className="w-3 h-3" />
             Save
