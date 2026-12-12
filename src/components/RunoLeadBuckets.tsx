@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Phone,
   MessageCircle,
@@ -15,6 +15,7 @@ import {
   X,
   Check,
   User,
+  Users,
   Mail,
   History,
   FileText,
@@ -816,9 +817,29 @@ export default function RunoLeadBuckets({
   const [customSource, setCustomSource] = useState('');
   const [newOwner, setNewOwner] = useState(currentUser?.name || '');
   const [searchQuery, setSearchQuery] = useState('');
+  const [agentFilter, setAgentFilter] = useState<string>('all');
+  const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
+  const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const [expandedAudioLeadId, setExpandedAudioLeadId] = useState<string | null>(null);
   const [followUpDateFilter, setFollowUpDateFilter] = useState<string>('all');
   const [calendarOffsetDays, setCalendarOffsetDays] = useState<number>(0);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (agentMenuRef.current && !agentMenuRef.current.contains(e.target as Node)) {
+        setIsAgentMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAgentMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   const todayIstIso = toIstIsoDate();
   const sevenDays = Array.from({ length: 7 }, (_, i) => {
@@ -858,9 +879,57 @@ export default function RunoLeadBuckets({
 
   const calledPhone10Set = buildCalledPhone10Set(calls);
 
-  // Count per bucket
+  const agentOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const u of teamUsers) {
+      const trimmed = (u.name || '').trim();
+      if (trimmed && !seen.has(trimmed.toLowerCase())) {
+        seen.set(trimmed.toLowerCase(), trimmed);
+      }
+    }
+    for (const l of leads) {
+      const trimmed = (l.assignedAgent || '').trim();
+      if (trimmed && !seen.has(trimmed.toLowerCase())) {
+        seen.set(trimmed.toLowerCase(), trimmed);
+      }
+    }
+    return Array.from(seen.values());
+  }, [teamUsers, leads]);
+
+  const hasUnassignedLeads = useMemo(
+    () => leads.some((l) => !(l.assignedAgent || '').trim()),
+    [leads]
+  );
+
+  const showAgentFilter = teamUsers.length > 0 || agentOptions.length > 1;
+
+  const activeBucketCountsByAgent = useMemo(() => {
+    const map = new Map<string, number>();
+    let unassignedCount = 0;
+    for (const l of leads) {
+      if (resolveLeadBucket(l, calls, calledPhone10Set) !== activeBucket) continue;
+      const key = (l.assignedAgent || '').trim().toLowerCase();
+      if (!key) {
+        unassignedCount += 1;
+      } else {
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    }
+    return { map, unassignedCount };
+  }, [leads, calls, calledPhone10Set, activeBucket]);
+
+  const agentScopedLeads = useMemo(() => {
+    if (agentFilter === 'all') return leads;
+    if (agentFilter === '__unassigned__') {
+      return leads.filter((l) => !(l.assignedAgent || '').trim());
+    }
+    const target = agentFilter.trim().toLowerCase();
+    return leads.filter((l) => (l.assignedAgent || '').trim().toLowerCase() === target);
+  }, [leads, agentFilter]);
+
+  // Count per bucket (scoped to selected Agent Name filter)
   const bucketCounts = BUCKETS.reduce((acc, b) => {
-    acc[b.key] = leads.filter(
+    acc[b.key] = agentScopedLeads.filter(
       (l) => resolveLeadBucket(l, calls, calledPhone10Set) === b.key
     ).length;
     return acc;
@@ -870,14 +939,14 @@ export default function RunoLeadBuckets({
     (b) => b.key !== 'unstaged' || (bucketCounts.unstaged ?? 0) > 0
   );
 
-  const followUpCountByDate = leads.reduce((acc, l) => {
+  const followUpCountByDate = agentScopedLeads.reduce((acc, l) => {
     if (resolveLeadBucket(l, calls, calledPhone10Set) !== 'followup') return acc;
     const d = l.nextFollowUp?.date;
     if (d) acc[d] = (acc[d] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
-  const filteredLeads = leads.filter((l) => {
+  const filteredLeads = agentScopedLeads.filter((l) => {
     const bucket = resolveLeadBucket(l, calls, calledPhone10Set);
     const matchesBucket = bucket === activeBucket;
     const matchesSearch =
@@ -942,26 +1011,164 @@ export default function RunoLeadBuckets({
               </button>
             )}
           </div>
-          <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
-            {canBulkUpload && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+            {showAgentFilter && (
+              <div className="relative" ref={agentMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsAgentMenuOpen((o) => !o)}
+                  className={`w-full sm:w-auto flex items-center justify-between gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    agentFilter !== 'all'
+                      ? 'bg-blue-50 border-blue-300 text-blue-800'
+                      : 'bg-slate-50 lg:bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate max-w-[160px]">
+                      {agentFilter === 'all'
+                        ? 'All Agents'
+                        : agentFilter === '__unassigned__'
+                        ? 'Unassigned'
+                        : agentFilter}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {agentFilter !== 'all' && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Reset agent filter"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAgentFilter('all');
+                          setIsAgentMenuOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setAgentFilter('all');
+                            setIsAgentMenuOpen(false);
+                          }
+                        }}
+                        className="p-0.5 rounded-full hover:bg-blue-200/70 text-blue-700"
+                      >
+                        <X className="w-3 h-3" />
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        isAgentMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isAgentMenuOpen && (
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-full sm:w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-72 overflow-y-auto">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Filter by Staff Name
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAgentFilter('all');
+                        setIsAgentMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        agentFilter === 'all'
+                          ? 'bg-blue-50 text-blue-700 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">All Agents</span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                          {leads.filter((l) => resolveLeadBucket(l, calls, calledPhone10Set) === activeBucket).length}
+                        </span>
+                        {agentFilter === 'all' && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                      </span>
+                    </button>
+
+                    {agentOptions.map((name) => {
+                      const active = agentFilter.toLowerCase() === name.toLowerCase();
+                      const countInBucket = activeBucketCountsByAgent.map.get(name.toLowerCase()) || 0;
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            setAgentFilter(name);
+                            setIsAgentMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-blue-50 text-blue-700 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="truncate">{name}</span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                              {countInBucket}
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {hasUnassignedLeads && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAgentFilter('__unassigned__');
+                          setIsAgentMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          agentFilter === '__unassigned__'
+                            ? 'bg-blue-50 text-blue-700 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="truncate">Unassigned</span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                            {activeBucketCountsByAgent.unassignedCount}
+                          </span>
+                          {agentFilter === '__unassigned__' && (
+                            <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          )}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
+              {canBulkUpload && (
+                <button
+                  type="button"
+                  onClick={() => setShowBulkModal(true)}
+                  title="Bulk upload leads from Google Sheets or CSV"
+                  className="flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span>Bulk Upload</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowBulkModal(true)}
-                title="Bulk upload leads from Google Sheets or CSV"
-                className="flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                onClick={() => setShowAddModal(true)}
+                className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                <span>Bulk Upload</span>
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>Add Lead</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span>Add Lead</span>
-            </button>
+            </div>
           </div>
         </div>
 
