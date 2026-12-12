@@ -462,58 +462,88 @@ export default function AdminRequestsBox({
       {/* Dedicated Invoice History Modal */}
       {isHistoryOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-5"
           onClick={() => {
             setConfirmDeleteId(null);
             setIsHistoryOpen(false);
           }}
         >
           <div
-            className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            className="w-full max-w-2xl bg-[#F8FAFC] rounded-3xl border border-slate-200 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="px-5 py-4 bg-[#0B1B3D] text-white flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                  <History className="w-4 h-4 text-blue-300" />
+            {/* Sleek Navy Ledger Header */}
+            <div className="px-5 py-4 bg-gradient-to-br from-[#08142E] via-[#0B1B3D] to-[#163168] text-white">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                    <History className="w-4 h-4 text-blue-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-base leading-tight tracking-tight">
+                      Invoice History
+                    </h3>
+                    <p className="text-[11px] text-blue-200/80 leading-tight mt-0.5">
+                      Verified payment receipts &amp; sent invoices
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm sm:text-base leading-tight">
-                    Invoice Requests History
-                  </h3>
-                  <p className="text-[11px] text-blue-200/80 leading-tight mt-0.5">
-                    All sent &amp; cleared payment invoice records ({historyRequests.length})
-                  </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteId(null);
+                    setIsHistoryOpen(false);
+                  }}
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors shrink-0"
+                  aria-label="Close invoice history"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Quick Audit Summary Chips */}
+              <div className="grid grid-cols-3 gap-2 mt-3.5">
+                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
+                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                    Total Records
+                  </div>
+                  <div className="text-base font-extrabold text-white tabular-nums mt-0.5 leading-none">
+                    {historyRequests.length}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
+                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                    Cleared
+                  </div>
+                  <div className="text-base font-extrabold text-emerald-300 tabular-nums mt-0.5 leading-none">
+                    {historyRequests.filter((r) => Boolean(r.archivedAt)).length}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white/10 border border-white/10 px-3 py-2">
+                  <div className="text-[10px] font-semibold text-blue-200/80 uppercase tracking-wider">
+                    On Home Queue
+                  </div>
+                  <div className="text-base font-extrabold text-amber-300 tabular-nums mt-0.5 leading-none">
+                    {activeRequests.length}
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeleteId(null);
-                  setIsHistoryOpen(false);
-                }}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
-                aria-label="Close invoice history"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
-            {/* Search & Filter Strip */}
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            {/* Clean Search + Segmented Filter Toolbar */}
+            <div className="px-4 sm:px-5 py-3 bg-white border-b border-slate-200/90 flex flex-col sm:flex-row sm:items-center gap-2.5">
               <div className="relative flex-1">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
-                  placeholder="Search customer, phone, UTR, or staff…"
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                  placeholder="Search name, phone, UTR, or staff…"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors"
                 />
               </div>
 
-              <div className="inline-flex items-center bg-white p-0.5 rounded-xl border border-slate-200 shrink-0 self-start sm:self-auto">
+              <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/70 shrink-0 self-start sm:self-auto">
                 {(['all', 'cleared', 'sent'] as const).map((key) => {
                   const count =
                     key === 'all'
@@ -526,23 +556,23 @@ export default function AdminRequestsBox({
                       key={key}
                       type="button"
                       onClick={() => setHistoryFilter(key)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-all whitespace-nowrap ${
                         historyFilter === key
-                          ? 'bg-[#0B1B3D] text-white'
+                          ? 'bg-[#0B1B3D] text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {key === 'all' ? 'All' : key === 'cleared' ? 'Cleared' : 'Active Sent'} ({count})
+                      {key === 'all' ? 'All' : key === 'cleared' ? 'Cleared' : 'Active'} ({count})
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* History List */}
+            {/* Receipt-Style History Cards */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
               {filteredHistory.length === 0 ? (
-                <div className="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
                   {historyRequests.length === 0
                     ? 'No sent or cleared invoice requests yet.'
                     : 'No matching invoice history found.'}
@@ -552,163 +582,199 @@ export default function AdminRequestsBox({
                   const isBusy = busyId === req.id;
                   const isArchived = Boolean(req.archivedAt);
                   const isConfirmingDelete = confirmDeleteId === req.id;
+                  const initials = req.customerName
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0]?.toUpperCase() || '')
+                    .join('') || 'IN';
 
                   return (
                     <div
                       key={req.id}
-                      className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 shadow-2xs"
+                      className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xs"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsHistoryOpen(false);
-                                onViewHistory?.({
-                                  name: req.customerName,
-                                  phone: req.customerPhone,
-                                });
-                              }}
-                              className="font-bold text-slate-900 hover:text-blue-600 text-sm cursor-pointer truncate"
-                            >
-                              {req.customerName}
-                            </button>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                      <span
+                        className={`absolute left-0 top-0 bottom-0 w-1 ${
+                          isArchived ? 'bg-slate-400' : 'bg-emerald-500'
+                        }`}
+                      />
+
+                      <div className="pl-4 pr-3.5 py-3.5 space-y-3">
+                        {/* Top Receipt Header: Identity + Amount Highlight */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200/80 text-[#0B1B3D] font-extrabold text-xs flex items-center justify-center shrink-0">
+                              {initials}
+                            </div>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsHistoryOpen(false);
+                                  onViewHistory?.({
+                                    name: req.customerName,
+                                    phone: req.customerPhone,
+                                  });
+                                }}
+                                className="font-bold text-slate-900 hover:text-blue-600 text-sm cursor-pointer truncate block max-w-full text-left"
+                              >
+                                {req.customerName}
+                              </button>
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
+                                <span className="font-mono font-semibold text-slate-700">
+                                  {req.customerPhone}
+                                </span>
+                                {req.customerEmail && (
+                                  <>
+                                    <span className="text-slate-300">·</span>
+                                    <span className="truncate max-w-[180px]">
+                                      {req.customerEmail}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="text-sm font-extrabold text-slate-900 tabular-nums leading-tight">
                               {req.amountLabel}
+                            </div>
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold mt-1 ${
+                                isArchived ? 'text-slate-500' : 'text-emerald-600'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isArchived ? 'bg-slate-400' : 'bg-emerald-500'
+                                }`}
+                              />
+                              {isArchived ? 'Cleared' : 'Sent'}
                             </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono font-semibold text-slate-700">
-                              {req.customerPhone}
-                            </span>
-                            {req.customerEmail && (
-                              <>
-                                <span className="text-slate-300">·</span>
-                                <span className="truncate max-w-[200px]">{req.customerEmail}</span>
-                              </>
-                            )}
                           </div>
                         </div>
 
-                        <span
-                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${
-                            isArchived
-                              ? 'bg-slate-100 text-slate-700 border-slate-200'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }`}
-                        >
-                          {isArchived ? 'Cleared · Sent' : 'Invoice Sent ✓'}
-                        </span>
-                      </div>
-
-                      <div className="bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2 space-y-1.5 text-[11px]">
-                        <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 flex-wrap">
-                          <span>
-                            Requested by <strong className="text-slate-700">{req.requestedByName}</strong> ·{' '}
-                            {formatShortDate(req.createdAt)}
-                          </span>
-                          {req.sentAt && (
-                            <span>
-                              Sent {formatShortDate(req.sentAt)}
-                              {req.sentBy ? ` by ${req.sentBy.split(' ')[0]}` : ''}
+                        {/* Middle Clean Metadata Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2.5 border-t border-slate-100 text-[11px]">
+                          <div className="flex items-center justify-between sm:justify-start gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                              Ref / UTR
                             </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 flex-wrap">
-                          <div className="min-w-0">
-                            <span className="text-[10px] text-slate-500 font-semibold">Ref / UTR: </span>
                             {req.paymentRef ? (
-                              <span className="font-mono font-bold text-blue-700 break-all">
+                              <span className="font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-lg text-[11px] break-all">
                                 {req.paymentRef}
                               </span>
                             ) : (
-                              <span className="text-[10px] text-slate-400 italic">Not entered</span>
+                              <span className="text-slate-400 italic text-[11px]">Not entered</span>
                             )}
                           </div>
-                          {req.archivedAt && (
-                            <span className="text-[10px] text-slate-500">
-                              Cleared {formatShortDate(req.archivedAt)}
-                              {req.archivedBy ? ` by ${req.archivedBy.split(' ')[0]}` : ''}
+
+                          <div className="flex items-center justify-between sm:justify-end gap-2 text-[10px] text-slate-500">
+                            <span>
+                              Req by <strong className="text-slate-700">{req.requestedByName}</strong>
                             </span>
-                          )}
+                            <span className="text-slate-300">·</span>
+                            <span>{formatShortDate(req.createdAt)}</span>
+                          </div>
                         </div>
 
-                        {req.notes && (
-                          <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
-                            {req.notes}
+                        {(req.sentAt || req.archivedAt || req.notes) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 pt-1">
+                            {req.sentAt && (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full font-semibold">
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                Sent {formatShortDate(req.sentAt)}
+                                {req.sentBy ? ` · ${req.sentBy.split(' ')[0]}` : ''}
+                              </span>
+                            )}
+                            {req.archivedAt && (
+                              <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full font-semibold">
+                                <Archive className="w-2.5 h-2.5" />
+                                Cleared {formatShortDate(req.archivedAt)}
+                                {req.archivedBy ? ` · ${req.archivedBy.split(' ')[0]}` : ''}
+                              </span>
+                            )}
+                            {req.notes && (
+                              <span className="text-[11px] text-slate-600 basis-full mt-0.5">
+                                {req.notes}
+                              </span>
+                            )}
                           </div>
                         )}
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        {req.paymentScreenshotUrl && (
-                          <a
-                            href={req.paymentScreenshotUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            Screenshot
-                          </a>
-                        )}
+                        {/* Bottom Action Row */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {req.invoiceUrl && (
+                              <a
+                                href={req.invoiceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-2xs transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                View Invoice
+                              </a>
+                            )}
 
-                        {req.invoiceUrl && (
-                          <a
-                            href={req.invoiceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            View Invoice
-                          </a>
-                        )}
+                            {req.paymentScreenshotUrl && (
+                              <a
+                                href={req.paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Proof
+                              </a>
+                            )}
 
-                        {isArchived && onRestoreRequest && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleActionWithBusy(req.id, onRestoreRequest)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            {isBusy ? 'Restoring…' : 'Restore to Home'}
-                          </button>
-                        )}
-
-                        {isAdmin && onDeleteRequest && (
-                          isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-1 ml-auto">
+                            {isArchived && onRestoreRequest && (
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleActionWithBusy(req.id, onDeleteRequest)}
-                                className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                onClick={() => handleActionWithBusy(req.id, onRestoreRequest)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50"
                               >
-                                {isBusy ? 'Deleting…' : 'Confirm Delete'}
+                                <RotateCcw className="w-3 h-3" />
+                                {isBusy ? 'Restoring…' : 'Restore'}
                               </button>
+                            )}
+                          </div>
+
+                          {isAdmin && onDeleteRequest && (
+                            isConfirmingDelete ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleActionWithBusy(req.id, onDeleteRequest)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  {isBusy ? 'Deleting…' : 'Confirm Delete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                                onClick={() => setConfirmDeleteId(req.id)}
+                                title="Delete invoice record (Admin)"
+                                className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                               >
-                                Cancel
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(req.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-[11px] font-bold cursor-pointer ml-auto"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              Delete
-                            </button>
-                          )
-                        )}
+                            )
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
