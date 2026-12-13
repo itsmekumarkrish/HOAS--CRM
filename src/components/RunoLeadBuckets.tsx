@@ -216,6 +216,126 @@ function getLeadInvoiceRequest(
   );
 }
 
+function LeadOwnerSelect({
+  value,
+  leadName,
+  teamUsers,
+  onSelect,
+  variant = 'navy',
+}: {
+  value: string;
+  leadName: string;
+  teamUsers: CRMUser[];
+  onSelect: (newAgentName: string) => void;
+  variant?: 'navy' | 'light';
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const currentLower = value.trim().toLowerCase();
+  const options = teamUsers.some((u) => u.name.toLowerCase() === currentLower)
+    ? teamUsers
+    : value.trim()
+      ? [
+          {
+            id: `legacy-${value}`,
+            name: value.trim(),
+            avatar: value.trim().slice(0, 2).toUpperCase() || 'AG',
+            role: 'employee' as const,
+            username: '',
+            password: '',
+            targetCalls: 100,
+            isActive: true,
+            createdAt: '',
+          },
+          ...teamUsers,
+        ]
+      : teamUsers;
+
+  const displayFirst = value ? value.split(' ')[0] : 'Assign';
+
+  return (
+    <div ref={boxRef} className={`relative ${open ? 'z-50' : ''}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={`Reassign ${leadName}`}
+        aria-expanded={open}
+        className={
+          variant === 'navy'
+            ? 'inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl px-2.5 py-1 outline-none cursor-pointer max-w-[115px] transition-colors'
+            : 'inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 outline-none cursor-pointer max-w-[130px] transition-colors'
+        }
+      >
+        <span className="truncate">{displayFirst}</span>
+        <ChevronDown
+          className={`w-3 h-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${
+            variant === 'navy' ? 'text-blue-200' : 'text-slate-400'
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-60 overflow-y-auto text-left">
+          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Assign Lead To
+          </div>
+          {options.map((u) => {
+            const active = u.name.toLowerCase() === currentLower;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  if (!active) onSelect(u.name);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-blue-50 text-blue-700 font-bold'
+                    : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-5 h-5 rounded-full text-[9px] font-extrabold flex items-center justify-center shrink-0 ${
+                      active ? 'bg-[#0B1B3D] text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {(u.avatar || u.name.slice(0, 2)).slice(0, 2).toUpperCase()}
+                  </span>
+                  <span className="truncate">{u.name}</span>
+                </span>
+                {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface LeadCardProps {
   lead: Lead;
   leadCalls: CallLog[];
@@ -326,28 +446,13 @@ function LeadCard({
 
         <div className="shrink-0">
           {onReassignLead && teamUsers.length > 1 ? (
-            <select
+            <LeadOwnerSelect
               value={lead.assignedAgent || ''}
-              onChange={(e) => {
-                if (e.target.value) onReassignLead(lead.id, e.target.value);
-              }}
-              aria-label={`Reassign ${lead.name}`}
-              className="text-[11px] font-semibold text-white bg-white/15 border border-white/20 rounded-xl px-2.5 py-1 outline-none cursor-pointer max-w-[100px]"
-            >
-              {!teamUsers.some(
-                (u) => u.name.toLowerCase() === (lead.assignedAgent || '').toLowerCase()
-              ) &&
-                lead.assignedAgent && (
-                  <option value={lead.assignedAgent} className="text-slate-900 bg-white">
-                    {lead.assignedAgent.split(' ')[0]}
-                  </option>
-                )}
-              {teamUsers.map((u) => (
-                <option key={u.id} value={u.name} className="text-slate-900 bg-white">
-                  {u.name.split(' ')[0]}
-                </option>
-              ))}
-            </select>
+              leadName={lead.name}
+              teamUsers={teamUsers}
+              onSelect={(newAgentName) => onReassignLead(lead.id, newAgentName)}
+              variant="navy"
+            />
           ) : (
             lead.assignedAgent && (
               <span className="inline-block text-[11px] font-semibold text-white bg-white/15 border border-white/20 rounded-xl px-2.5 py-1">
@@ -1498,32 +1603,16 @@ export default function RunoLeadBuckets({
                                 )}
                               </div>
                               {onReassignLead && teamUsers.length > 1 ? (
-                                <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
                                   <span>Owner:</span>
-                                  <select
+                                  <LeadOwnerSelect
                                     value={lead.assignedAgent || ''}
-                                    onChange={(e) => {
-                                      if (e.target.value) onReassignLead(lead.id, e.target.value);
-                                    }}
-                                    className="bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none cursor-pointer"
-                                  >
-                                    {!teamUsers.some(
-                                      (u) =>
-                                        u.name.toLowerCase() ===
-                                        (lead.assignedAgent || '').toLowerCase()
-                                    ) &&
-                                      lead.assignedAgent && (
-                                        <option value={lead.assignedAgent}>
-                                          {lead.assignedAgent}
-                                        </option>
-                                      )}
-                                    {teamUsers.map((u) => (
-                                      <option key={u.id} value={u.name}>
-                                        {u.name}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
+                                    leadName={lead.name}
+                                    teamUsers={teamUsers}
+                                    onSelect={(newAgentName) => onReassignLead(lead.id, newAgentName)}
+                                    variant="light"
+                                  />
+                                </div>
                               ) : (
                                 <span className="text-[11px] text-slate-500 font-medium truncate max-w-full">
                                   Owner: <strong className="text-slate-700">{lead.assignedAgent || 'Unassigned'}</strong>
