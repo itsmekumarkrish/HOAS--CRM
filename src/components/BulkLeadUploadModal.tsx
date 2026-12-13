@@ -51,6 +51,7 @@ interface BulkLeadUploadModalProps {
     leads: BulkUploadLeadPayload[],
     defaultSource: string
   ) => Promise<BulkImportSummary>;
+  fullPage?: boolean;
 }
 
 type InputTab = 'sheet_url' | 'paste' | 'csv_file';
@@ -74,6 +75,7 @@ export default function BulkLeadUploadModal({
   onClose,
   onFetchSheet,
   onImportBatch,
+  fullPage = false,
 }: BulkLeadUploadModalProps) {
   const selectableUsers = useMemo(() => {
     const active = teamUsers.filter((u) => u.isActive);
@@ -232,15 +234,29 @@ export default function BulkLeadUploadModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] sm:p-4"
-      onClick={onClose}
+      className={
+        fullPage
+          ? 'w-full max-w-md sm:max-w-2xl mx-auto pb-6 space-y-3'
+          : 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] sm:p-4'
+      }
+      onClick={fullPage ? undefined : onClose}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-slate-50 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200/80"
+        onClick={fullPage ? undefined : (e) => e.stopPropagation()}
+        className={
+          fullPage
+            ? 'w-full flex flex-col space-y-3'
+            : 'bg-slate-50 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200/80'
+        }
       >
-        {/* Sticky Navy Header */}
-        <div className="bg-[#0B1B3D] text-white px-4 pt-4 pb-3 sm:px-5 shrink-0 space-y-3">
+        {/* Navy Header Card */}
+        <div
+          className={
+            fullPage
+              ? 'bg-gradient-to-br from-[#0B1B3D] to-[#163168] text-white rounded-2xl border border-blue-900/40 shadow-md p-3.5 sm:px-5 sm:py-4 space-y-3'
+              : 'bg-[#0B1B3D] text-white px-4 pt-4 pb-3 sm:px-5 shrink-0 space-y-3'
+          }
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/30 flex items-center justify-center shrink-0">
@@ -259,7 +275,9 @@ export default function BulkLeadUploadModal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 transition-colors cursor-pointer shrink-0"
+              className={`${
+                fullPage ? 'hidden lg:inline-flex' : 'inline-flex'
+              } p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 transition-colors cursor-pointer shrink-0`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -306,8 +324,14 @@ export default function BulkLeadUploadModal({
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 space-y-3.5">
+        {/* Main Content */}
+        <div
+          className={
+            fullPage
+              ? 'space-y-3'
+              : 'flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 space-y-3.5'
+          }
+        >
           {errorMsg && (
             <div className="flex items-start gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-2xl p-3 font-semibold">
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -683,15 +707,23 @@ export default function BulkLeadUploadModal({
           )}
         </div>
 
-        {/* Sticky Footer */}
-        <div className="shrink-0 bg-white border-t border-slate-200 px-4 py-3 sm:px-5 flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-          >
-            Cancel
-          </button>
+        {/* Footer / Primary Import Action */}
+        <div
+          className={
+            fullPage
+              ? 'bg-white rounded-2xl border border-slate-200/90 p-3 shadow-2xs flex items-center gap-2.5'
+              : 'shrink-0 bg-white border-t border-slate-200 px-4 py-3 sm:px-5 flex items-center gap-2.5'
+          }
+        >
+          {!fullPage && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSubmit}

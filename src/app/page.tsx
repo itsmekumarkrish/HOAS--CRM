@@ -55,8 +55,12 @@ export default function HomePage() {
   const [pendingSyncQueue, setPendingSyncQueue] = useState<CallLog[]>([]);
 
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [leadsNavSeq, setLeadsNavSeq] = useState(0);
 
   const navigateTab = (tab: TabId) => {
+    if (tab === 'leads') {
+      setLeadsNavSeq((s) => s + 1);
+    }
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       try {
@@ -2805,6 +2809,7 @@ export default function HomePage() {
             onFetchSheetForBulk={canManageTeamLeads ? handleFetchGoogleSheet : undefined}
             onBulkImportLeads={canManageTeamLeads ? handleBulkImportLeads : undefined}
             initialBucket={leadBucket}
+            navResetKey={leadsNavSeq}
             onAddLead={handleAddLead}
             onDispositionChange={handleDispositionChange}
             onTrustScoreChange={handleTrustScoreChange}

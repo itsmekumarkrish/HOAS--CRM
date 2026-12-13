@@ -886,6 +886,7 @@ interface RunoLeadBucketsProps {
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  navResetKey?: number;
 }
 
 export default function RunoLeadBuckets({
@@ -909,6 +910,7 @@ export default function RunoLeadBuckets({
   onOpenUpdateVisit,
   onCallLead,
   onViewHistory,
+  navResetKey,
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
   const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
@@ -923,6 +925,10 @@ export default function RunoLeadBuckets({
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
+
+  useEffect(() => {
+    setShowBulkModal(false);
+  }, [navResetKey]);
   const canBulkUpload = Boolean(
     currentUser &&
     onBulkImportLeads &&
@@ -1108,6 +1114,26 @@ export default function RunoLeadBuckets({
     setNewOwner(currentUser?.name || '');
     setShowAddModal(false);
   };
+
+  if (showBulkModal && currentUser && onFetchSheetForBulk && onBulkImportLeads) {
+    return (
+      <BulkLeadUploadModal
+        fullPage
+        existingLeads={allLeadsForDedup || leads}
+        teamUsers={teamUsers}
+        currentUser={currentUser}
+        onClose={() => setShowBulkModal(false)}
+        onFetchSheet={onFetchSheetForBulk}
+        onImportBatch={async (batch, source) => {
+          const summary = await onBulkImportLeads(batch, source);
+          if (summary.ok && summary.insertedCount > 0) {
+            setActiveBucket('fresh');
+          }
+          return summary;
+        }}
+      />
+    );
+  }
 
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
@@ -1978,24 +2004,6 @@ export default function RunoLeadBuckets({
             </div>
           </div>
         </>
-      )}
-
-      {/* ── Bulk Lead Upload Modal (Google Sheets / Copy-Paste / CSV) ── */}
-      {showBulkModal && currentUser && onFetchSheetForBulk && onBulkImportLeads && (
-        <BulkLeadUploadModal
-          existingLeads={allLeadsForDedup || leads}
-          teamUsers={teamUsers}
-          currentUser={currentUser}
-          onClose={() => setShowBulkModal(false)}
-          onFetchSheet={onFetchSheetForBulk}
-          onImportBatch={async (batch, source) => {
-            const summary = await onBulkImportLeads(batch, source);
-            if (summary.ok && summary.insertedCount > 0) {
-              setActiveBucket('fresh');
-            }
-            return summary;
-          }}
-        />
       )}
 
       {/* ── Add Lead Modal ── */}
