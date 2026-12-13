@@ -1,21 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   PhoneIncoming,
   PhoneOutgoing,
   PhoneMissed,
   Mic,
-  Filter,
   Clock,
   User,
   Pencil,
   Search,
-  Users,
   History,
   Phone,
   ChevronDown,
-  Check,
 } from 'lucide-react';
 import { CallLog, CRMUser } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -23,6 +20,7 @@ import { computeCallAttemptMap } from '@/lib/callSequence';
 import { formatDuration } from '@/lib/utils';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
+import CustomSelect from '@/components/CustomSelect';
 
 export type CallLogFilterKey =
   | 'all'
@@ -71,19 +69,7 @@ export default function RunoCallLogs({
   const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
-  const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
-  const agentMenuRef = useRef<HTMLDivElement | null>(null);
   const attemptMap = computeCallAttemptMap(allCustomerCalls ?? calls);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (agentMenuRef.current && !agentMenuRef.current.contains(e.target as Node)) {
-        setIsAgentMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   useEffect(() => {
     setFilter(initialFilter);
@@ -121,41 +107,61 @@ export default function RunoCallLogs({
     return c.callType === filter;
   });
 
-  const filters: { key: CallLogFilterKey; label: string; color: string }[] = [
-    { key: 'all', label: 'All', color: 'bg-slate-900 text-white' },
-    { key: 'recorded', label: 'Audio Recorded', color: 'bg-[#0B1B3D] text-white' },
-    { key: 'connected', label: 'Connected', color: 'bg-emerald-600 text-white' },
-    { key: 'not_connected', label: 'Not Connected', color: 'bg-amber-500 text-white' },
-    { key: 'incoming', label: 'Incoming', color: 'bg-emerald-700 text-white' },
-    { key: 'outgoing', label: 'Outgoing', color: 'bg-blue-600 text-white' },
-    { key: 'missed', label: 'Missed', color: 'bg-rose-500 text-white' },
-    { key: 'rnr', label: 'RNR', color: 'bg-amber-600 text-white' },
+  const filters: { key: CallLogFilterKey; label: string; dotClass?: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'recorded', label: 'Audio Recorded', dotClass: 'bg-[#0B1B3D]' },
+    { key: 'connected', label: 'Connected', dotClass: 'bg-emerald-500' },
+    { key: 'not_connected', label: 'Not Connected', dotClass: 'bg-amber-500' },
+    { key: 'incoming', label: 'Incoming', dotClass: 'bg-emerald-600' },
+    { key: 'outgoing', label: 'Outgoing', dotClass: 'bg-blue-600' },
+    { key: 'missed', label: 'Missed', dotClass: 'bg-rose-500' },
+    { key: 'rnr', label: 'RNR', dotClass: 'bg-amber-600' },
+  ];
+
+  const agentSelectOptions = [
+    { value: 'all', label: 'All Employees' },
+    ...agentOptions.map((name) => ({
+      value: name,
+      label: name,
+      avatar: name.slice(0, 2),
+    })),
   ];
 
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-3 pb-6">
-      {/* ── Header ── */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Filter className="w-4 h-4 text-slate-500" />
-          <h2 className="font-bold text-slate-900 text-sm">Call Logs</h2>
-          {dateRangeLabel && (
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
-              {dateRangeLabel}
-            </span>
-          )}
+      {/* ── Deep Navy Search & Header Toolbar ── */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-4 sm:py-3.5 text-white space-y-2.5">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="font-extrabold text-white text-sm sm:text-base leading-tight">
+                Call Logs
+              </h2>
+              {dateRangeLabel && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/15 border border-white/20 text-blue-100 shrink-0">
+                  {dateRangeLabel}
+                </span>
+              )}
+            </div>
+            {isAdmin ? (
+              <span
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border bg-emerald-500/20 text-emerald-200 border-emerald-400/40 shrink-0"
+                title="Call recording is mandatory and always active"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Auto-Record: ON
+              </span>
+            ) : (
+              <span className="text-xs text-blue-200 font-semibold shrink-0">
+                {filtered.length} records
+              </span>
+            )}
+          </div>
           {isAdmin && (
-            <span
-              className="ml-auto flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border bg-emerald-50 text-emerald-700 border-emerald-200"
-              title="Call recording is mandatory and always active"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Auto-Record: ON
-            </span>
+            <div className="text-[11px] text-blue-200 font-semibold">
+              {filtered.length} synced {filtered.length === 1 ? 'call' : 'calls'}
+            </div>
           )}
-          <span className={`${isAdmin ? '' : 'ml-auto '}text-xs text-slate-500 font-medium`}>
-            {filtered.length} records
-          </span>
         </div>
 
         {/* Search + Employee Selector Row */}
@@ -167,110 +173,49 @@ export default function RunoCallLogs({
               placeholder="Search customer name, number, notes…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-blue-400"
+              className="w-full pl-8 pr-3 py-2 bg-white/95 border border-white/20 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white shadow-2xs"
             />
           </div>
           {isAdmin && (
-            <>
-              {/* Desktop Native Select */}
-              <div className="hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
-                <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <select
-                  value={agentFilter}
-                  onChange={(e) => setAgentFilter(e.target.value)}
-                  className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
-                >
-                  <option value="all">All Employees</option>
-                  {agentOptions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Mobile Custom Styled Employee Dropdown */}
-              <div className="relative sm:hidden" ref={agentMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsAgentMenuOpen((o) => !o)}
-                  className="w-full flex items-center justify-between gap-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate">
-                      {agentFilter === 'all' ? 'All Employees' : agentFilter}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
-                      isAgentMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {isAgentMenuOpen && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-64 overflow-y-auto">
-                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Filter by Employee
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAgentFilter('all');
-                        setIsAgentMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                        agentFilter === 'all'
-                          ? 'bg-blue-50 text-blue-700 font-bold'
-                          : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>All Employees</span>
-                      {agentFilter === 'all' && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                    </button>
-                    {agentOptions.map((name) => {
-                      const active = agentFilter === name;
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => {
-                            setAgentFilter(name);
-                            setIsAgentMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-blue-50 text-blue-700 font-bold'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="truncate">{name}</span>
-                          {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
+            <div className="sm:w-52 shrink-0">
+              <CustomSelect
+                value={agentFilter}
+                onChange={setAgentFilter}
+                menuTitle="Filter by Employee"
+                menuAlign="right"
+                buttonClassName="w-full flex items-center justify-between gap-2 bg-white/95 hover:bg-white border border-white/20 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs"
+                options={agentSelectOptions}
+              />
+            </div>
           )}
         </div>
+      </div>
 
-        {/* Filter tabs */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {filters.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => setFilter(f.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                filter === f.key ? f.color : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+      {/* ── Unified Call Type Filter Strip ── */}
+      <div className="relative bg-white rounded-2xl border border-slate-200/90 p-1.5 shadow-2xs overflow-hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-6 lg:pr-0">
+          {filters.map((f) => {
+            const active = filter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#0B1B3D] text-white border border-[#0B1B3D] shadow-2xs'
+                    : 'bg-slate-50 text-slate-700 border border-slate-200/90 hover:bg-slate-100'
+                }`}
+              >
+                {!active && f.dotClass && (
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${f.dotClass}`} />
+                )}
+                <span>{f.label}</span>
+              </button>
+            );
+          })}
         </div>
+        <div className="pointer-events-none lg:hidden absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-white to-transparent" />
       </div>
 
       {/* ── Call Rows ── */}
@@ -280,114 +225,218 @@ export default function RunoCallLogs({
         </div>
       ) : (
         <>
-        {/* Mobile & Tablet Call Cards (Unchanged) */}
-        <div className="space-y-2 lg:hidden">
+        {/* Mobile & Tablet Call Cards (Option 2: Navy Frame + Compact Text Header) */}
+        <div className="space-y-2.5 lg:hidden">
           {filtered.map((call) => {
             const isExpanded = expandedCallId === call.id;
             const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
             const attemptInfo = attemptMap.get(call.id);
+            const directionLabel =
+              call.callType === 'incoming'
+                ? 'Incoming'
+                : call.callType === 'outgoing'
+                  ? 'Outgoing'
+                  : 'Missed';
+            const directionBadgeClass =
+              call.callType === 'incoming'
+                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
+                : call.callType === 'outgoing'
+                  ? 'bg-blue-500/25 text-blue-100 border-blue-400/30'
+                  : 'bg-rose-500/20 text-rose-200 border-rose-400/30';
+            const isConnectedDur = call.callType !== 'missed' && call.durationSeconds > 0;
             return (
               <div
                 key={call.id}
-                className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden"
+                className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-2.5 space-y-2"
               >
-                {/* Main row */}
+                {/* Option 2 Header: Compact Navy Text */}
                 <div
-                  className="p-3.5 cursor-pointer hover:bg-slate-50 transition-colors"
+                  className="px-1 flex items-start justify-between gap-2 text-white cursor-pointer"
                   onClick={() => setExpandedCallId(isExpanded ? null : call.id)}
                 >
-                  <div className="flex items-start gap-3">
-                    {/* Call type icon */}
-                    <div
-                      className={`p-2 rounded-xl shrink-0 ${
-                        call.callType === 'incoming'
-                          ? 'bg-emerald-50'
-                          : call.callType === 'outgoing'
-                          ? 'bg-blue-50'
-                          : 'bg-rose-50'
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-extrabold text-white text-sm truncate">
+                        {call.callerName ?? call.callerNumber}
+                      </span>
+                      {attemptInfo && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                            attemptInfo.attemptNumber >= 2
+                              ? 'bg-blue-500/30 border-blue-400/40 text-blue-100'
+                              : 'bg-white/15 border-white/20 text-blue-100'
+                          }`}
+                        >
+                          {attemptInfo.label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                      <span className="font-mono text-blue-200">{call.callerNumber}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${directionBadgeClass}`}
+                      >
+                        {directionLabel}
+                      </span>
+                      {(call.ringDurationSeconds ?? 0) > 0 && (
+                        <span className="text-[10px] font-bold text-amber-200 bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.2 rounded">
+                          Rang {call.ringDurationSeconds}s
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 text-right space-y-0.5">
+                    <span
+                      className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
+                        isConnectedDur
+                          ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-200'
+                          : 'bg-rose-500/20 border-rose-400/30 text-rose-200'
                       }`}
                     >
-                      <CallTypeIcon type={call.callType} />
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-slate-900 text-sm truncate">
-                          {call.callerName ?? call.callerNumber}
-                        </span>
-                        {attemptInfo && (
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                              attemptInfo.attemptNumber >= 2
-                                ? 'bg-[#0B1B3D] text-white'
-                                : 'bg-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {attemptInfo.label}
-                          </span>
-                        )}
-                        {call.hasRecording && (
-                          <Mic className="w-3 h-3 text-blue-500 shrink-0" />
-                        )}
-                      </div>
-                      <div className="font-mono text-xs text-slate-500 mt-0.5">{call.callerNumber}</div>
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        {disp && (
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${disp.badge}`}>
-                            {disp.label}
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1 text-[11px] text-slate-400">
-                          <User className="w-2.5 h-2.5" />
-                          {call.agentName}
-                        </span>
-                      </div>
-                      <div className="mt-1.5">
-                        <TrustScoreBar score={call.trustScore} compact showUnmarked />
-                      </div>
-                    </div>
-
-                    {/* Duration + Ring time + time */}
-                    <div className="shrink-0 text-right">
-                      <div className="flex items-center gap-1 text-xs font-semibold text-slate-700 justify-end">
-                        <Clock className="w-3 h-3 text-slate-400" />
-                        <span>{formatDuration(call.durationSeconds)}</span>
-                        {(call.ringDurationSeconds ?? 0) > 0 && (
-                          <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
-                            Rang {call.ringDurationSeconds}s
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">
-                        {new Date(call.timestamp).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: true,
-                        })}
-                      </div>
+                      {call.durationSeconds > 0
+                        ? formatDuration(call.durationSeconds)
+                        : call.callType === 'missed'
+                          ? 'Missed'
+                          : '0s'}
+                    </span>
+                    <div className="text-[10px] text-blue-200/90">
+                      {new Date(call.timestamp).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true,
+                      })}
                     </div>
                   </div>
                 </div>
 
-                {/* Expanded: Audio Player + Notes */}
-                {isExpanded && (
-                  <div className="border-t border-slate-100 px-3.5 pb-3.5 pt-3 space-y-3 bg-slate-50/60">
-                    {call.hasRecording && call.recordingUrl ? (
-                      <CallAudioPlayer
-                        recordingUrl={call.recordingUrl}
-                        fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
-                        durationSeconds={call.durationSeconds}
-                        compact
-                      />
-                    ) : (
-                      call.durationSeconds > 0 && (
-                        <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-amber-800 truncate">
-                            Recording not uploaded to cloud yet
-                          </span>
+                {/* Crisp White Inner Card */}
+                <div className="bg-white/95 rounded-xl p-2.5 space-y-2 shadow-2xs">
+                  <div
+                    className="flex items-center justify-between gap-2 cursor-pointer"
+                    onClick={() => setExpandedCallId(isExpanded ? null : call.id)}
+                  >
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      {disp && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${disp.badge}`}>
+                          {disp.label}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-semibold">
+                        <User className="w-3 h-3 text-slate-400" />
+                        {call.agentName}
+                      </span>
+                      <TrustScoreBar score={call.trustScore} compact showUnmarked />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {call.hasRecording && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                          <Mic className="w-3 h-3" />
+                          Audio
+                        </span>
+                      )}
+                      <span className="p-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                        />
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Expanded: Audio Player + Notes */}
+                  {isExpanded && (
+                    <div className="border-t border-slate-100 pt-2.5 space-y-2.5">
+                      {call.hasRecording && call.recordingUrl ? (
+                        <CallAudioPlayer
+                          recordingUrl={call.recordingUrl}
+                          fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
+                          durationSeconds={call.durationSeconds}
+                          compact
+                        />
+                      ) : (
+                        call.durationSeconds > 0 && (
+                          <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-amber-800 truncate">
+                              Recording not uploaded to cloud yet
+                            </span>
+                            {onEditCall && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEditCall(call);
+                                }}
+                                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white shrink-0 cursor-pointer transition-colors"
+                              >
+                                Upload Audio
+                              </button>
+                            )}
+                          </div>
+                        )
+                      )}
+                      {call.note && (
+                        <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-2.5">
+                          <p className="text-[10px] font-bold text-slate-500 uppercase mb-1">Notes</p>
+                          <p className="text-xs text-slate-700 leading-relaxed">{call.note}</p>
+                        </div>
+                      )}
+                      {call.nextFollowUpDate && (
+                        <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-2 text-xs text-blue-700 font-semibold">
+                          Follow-up: {call.nextFollowUpDate}
+                          {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
+                        </div>
+                      )}
+                      {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory || onCallLead) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {call.tags?.map((t) => (
+                            <span
+                              key={t}
+                              className="inline-flex items-center text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-lg"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                          {onCallLead ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCallLead({ name: call.callerName, phone: call.callerNumber });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition-all cursor-pointer"
+                            >
+                              <Phone className="w-3 h-3" />
+                              Call
+                            </button>
+                          ) : (
+                            <a
+                              href={`tel:${call.callerNumber}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition-all"
+                            >
+                              <Phone className="w-3 h-3" />
+                              Call
+                            </a>
+                          )}
+                          {onViewHistory && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onViewHistory({
+                                  name: call.callerName,
+                                  phone: call.callerNumber,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold transition-all cursor-pointer"
+                            >
+                              <History className="w-3 h-3" />
+                              History
+                            </button>
+                          )}
                           {onEditCall && (
                             <button
                               type="button"
@@ -395,91 +444,17 @@ export default function RunoCallLogs({
                                 e.stopPropagation();
                                 onEditCall(call);
                               }}
-                              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white shrink-0 cursor-pointer transition-colors"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-all cursor-pointer"
                             >
-                              Upload Audio
+                              <Pencil className="w-3 h-3" />
+                              {call.callerName ? 'Edit Call & Lead' : 'Add Details'}
                             </button>
                           )}
                         </div>
-                      )
-                    )}
-                    {call.note && (
-                      <div className="bg-white rounded-xl border border-slate-200 p-2.5">
-                        <p className="text-[10px] font-bold text-slate-500 uppercase mb-1">Notes</p>
-                        <p className="text-xs text-slate-700 leading-relaxed">{call.note}</p>
-                      </div>
-                    )}
-                    {call.nextFollowUpDate && (
-                      <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-xl px-2.5 py-2 text-xs text-blue-700 font-semibold">
-                        Follow-up: {call.nextFollowUpDate}
-                        {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
-                      </div>
-                    )}
-                    {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory || onCallLead) && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {call.tags?.map((t) => (
-                          <span
-                            key={t}
-                            className="inline-flex items-center text-[11px] font-bold bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                        {onCallLead ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onCallLead({ name: call.callerName, phone: call.callerNumber });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
-                          >
-                            <Phone className="w-3 h-3" />
-                            Call
-                          </button>
-                        ) : (
-                          <a
-                            href={`tel:${call.callerNumber}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-all"
-                          >
-                            <Phone className="w-3 h-3" />
-                            Call
-                          </a>
-                        )}
-                        {onViewHistory && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onViewHistory({
-                                name: call.callerName,
-                                phone: call.callerNumber,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
-                          >
-                            <History className="w-3 h-3" />
-                            Customer History
-                          </button>
-                        )}
-                        {onEditCall && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onEditCall(call);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-[11px] font-bold shadow-2xs transition-all cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            {call.callerName ? 'Edit Call & Lead Info' : 'Add Name & Lead Details'}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}
