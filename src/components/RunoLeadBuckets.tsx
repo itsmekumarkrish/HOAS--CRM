@@ -46,6 +46,7 @@ import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
 import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
+import CustomSelect from '@/components/CustomSelect';
 
 export type BucketKey = LeadBucketKey;
 
@@ -229,110 +230,44 @@ function LeadOwnerSelect({
   onSelect: (newAgentName: string) => void;
   variant?: 'navy' | 'light';
 }) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
   const currentLower = value.trim().toLowerCase();
-  const options = teamUsers.some((u) => u.name.toLowerCase() === currentLower)
-    ? teamUsers
-    : value.trim()
-      ? [
-          {
-            id: `legacy-${value}`,
-            name: value.trim(),
-            avatar: value.trim().slice(0, 2).toUpperCase() || 'AG',
-            role: 'employee' as const,
-            username: '',
-            password: '',
-            targetCalls: 100,
-            isActive: true,
-            createdAt: '',
-          },
-          ...teamUsers,
-        ]
-      : teamUsers;
+  const matchedOption = teamUsers.find((u) => u.name.toLowerCase() === currentLower);
+  const options = matchedOption
+    ? teamUsers.map((u) => ({
+        value: u.name,
+        label: u.name,
+        avatar: u.avatar || u.name.slice(0, 2),
+      }))
+    : [
+        ...(value.trim()
+          ? [{ value: value.trim(), label: value.trim(), avatar: value.trim().slice(0, 2) }]
+          : []),
+        ...teamUsers.map((u) => ({
+          value: u.name,
+          label: u.name,
+          avatar: u.avatar || u.name.slice(0, 2),
+        })),
+      ];
 
-  const displayFirst = value ? value.split(' ')[0] : 'Assign';
+  const resolvedValue = matchedOption ? matchedOption.name : value.trim();
+  const displayFirst = resolvedValue ? resolvedValue.split(' ')[0] : 'Assign';
 
   return (
-    <div ref={boxRef} className={`relative ${open ? 'z-50' : ''}`}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-label={`Reassign ${leadName}`}
-        aria-expanded={open}
-        className={
-          variant === 'navy'
-            ? 'inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl px-2.5 py-1 outline-none cursor-pointer max-w-[115px] transition-colors'
-            : 'inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 outline-none cursor-pointer max-w-[130px] transition-colors'
-        }
-      >
-        <span className="truncate">{displayFirst}</span>
-        <ChevronDown
-          className={`w-3 h-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${
-            variant === 'navy' ? 'text-blue-200' : 'text-slate-400'
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-60 overflow-y-auto text-left">
-          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Assign Lead To
-          </div>
-          {options.map((u) => {
-            const active = u.name.toLowerCase() === currentLower;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  if (!active) onSelect(u.name);
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-blue-50 text-blue-700 font-bold'
-                    : 'text-slate-700 hover:bg-slate-50 font-semibold'
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-5 h-5 rounded-full text-[9px] font-extrabold flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#0B1B3D] text-white' : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {(u.avatar || u.name.slice(0, 2)).slice(0, 2).toUpperCase()}
-                  </span>
-                  <span className="truncate">{u.name}</span>
-                </span>
-                {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <CustomSelect
+      value={resolvedValue}
+      onChange={onSelect}
+      buttonLabel={displayFirst}
+      ariaLabel={`Reassign ${leadName}`}
+      menuTitle="Assign Lead To"
+      menuAlign="right"
+      menuWidthClass="w-48"
+      buttonClassName={
+        variant === 'navy'
+          ? 'inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl px-2.5 py-1 outline-none cursor-pointer max-w-[115px] transition-colors'
+          : 'inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 outline-none cursor-pointer max-w-[130px] transition-colors'
+      }
+      options={options}
+    />
   );
 }
 
@@ -1712,30 +1647,26 @@ export default function RunoLeadBuckets({
                           ) : (
                             <td className="py-3.5 px-3 align-middle">
                               <div className="space-y-1.5 w-fit">
-                                <div className="relative inline-block max-w-full">
-                                  <select
-                                    value={lead.disposition ?? ''}
-                                    onChange={(e) => {
-                                      const val = e.target.value as RunoDisposition;
-                                      if (val) {
-                                        onDispositionChange(lead.id, val);
-                                        if (val === 'site_visit_scheduled' && onOpenAssignVisit) {
-                                          onOpenAssignVisit(lead, leadVisit);
-                                        }
-                                      }
-                                    }}
-                                    className={`max-w-[185px] appearance-none text-[10px] font-bold pl-2 pr-5 py-1 rounded-lg border outline-none cursor-pointer ${disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
-                                      }`}
-                                  >
-                                    {!lead.disposition && <option value="">Select Stage…</option>}
-                                    {(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => (
-                                      <option key={d} value={d}>
-                                        {RUNO_DISPOSITIONS[d].label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <ChevronDown className="w-3 h-3 text-current opacity-70 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                </div>
+                                <CustomSelect
+                                  value={lead.disposition ?? ''}
+                                  placeholder="Select Stage…"
+                                  menuTitle="Pipeline Stage"
+                                  menuWidthClass="w-48"
+                                  buttonClassName={`max-w-[185px] inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border outline-none cursor-pointer transition-colors ${
+                                    disp ? disp.badge : 'bg-slate-50 text-slate-700 border-slate-200'
+                                  }`}
+                                  onChange={(val) => {
+                                    const nextDisp = val as RunoDisposition;
+                                    onDispositionChange(lead.id, nextDisp);
+                                    if (nextDisp === 'site_visit_scheduled' && onOpenAssignVisit) {
+                                      onOpenAssignVisit(lead, leadVisit);
+                                    }
+                                  }}
+                                  options={(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => ({
+                                    value: d,
+                                    label: RUNO_DISPOSITIONS[d].label,
+                                  }))}
+                                />
                                 <div className="flex items-center justify-between gap-2 bg-slate-50/90 border border-slate-200/70 rounded-lg px-2 py-1 whitespace-nowrap">
                                   <TrustScoreBar
                                     score={effectiveTrustScore}
@@ -1750,23 +1681,24 @@ export default function RunoLeadBuckets({
                                     </span>
                                   ) : (
                                     onTrustScoreChange && (
-                                      <select
-                                        value={effectiveTrustScore ?? ''}
-                                        aria-label={`Set trust score for ${lead.name}`}
-                                        onChange={(e) => {
-                                          if (e.target.value !== '') {
-                                            onTrustScoreChange(lead.id, Number(e.target.value));
-                                          }
-                                        }}
-                                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer outline-none shrink-0"
-                                      >
-                                        <option value="">Rate…</option>
-                                        {trustOptions.map((v) => (
-                                          <option key={v} value={v}>
-                                            {v}%
-                                          </option>
-                                        ))}
-                                      </select>
+                                      <CustomSelect
+                                        value={
+                                          effectiveTrustScore !== undefined && effectiveTrustScore !== null
+                                            ? String(effectiveTrustScore)
+                                            : ''
+                                        }
+                                        placeholder="Rate…"
+                                        menuTitle="Trust Score"
+                                        ariaLabel={`Set trust score for ${lead.name}`}
+                                        menuAlign="right"
+                                        menuWidthClass="w-32"
+                                        buttonClassName="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer outline-none shrink-0 transition-colors"
+                                        onChange={(val) => onTrustScoreChange(lead.id, Number(val))}
+                                        options={trustOptions.map((v) => ({
+                                          value: String(v),
+                                          label: `${v}%`,
+                                        }))}
+                                      />
                                     )
                                   )}
                                 </div>
@@ -2139,17 +2071,18 @@ export default function RunoLeadBuckets({
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
                     Assign To (Employee)
                   </label>
-                  <select
+                  <CustomSelect
                     value={newOwner || currentUser?.name || ''}
-                    onChange={(e) => setNewOwner(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50/60 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 cursor-pointer"
-                  >
-                    {teamUsers.map((u) => (
-                      <option key={u.id} value={u.name}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setNewOwner}
+                    menuTitle="Assign Lead To"
+                    menuPlacement="top"
+                    buttonClassName="w-full flex items-center justify-between gap-2 border border-slate-200 hover:border-blue-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50/70 hover:bg-white outline-none cursor-pointer transition-all"
+                    options={teamUsers.map((u) => ({
+                      value: u.name,
+                      label: u.name,
+                      avatar: u.avatar || u.name.slice(0, 2),
+                    }))}
+                  />
                 </div>
               )}
 

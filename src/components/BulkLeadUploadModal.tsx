@@ -22,6 +22,7 @@ import {
 import { normalizePhone10 } from '@/lib/followUps';
 import { CRMUser, Lead } from '@/types/crm';
 import UserAvatar from '@/components/UserAvatar';
+import CustomSelect from '@/components/CustomSelect';
 
 export interface BulkUploadLeadPayload {
   name: string;
@@ -558,53 +559,47 @@ export default function BulkLeadUploadModal({
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
                     {assignMode === 'csv_column' ? 'Fallback Agent (if blank in sheet)' : 'Assign All Leads To'}
                   </label>
-                  <select
+                  <CustomSelect
                     value={singleAgentName}
-                    onChange={(e) => setSingleAgentName(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 bg-slate-50 outline-none focus:border-blue-400"
-                  >
-                    {selectableUsers.map((u) => (
-                      <option key={u.id} value={u.name}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSingleAgentName}
+                    menuTitle="Select Staff Member"
+                    options={selectableUsers.map((u) => ({
+                      value: u.name,
+                      label: u.name,
+                      avatar: u.avatar || u.name.slice(0, 2),
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
                     Default Source (if not in sheet)
                   </label>
-                  <select
+                  <CustomSelect
                     value={defaultSource}
-                    onChange={(e) => setDefaultSource(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 bg-slate-50 outline-none focus:border-blue-400"
-                  >
-                    {DEFAULT_SOURCES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setDefaultSource}
+                    menuTitle="Default Source"
+                    menuPlacement={fullPage ? 'bottom' : 'top'}
+                    options={DEFAULT_SOURCES.map((s) => ({ value: s, label: s }))}
+                  />
                 </div>
               </div>
             )}
 
             {assignMode === 'round_robin' && (
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                 <span className="text-[11px] font-semibold text-slate-500">
                   Default Source (if not in sheet):
                 </span>
-                <select
+                <CustomSelect
                   value={defaultSource}
-                  onChange={(e) => setDefaultSource(e.target.value)}
-                  className="border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800 bg-slate-50 outline-none"
-                >
-                  {DEFAULT_SOURCES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDefaultSource}
+                  menuTitle="Default Source"
+                  menuAlign="right"
+                  menuPlacement={fullPage ? 'bottom' : 'top'}
+                  menuWidthClass="w-44"
+                  buttonClassName="inline-flex items-center gap-1.5 border border-slate-200 hover:border-slate-300 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-slate-800 bg-slate-50 hover:bg-slate-100 outline-none cursor-pointer transition-colors"
+                  options={DEFAULT_SOURCES.map((s) => ({ value: s, label: s }))}
+                />
               </div>
             )}
           </div>
