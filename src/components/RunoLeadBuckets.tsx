@@ -52,6 +52,7 @@ export type BucketKey = LeadBucketKey;
 interface BucketConfig {
   key: BucketKey;
   label: string;
+  dotClass: string;
   activeClass: string;
   inactiveClass: string;
   activeBadge: string;
@@ -59,77 +60,91 @@ interface BucketConfig {
   emptyMsg: string;
 }
 
+const UNIFIED_INACTIVE_CLASS =
+  'bg-slate-50 text-slate-700 border border-slate-200/90 hover:bg-slate-100';
+const UNIFIED_ACTIVE_CLASS = 'bg-[#0B1B3D] text-white border border-[#0B1B3D] shadow-2xs';
+const UNIFIED_ACTIVE_BADGE = 'bg-blue-500 text-white font-extrabold';
+const UNIFIED_INACTIVE_BADGE = 'bg-white text-slate-600 border border-slate-200 font-bold';
+
 const BUCKETS: BucketConfig[] = [
   {
     key: 'fresh',
     label: 'Fresh',
-    activeClass: 'bg-blue-600 text-white shadow-xs',
-    inactiveClass: 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50/50',
-    activeBadge: 'bg-white text-blue-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-blue-50 text-blue-700 border border-blue-300 font-bold',
+    dotClass: 'bg-blue-600',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No fresh undialed leads yet. Add a lead or upload a Google Sheet to queue new customers to dial.',
   },
   {
     key: 'followup',
     label: 'Follow-up Today',
-    activeClass: 'bg-[#0B1B3D] text-white shadow-xs',
-    inactiveClass: 'bg-white text-[#0B1B3D] border border-slate-300 hover:bg-slate-50',
-    activeBadge: 'bg-white text-[#0B1B3D] border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-slate-100 text-[#0B1B3D] border border-slate-300 font-bold',
+    dotClass: 'bg-[#0B1B3D]',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No follow-ups scheduled for today.',
   },
   {
     key: 'rnr_busy',
     label: 'RNR / Busy',
-    activeClass: 'bg-amber-500 text-white shadow-xs',
-    inactiveClass: 'bg-white text-amber-700 border border-amber-200 hover:bg-amber-50/50',
-    activeBadge: 'bg-white text-amber-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-amber-50 text-amber-700 border border-amber-300 font-bold',
+    dotClass: 'bg-amber-500',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No RNR or Busy leads to retry.',
   },
   {
     key: 'site_visit',
     label: 'Visits',
-    activeClass: 'bg-violet-600 text-white shadow-xs',
-    inactiveClass: 'bg-white text-violet-700 border border-violet-200 hover:bg-violet-50/50',
-    activeBadge: 'bg-white text-violet-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-violet-50 text-violet-700 border border-violet-300 font-bold',
+    dotClass: 'bg-violet-600',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No site visits scheduled yet.',
   },
   {
     key: 'hot',
     label: 'Interested',
-    activeClass: 'bg-emerald-500 text-white shadow-xs',
-    inactiveClass: 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50/50',
-    activeBadge: 'bg-white text-emerald-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold',
+    dotClass: 'bg-emerald-500',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No interested leads right now.',
   },
   {
     key: 'closed',
     label: 'Paid',
-    activeClass: 'bg-emerald-700 text-white shadow-xs',
-    inactiveClass: 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50/50',
-    activeBadge: 'bg-white text-emerald-700 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold',
+    dotClass: 'bg-emerald-700',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No paid / closed deals yet.',
   },
   {
     key: 'junk',
     label: 'Junk',
-    activeClass: 'bg-rose-500 text-white shadow-xs',
-    inactiveClass: 'bg-white text-rose-600 border border-rose-200 hover:bg-rose-50/50',
-    activeBadge: 'bg-white text-rose-600 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-rose-50 text-rose-600 border border-rose-300 font-bold',
+    dotClass: 'bg-rose-500',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'No junk leads.',
   },
   {
     key: 'unstaged',
     label: 'Needs Stage',
-    activeClass: 'bg-slate-800 text-white shadow-xs',
-    inactiveClass: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50',
-    activeBadge: 'bg-white text-slate-800 border border-white/90 shadow-2xs font-black',
-    inactiveBadge: 'bg-slate-100 text-slate-700 border border-slate-300 font-bold',
+    dotClass: 'bg-slate-600',
+    activeClass: UNIFIED_ACTIVE_CLASS,
+    inactiveClass: UNIFIED_INACTIVE_CLASS,
+    activeBadge: UNIFIED_ACTIVE_BADGE,
+    inactiveBadge: UNIFIED_INACTIVE_BADGE,
     emptyMsg: 'All called leads have a stage assigned.',
   },
 ];
@@ -1172,27 +1187,35 @@ export default function RunoLeadBuckets({
           </div>
         </div>
 
-        {/* ── Bucket Tabs (horizontal scroll) ── */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
-          {visibleBuckets.map((b) => {
-            const isActive = activeBucket === b.key;
-            return (
-              <button
-                key={b.key}
-                onClick={() => setActiveBucket(b.key)}
-                className={`flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl lg:rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive ? b.activeClass : b.inactiveClass
+        {/* ── Bucket Tabs (Unified 1-Row Strip) ── */}
+        <div className="relative bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-slate-200/90 lg:border-0 p-1.5 lg:p-0 shadow-2xs lg:shadow-none overflow-hidden">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-6 lg:pr-0">
+            {visibleBuckets.map((b) => {
+              const isActive = activeBucket === b.key;
+              return (
+                <button
+                  key={b.key}
+                  onClick={() => setActiveBucket(b.key)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    isActive ? b.activeClass : b.inactiveClass
                   }`}
-              >
-                <span>{b.label}</span>
-                <span
-                  className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${isActive ? b.activeBadge : b.inactiveBadge
-                    }`}
                 >
-                  {bucketCounts[b.key] ?? 0}
-                </span>
-              </button>
-            );
-          })}
+                  {!isActive && (
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${b.dotClass}`} />
+                  )}
+                  <span>{b.label}</span>
+                  <span
+                    className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] tabular-nums leading-none transition-all ${
+                      isActive ? b.activeBadge : b.inactiveBadge
+                    }`}
+                  >
+                    {bucketCounts[b.key] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="pointer-events-none lg:hidden absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-white to-transparent" />
         </div>
       </div>
 
