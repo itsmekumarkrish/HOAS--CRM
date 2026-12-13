@@ -13,11 +13,25 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  Pencil,
+  X,
 } from 'lucide-react';
-import { AttendanceRecord, BreakType, CRMUser } from '@/types/crm';
-import { toIstIsoDate } from '@/lib/dateFilter';
-import { getManagedTeamMembers, hasManagerPermission } from '@/lib/permissions';
+import { AttendanceRecord, BreakEntry, BreakType, CRMUser } from '@/types/crm';
+import { getIstNowParts, toIstIsoDate } from '@/lib/dateFilter';
+import { getManagedTeamMembers, hasManagerPermission, sanitizeManagedAgentIds } from '@/lib/permissions';
 import UserAvatar from '@/components/UserAvatar';
+
+export interface AttendanceEditPayload {
+  existingId?: string;
+  userId: string;
+  userName: string;
+  date: string;
+  status: 'present' | 'absent';
+  checkInTime?: string;
+  checkOutTime?: string;
+  isLate?: boolean;
+  breaks?: BreakEntry[];
+}
 
 interface RunoAttendanceViewProps {
   currentUser: CRMUser;
@@ -27,6 +41,7 @@ interface RunoAttendanceViewProps {
   onStartBreak: (type: BreakType, label: string) => void;
   onEndBreak: () => void;
   onCheckOut: () => void;
+  onEditAttendance?: (payload: AttendanceEditPayload) => Promise<boolean>;
 }
 
 const BREAK_PRESETS: {
@@ -112,6 +127,28 @@ function formatRegisterDateLabel(isoDate: string): string {
   });
 }
 
+function isoToIstInputHHMM(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const { hours, minutes } = getIstNowParts(d);
+  return `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function istDateAndHHMMToIso(dateStr: string, hhmm: string): string | undefined {
+  if (!dateStr || !/^\d{2}:\d{2}$/.test(hhmm)) return undefined;
+  const d = new Date(`${dateStr}T${hhmm}:00+05:30`);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+function isIstHHMMLate(hhmm: string): boolean {
+  const [hStr, mStr] = hhmm.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return false;
+  return h * 60 + m > 9 * 60 + 45;
+}
+
 export default function RunoAttendanceView({
   currentUser,
   allUsers,
@@ -120,15 +157,29 @@ export default function RunoAttendanceView({
   onStartBreak,
   onEndBreak,
   onCheckOut,
+  onEditAttendance,
 }: RunoAttendanceViewProps) {
   const [now, setNow] = useState(() => new Date());
   const todayStr = toIstIsoDate(now);
   const [selectedDate, setSelectedDate] = useState<string>(() => toIstIsoDate(new Date()));
+  const [editingTarget, setEditingTarget] = useState<{
+    emp: CRMUser;
+    record?: AttendanceRecord;
+  } | null>(null);
+  const [editStatus, setEditStatus] = useState<'on_time' | 'late' | 'absent'>('on_time');
+  const [editInHHMM, setEditInHHMM] = useState('09:30');
+  const [editOutHHMM, setEditOutHHMM] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
   const isAdmin = currentUser.role === 'admin';
   const canViewTeamAttendance = hasManagerPermission(currentUser, 'viewTeamAttendance');
+  const canEditTeamAttendance = isAdmin || hasManagerPermission(currentUser, 'editTeamAttendance');
+  const canSeeTeamRegister = isAdmin || canViewTeamAttendance || canEditTeamAttendance;
+  const managedIdSet = new Set(sanitizeManagedAgentIds(currentUser.managedAgentIds));
   const visibleTeamUsers = isAdmin
     ? allUsers.filter((u) => u.isActive && u.role !== 'admin')
-    : canViewTeamAttendance
+    : canSeeTeamRegister
     ? getManagedTeamMembers(currentUser, allUsers).filter((u) => u.isActive)
     : [];
   const teamMemberIds = new Set<string>([
@@ -180,9 +231,83 @@ export default function RunoAttendanceView({
   const isViewingToday = selectedDate >= todayStr;
   const scopedExportRecords = isAdmin
     ? records
-    : canViewTeamAttendance
+    : canSeeTeamRegister
     ? records.filter((r) => teamMemberIds.has(r.userId))
     : myHistory;
+
+  const openEditModal = (emp: CRMUser, rec?: AttendanceRecord) => {
+    setEditingTarget({ emp, record: rec });
+    setEditError(null);
+    if (rec) {
+      setEditStatus(rec.isLate ? 'late' : 'on_time');
+      setEditInHHMM(isoToIstInputHHMM(rec.checkInTime) || '09:30');
+      setEditOutHHMM(isoToIstInputHHMM(rec.checkOutTime));
+    } else {
+      setEditStatus('absent');
+      setEditInHHMM('09:30');
+      setEditOutHHMM('');
+    }
+  };
+
+  const handleSaveEditModal = async () => {
+    if (!editingTarget || !onEditAttendance || isSavingEdit) return;
+    setEditError(null);
+    const { emp, record } = editingTarget;
+
+    if (editStatus === 'absent') {
+      setIsSavingEdit(true);
+      try {
+        const ok = await onEditAttendance({
+          existingId: record?.id,
+          userId: emp.id,
+          userName: emp.name,
+          date: selectedDate,
+          status: 'absent',
+        });
+        if (ok) setEditingTarget(null);
+      } finally {
+        setIsSavingEdit(false);
+      }
+      return;
+    }
+
+    const checkInIso = istDateAndHHMMToIso(selectedDate, editInHHMM);
+    if (!checkInIso) {
+      setEditError('Please choose a valid Check-In time.');
+      return;
+    }
+
+    let checkOutIso: string | undefined = undefined;
+    if (editOutHHMM.trim()) {
+      checkOutIso = istDateAndHHMMToIso(selectedDate, editOutHHMM.trim());
+      if (!checkOutIso) {
+        setEditError('Please enter a valid Check-Out time.');
+        return;
+      }
+      if (new Date(checkOutIso).getTime() < new Date(checkInIso).getTime()) {
+        setEditError('Check-Out time must be after Check-In time.');
+        return;
+      }
+    }
+
+    setIsSavingEdit(true);
+    try {
+      const ok = await onEditAttendance({
+        existingId: record?.id,
+        userId: emp.id,
+        userName: emp.name,
+        date: selectedDate,
+        status: 'present',
+        checkInTime: checkInIso,
+        checkOutTime: checkOutIso,
+        isLate: editStatus === 'late',
+        breaks: record?.breaks || [],
+      });
+      if (ok) setEditingTarget(null);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const handleExportCsv = () => {
     const headers = ['Employee', 'Date', 'Check In', 'Status', 'Breaks Taken', 'Check Out', 'Net Hours'];
@@ -264,12 +389,19 @@ export default function RunoAttendanceView({
 
       {/* Clean Compact Ledger Table */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-3 sm:p-4 space-y-2">
-        <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_0.95fr] gap-2 px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          <span>Staff</span>
-          <span>In</span>
-          <span>Out</span>
-          <span className="text-right">Status</span>
+        <div className="flex items-center justify-between px-2 pb-1">
+          <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_1.05fr] gap-2 flex-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Staff</span>
+            <span>In</span>
+            <span>Out</span>
+            <span className="text-right">Status</span>
+          </div>
         </div>
+        {canEditTeamAttendance && visibleTeamUsers.length > 0 && (
+          <p className="px-2 text-[10px] text-slate-400 font-medium">
+            Tap any staff row to edit Check-In / Check-Out time or mark Absent.
+          </p>
+        )}
 
         {visibleTeamUsers.length === 0 ? (
           <div className="text-center py-8 text-xs text-slate-400">
@@ -281,10 +413,32 @@ export default function RunoAttendanceView({
               const rec = selectedDateRecords.find((r) => r.userId === emp.id);
               const empActiveBreak =
                 isViewingToday && rec ? rec.breaks.find((b) => !b.endTime) : undefined;
+              const canEditRow =
+                Boolean(onEditAttendance) &&
+                canEditTeamAttendance &&
+                emp.id !== currentUser.id &&
+                (isAdmin || managedIdSet.has(emp.id));
               return (
                 <div
                   key={emp.id}
-                  className="grid grid-cols-[1.35fr_0.85fr_0.85fr_0.95fr] gap-2 items-center rounded-2xl bg-slate-50 border border-slate-200/80 px-2.5 py-2.5 text-xs"
+                  onClick={canEditRow ? () => openEditModal(emp, rec) : undefined}
+                  role={canEditRow ? 'button' : undefined}
+                  tabIndex={canEditRow ? 0 : undefined}
+                  onKeyDown={
+                    canEditRow
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openEditModal(emp, rec);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`grid grid-cols-[1.35fr_0.85fr_0.85fr_1.05fr] gap-2 items-center rounded-2xl bg-slate-50 border border-slate-200/80 px-2.5 py-2.5 text-xs ${
+                    canEditRow
+                      ? 'cursor-pointer hover:bg-blue-50/60 hover:border-blue-300/80 transition-colors'
+                      : ''
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <UserAvatar
@@ -337,6 +491,14 @@ export default function RunoAttendanceView({
                         Absent
                       </span>
                     )}
+                    {canEditRow && (
+                      <span
+                        title="Edit attendance"
+                        className="inline-flex items-center justify-center w-5 h-5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-100/70 shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </span>
+                    )}
                   </div>
                 </div>
               );
@@ -347,10 +509,192 @@ export default function RunoAttendanceView({
     </div>
   );
 
+  const renderEditModal = () => {
+    if (!editingTarget) return null;
+    const { emp, record } = editingTarget;
+    return (
+      <div
+        className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        onClick={() => !isSavingEdit && setEditingTarget(null)}
+      >
+        <div
+          className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] px-5 py-4 text-white flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
+                Edit Attendance
+              </div>
+              <h3 className="text-base font-extrabold truncate">{emp.name}</h3>
+              <p className="text-xs text-blue-200 mt-0.5">
+                {formatRegisterDateLabel(selectedDate)}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSavingEdit}
+              onClick={() => setEditingTarget(null)}
+              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer shrink-0"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                Attendance Status
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditStatus('on_time');
+                    if (!editInHHMM) setEditInHHMM('09:30');
+                  }}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    editStatus === 'on_time'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  On Time
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditStatus('late');
+                    if (!editInHHMM) setEditInHHMM('10:00');
+                  }}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    editStatus === 'late'
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                      : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  Late
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditStatus('absent')}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    editStatus === 'absent'
+                      ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
+                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  Absent
+                </button>
+              </div>
+            </div>
+
+            {editStatus !== 'absent' ? (
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Check-In Time (IST)
+                    </label>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      Auto Late &gt; 9:45 AM
+                    </span>
+                  </div>
+                  <input
+                    type="time"
+                    value={editInHHMM}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditInHHMM(val);
+                      if (val) {
+                        setEditStatus(isIstHHMMLate(val) ? 'late' : 'on_time');
+                      }
+                    }}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Check-Out Time (IST)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditOutHHMM('19:00')}
+                        className="text-[10px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                      >
+                        Set 7:00 PM
+                      </button>
+                      {editOutHHMM && (
+                        <button
+                          type="button"
+                          onClick={() => setEditOutHHMM('')}
+                          className="text-[10px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="time"
+                    value={editOutHHMM}
+                    onChange={(e) => setEditOutHHMM(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {!editOutHHMM && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Leave empty if staff member is still checked in (Working).
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-3 text-xs text-slate-600">
+                {record
+                  ? `Saving as Absent will remove ${emp.name}'s attendance log for ${selectedDate}.`
+                  : `${emp.name} will remain marked Absent for ${selectedDate}. Tap On Time or Late above to log attendance.`}
+              </div>
+            )}
+
+            {editError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">
+                {editError}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isSavingEdit}
+                onClick={() => setEditingTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingEdit}
+                onClick={handleSaveEditModal}
+                className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142c5c] disabled:opacity-50 text-white text-xs font-bold shadow cursor-pointer"
+              >
+                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (isAdmin) {
     return (
       <div className="w-full max-w-md sm:max-w-2xl lg:max-w-4xl mx-auto space-y-4 pb-6">
         {renderRegisterCard()}
+        {renderEditModal()}
       </div>
     );
   }
@@ -557,14 +901,14 @@ export default function RunoAttendanceView({
         {/* ── Right Column (Desktop): Team Attendance & History ── */}
         <div className="lg:col-span-7 space-y-4">
           {/* ── Permitted Manager: Team Attendance Register ── */}
-          {canViewTeamAttendance && renderRegisterCard()}
+          {canSeeTeamRegister && renderRegisterCard()}
 
           {/* ── Personal Attendance History ── */}
           {myHistory.length > 0 && (
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-slate-900 text-sm">My Attendance History</h3>
-                {!canViewTeamAttendance && (
+                {!canSeeTeamRegister && (
                   <button
                     type="button"
                     onClick={handleExportCsv}
@@ -615,6 +959,7 @@ export default function RunoAttendanceView({
           )}
         </div>
       </div>
+      {renderEditModal()}
     </div>
   );
 }

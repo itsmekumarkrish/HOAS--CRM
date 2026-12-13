@@ -110,6 +110,7 @@ export type ManagerPermissionKey =
   | 'viewAnalyticsLeaderboard'
   | 'viewTeamCalls'
   | 'viewTeamAttendance'
+  | 'editTeamAttendance'
   | 'manageTeamLeads'
   | 'manageTeamVisits'
   | 'manageInvoices'

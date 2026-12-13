@@ -31,6 +31,12 @@ export const MANAGER_PERMISSION_DEFINITIONS: {
     category: 'Visibility',
   },
   {
+    key: 'editTeamAttendance',
+    label: 'Edit Team Attendance Results',
+    description: 'Modify assigned team Check-In / Check-Out times, On Time / Late status & mark Absent',
+    category: 'Operations',
+  },
+  {
     key: 'manageTeamLeads',
     label: 'View & Reassign Team Leads',
     description: 'View team leads/follow-ups & reassign lead owners within assigned team',
@@ -61,6 +67,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: ManagerPermissions = {
   viewAnalyticsLeaderboard: true,
   viewTeamCalls: true,
   viewTeamAttendance: true,
+  editTeamAttendance: false,
   manageTeamLeads: true,
   manageTeamVisits: true,
   manageInvoices: false,
@@ -77,6 +84,7 @@ export function resolveManagerPermissions(
       viewAnalyticsLeaderboard: true,
       viewTeamCalls: true,
       viewTeamAttendance: true,
+      editTeamAttendance: true,
       manageTeamLeads: true,
       manageTeamVisits: true,
       manageInvoices: true,
@@ -101,6 +109,10 @@ export function resolveManagerPermissions(
       typeof raw.viewTeamAttendance === 'boolean'
         ? raw.viewTeamAttendance
         : DEFAULT_MANAGER_PERMISSIONS.viewTeamAttendance,
+    editTeamAttendance:
+      typeof raw.editTeamAttendance === 'boolean'
+        ? raw.editTeamAttendance
+        : DEFAULT_MANAGER_PERMISSIONS.editTeamAttendance,
     manageTeamLeads:
       typeof raw.manageTeamLeads === 'boolean'
         ? raw.manageTeamLeads

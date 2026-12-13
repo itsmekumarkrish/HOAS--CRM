@@ -13,7 +13,7 @@ import AnalyticsView from '@/components/AnalyticsView';
 import MissedCallsView from '@/components/MissedCallsView';
 import CloudSyncSettingsView from '@/components/CloudSyncSettingsView';
 import AndroidAppGuideView from '@/components/AndroidAppGuideView';
-import RunoAttendanceView from '@/components/RunoAttendanceView';
+import RunoAttendanceView, { AttendanceEditPayload } from '@/components/RunoAttendanceView';
 import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/components/RunoPostCallModal';
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import ProfileDrawer from '@/components/ProfileDrawer';
@@ -2403,6 +2403,66 @@ export default function HomePage() {
     showToast('Checked out. Shift completed!');
   };
 
+  const handleEditAttendance = async (payload: AttendanceEditPayload): Promise<boolean> => {
+    lastLocalMutationAtRef.current = Date.now();
+    try {
+      if (payload.status === 'absent') {
+        if (!payload.existingId) {
+          return true;
+        }
+        const res = await fetch(
+          `/api/attendance?userId=${encodeURIComponent(payload.userId)}&date=${encodeURIComponent(payload.date)}`,
+          { method: 'DELETE' }
+        );
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) {
+          showToast(data?.error || 'Could not clear attendance record.');
+          return false;
+        }
+        persistAttendance(
+          attendanceRecords.filter(
+            (r) => !(r.userId === payload.userId && r.date === payload.date)
+          )
+        );
+        showToast(`Marked ${payload.userName} Absent for ${payload.date}.`);
+        return true;
+      }
+
+      const body = {
+        id: payload.existingId || `att-${Date.now()}`,
+        userId: payload.userId,
+        userName: payload.userName,
+        date: payload.date,
+        checkInTime: payload.checkInTime,
+        checkOutTime: payload.checkOutTime ?? null,
+        isLate: Boolean(payload.isLate),
+        autoCheckedOut: false,
+        breaks: payload.breaks || [],
+        adminEdit: true,
+      };
+      const res = await fetch('/api/attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data?.data) {
+        showToast(data?.error || 'Failed to save attendance update.');
+        return false;
+      }
+      const saved = data.data as AttendanceRecord;
+      const filtered = attendanceRecords.filter(
+        (r) => r.id !== saved.id && !(r.userId === saved.userId && r.date === saved.date)
+      );
+      persistAttendance([saved, ...filtered]);
+      showToast(`Updated attendance for ${payload.userName}.`);
+      return true;
+    } catch {
+      showToast('Network error saving attendance update.');
+      return false;
+    }
+  };
+
   const handleDashboardNavigate = (tab: string, subFilter?: string) => {
     if (tab === 'leads' && subFilter) {
       setLeadBucket(subFilter as BucketKey);
@@ -2904,6 +2964,7 @@ export default function HomePage() {
             onStartBreak={handleStartBreak}
             onEndBreak={handleEndBreak}
             onCheckOut={handleCheckOut}
+            onEditAttendance={handleEditAttendance}
           />
         )}
 

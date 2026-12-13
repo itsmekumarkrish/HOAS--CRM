@@ -1,8 +1,19 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow, touchDataSyncVersion } from '@/lib/db';
+import { hasManagerPermission, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { CRMUser } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
+
+function canActorEditTargetAttendance(actor: CRMUser, targetUserId: string): boolean {
+  if (actor.role === 'admin') return true;
+  if (actor.role === 'manager' && hasManagerPermission(actor, 'editTeamAttendance')) {
+    if (!targetUserId || targetUserId === actor.id) return false;
+    return sanitizeManagedAgentIds(actor.managedAgentIds).includes(targetUserId);
+  }
+  return false;
+}
 
 export async function GET(request: Request) {
   try {
@@ -30,9 +41,23 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
 
     const body = await request.json();
-    const id = String(body.id || `att-${Date.now()}`);
-    const userId = auth.user.role === 'admin' ? String(body.userId || auth.user.id) : auth.user.id;
-    const userName = auth.user.role === 'admin' ? String(body.userName || auth.user.name) : auth.user.name;
+    const requestedUserId = String(body.userId || auth.user.id);
+    const isAdminEdit = Boolean(body.adminEdit);
+    const canEditRequested =
+      requestedUserId === auth.user.id && !isAdminEdit
+        ? true
+        : canActorEditTargetAttendance(auth.user, requestedUserId);
+
+    if (requestedUserId !== auth.user.id && !canEditRequested) {
+      return NextResponse.json(
+        { success: false, error: 'You do not have permission to edit attendance for this employee.' },
+        { status: 403 }
+      );
+    }
+
+    const userId = isAdminEdit && canEditRequested ? requestedUserId : auth.user.id;
+    const userName =
+      isAdminEdit && canEditRequested ? String(body.userName || auth.user.name) : auth.user.name;
     const date = String(body.date || '');
     const checkInTime = String(body.checkInTime || new Date().toISOString());
     const checkOutTime = body.checkOutTime ? String(body.checkOutTime) : null;
@@ -47,15 +72,48 @@ export async function POST(request: Request) {
       );
     }
 
+    let id = String(body.id || `att-${Date.now()}`);
+
     if (!hasDatabaseConfigured()) {
       return NextResponse.json({
         success: true,
-        data: { id, userId, userName, date, checkInTime, checkOutTime, isLate, breaks },
+        data: { id, userId, userName, date, checkInTime, checkOutTime, isLate, autoCheckedOut, breaks },
       });
     }
 
     await ensureDbReady();
     const sql = getSql();
+
+    if (isAdminEdit && canEditRequested) {
+      const existingRows = (await sql`
+        SELECT id FROM crm_attendance
+        WHERE id = ${id} OR (user_id = ${userId} AND date = ${date})
+        LIMIT 1
+      `) as { id: string }[];
+      if (existingRows[0]?.id) {
+        id = existingRows[0].id;
+      }
+
+      const rows = (await sql`
+        INSERT INTO crm_attendance (id, user_id, user_name, date, check_in_time, check_out_time, is_late, auto_checked_out, breaks)
+        VALUES (${id}, ${userId}, ${userName}, ${date}, ${checkInTime}, ${checkOutTime}, ${isLate}, ${autoCheckedOut}, ${JSON.stringify(breaks)}::jsonb)
+        ON CONFLICT (id) DO UPDATE SET
+          user_name = EXCLUDED.user_name,
+          check_in_time = EXCLUDED.check_in_time,
+          check_out_time = EXCLUDED.check_out_time,
+          is_late = EXCLUDED.is_late,
+          auto_checked_out = EXCLUDED.auto_checked_out,
+          breaks = CASE
+            WHEN jsonb_array_length(EXCLUDED.breaks) >= jsonb_array_length(crm_attendance.breaks) THEN EXCLUDED.breaks
+            ELSE crm_attendance.breaks
+          END
+        RETURNING *
+      `) as Record<string, unknown>[];
+
+      await touchDataSyncVersion(sql);
+      return NextResponse.json({ success: true, data: mapAttendanceRow(rows[0]) });
+    }
+
     const rows = (await sql`
       INSERT INTO crm_attendance (id, user_id, user_name, date, check_in_time, check_out_time, is_late, auto_checked_out, breaks)
       VALUES (${id}, ${userId}, ${userName}, ${date}, ${checkInTime}, ${checkOutTime}, ${isLate}, ${autoCheckedOut}, ${JSON.stringify(breaks)}::jsonb)
@@ -79,6 +137,59 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, data: mapAttendanceRow(rows[0]) });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to save attendance';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth(request);
+    if (auth.error) return auth.error;
+
+    const { searchParams } = new URL(request.url);
+    const id = String(searchParams.get('id') || '').trim();
+    const userId = String(searchParams.get('userId') || '').trim();
+    const date = String(searchParams.get('date') || '').trim();
+
+    if (!userId && !id) {
+      return NextResponse.json(
+        { success: false, error: 'userId or id is required.' },
+        { status: 400 }
+      );
+    }
+
+    if (!hasDatabaseConfigured()) {
+      return NextResponse.json({ success: true });
+    }
+
+    await ensureDbReady();
+    const sql = getSql();
+
+    let targetUserId = userId;
+    if (!targetUserId && id) {
+      const lookup = (await sql`SELECT user_id FROM crm_attendance WHERE id = ${id} LIMIT 1`) as {
+        user_id: string;
+      }[];
+      targetUserId = lookup[0]?.user_id || '';
+    }
+
+    if (!canActorEditTargetAttendance(auth.user, targetUserId)) {
+      return NextResponse.json(
+        { success: false, error: 'You do not have permission to clear attendance for this employee.' },
+        { status: 403 }
+      );
+    }
+
+    if (userId && date) {
+      await sql`DELETE FROM crm_attendance WHERE user_id = ${userId} AND date = ${date}`;
+    } else if (id) {
+      await sql`DELETE FROM crm_attendance WHERE id = ${id}`;
+    }
+
+    await touchDataSyncVersion(sql);
+    return NextResponse.json({ success: true });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to delete attendance';
     return NextResponse.json({ success: false, error: message }, { status: 400 });
   }
 }
