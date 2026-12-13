@@ -269,9 +269,9 @@ function LeadCard({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      {/* Navy Top Banner (Option D): Name, Phone, Call Count & Owner */}
-      <div className="bg-[#0B1B3D] text-white px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+    <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-2.5 space-y-2">
+      {/* Navy Frame Header: Name, Phone, Call Count & Owner */}
+      <div className="text-white px-1 flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={() => onViewHistory?.({ name: lead.name, phone: lead.phone })}
@@ -317,7 +317,7 @@ function LeadCard({
                 if (e.target.value) onReassignLead(lead.id, e.target.value);
               }}
               aria-label={`Reassign ${lead.name}`}
-              className="text-[11px] font-semibold text-white bg-[#163168] border border-white/15 rounded-lg px-2 py-1 outline-none cursor-pointer max-w-[100px]"
+              className="text-[11px] font-semibold text-white bg-white/15 border border-white/20 rounded-xl px-2.5 py-1 outline-none cursor-pointer max-w-[100px]"
             >
               {!teamUsers.some(
                 (u) => u.name.toLowerCase() === (lead.assignedAgent || '').toLowerCase()
@@ -335,7 +335,7 @@ function LeadCard({
             </select>
           ) : (
             lead.assignedAgent && (
-              <span className="inline-block text-[11px] font-semibold text-white bg-[#163168] border border-white/15 rounded-lg px-2 py-1">
+              <span className="inline-block text-[11px] font-semibold text-white bg-white/15 border border-white/20 rounded-xl px-2.5 py-1">
                 {lead.assignedAgent.split(' ')[0]}
               </span>
             )
@@ -343,8 +343,8 @@ function LeadCard({
         </div>
       </div>
 
-      {/* White Lower Body: Stage, Trust, Notes & Actions */}
-      <div className="p-3.5 space-y-2.5">
+      {/* Crisp White Inner Card: Stage, Trust, Notes & Actions */}
+      <div className="bg-white/95 rounded-xl p-3 space-y-2.5 shadow-2xs">
         {/* Row 1: Stage + Source badges + Trust Score */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
