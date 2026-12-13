@@ -162,6 +162,7 @@ export interface AttendanceRecord {
   checkInTime: string; // ISO
   checkOutTime?: string; // ISO
   isLate: boolean;
+  autoCheckedOut?: boolean;
   breaks: BreakEntry[];
 }
 

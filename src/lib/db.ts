@@ -257,9 +257,11 @@ export async function ensureDbReady(): Promise<void> {
         check_in_time TIMESTAMPTZ NOT NULL,
         check_out_time TIMESTAMPTZ,
         is_late BOOLEAN NOT NULL DEFAULT false,
+        auto_checked_out BOOLEAN NOT NULL DEFAULT false,
         breaks JSONB NOT NULL DEFAULT '[]'::jsonb
       )
     `;
+    await sql`ALTER TABLE crm_attendance ADD COLUMN IF NOT EXISTS auto_checked_out BOOLEAN NOT NULL DEFAULT false`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS crm_sync_meta (
@@ -570,6 +572,7 @@ export function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord
       ? new Date(String(row.check_out_time)).toISOString()
       : undefined,
     isLate: Boolean(row.is_late),
+    autoCheckedOut: Boolean(row.auto_checked_out),
     breaks,
   };
 }

@@ -106,6 +106,7 @@ export default function HomePage() {
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showPushPromptBanner, setShowPushPromptBanner] = useState(false);
+  const [attendanceBannerDismissed, setAttendanceBannerDismissed] = useState(false);
   const pushPromptDismissedRef = useRef(false);
   const activeDialRef = useRef<{ name?: string; phone: string; startedAt: number; wentHidden: boolean } | null>(
     null
@@ -2391,6 +2392,7 @@ export default function HomePage() {
       updatedRec = {
         ...r,
         checkOutTime: nowIso,
+        autoCheckedOut: false,
         breaks: r.breaks.map((b) => (!b.endTime ? { ...b, endTime: nowIso } : b)),
       };
       return updatedRec;
@@ -2746,6 +2748,47 @@ export default function HomePage() {
         } catch {
           return null;
         }
+      })()}
+
+      {/* Attendance Option 1: 1-Tap Check-In Reminder Banner (9:00 AM – 6:00 PM IST, Staff & Managers) */}
+      {(() => {
+        if (attendanceBannerDismissed || !currentUser || currentUser.role === 'admin') {
+          return null;
+        }
+        const istNow = getIstNowParts();
+        const istMinutes = istNow.hours * 60 + istNow.minutes;
+        if (istMinutes < 9 * 60 || istMinutes >= 18 * 60) return null;
+        const normalizedSelfName = currentUser.name.trim().toLowerCase();
+        const checkedInToday = attendanceRecords.some(
+          (r) =>
+            r.date === istNow.iso &&
+            (r.userId === currentUser.id ||
+              r.userName.trim().toLowerCase() === normalizedSelfName)
+        );
+        if (checkedInToday) return null;
+        return (
+          <div className="w-full bg-emerald-50 border-b border-emerald-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
+            <p className="text-emerald-950 font-semibold truncate">
+              Shift started at 9:30 AM — tap to Check In for today&apos;s attendance.
+            </p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleCheckIn}
+                className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition cursor-pointer"
+              >
+                Check In Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttendanceBannerDismissed(true)}
+                className="px-2 py-1 rounded-lg text-emerald-800 hover:bg-emerald-100 font-semibold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        );
       })()}
 
       {/* Floating Toast */}

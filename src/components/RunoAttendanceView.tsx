@@ -313,18 +313,25 @@ export default function RunoAttendanceView({
                     {fmtShortTime(rec?.checkOutTime)}
                   </span>
 
-                  <div className="text-right">
+                  <div className="flex items-center justify-end gap-1 flex-wrap">
                     {rec ? (
-                      <span
-                        className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                          rec.isLate
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}
-                      >
-                        {rec.isLate && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
-                        {rec.isLate ? 'Late' : 'On Time'}
-                      </span>
+                      <>
+                        {rec.autoCheckedOut && (
+                          <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Auto Out
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                            rec.isLate
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {rec.isLate && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                          {rec.isLate ? 'Late' : 'On Time'}
+                        </span>
+                      </>
                     ) : (
                       <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200">
                         Absent
@@ -425,7 +432,9 @@ export default function RunoAttendanceView({
                   {fmtTime(myTodayRecord?.checkOutTime)}
                 </div>
                 <div className="text-[10px] text-blue-200 mt-0.5">
-                  {myTodayRecord?.breaks.length ?? 0} break(s)
+                  {myTodayRecord?.autoCheckedOut
+                    ? 'Auto Out · Shift Closed'
+                    : `${myTodayRecord?.breaks.length ?? 0} break(s)`}
                 </div>
               </div>
             </div>
@@ -580,14 +589,21 @@ export default function RunoAttendanceView({
                       </div>
                     </div>
                     <div className="text-right">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${r.isLate
-                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }`}
-                      >
-                        {r.isLate ? 'Late' : 'On Time'}
-                      </span>
+                      <div className="flex items-center justify-end gap-1 flex-wrap">
+                        {r.autoCheckedOut && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Auto Out
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${r.isLate
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                        >
+                          {r.isLate ? 'Late' : 'On Time'}
+                        </span>
+                      </div>
                       <div className="text-[11px] font-bold text-slate-700 mt-1 tabular-nums">
                         {fmtDurationMs(netWorkMs(r))}
                       </div>

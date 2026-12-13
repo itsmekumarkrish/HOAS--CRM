@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     const checkInTime = String(body.checkInTime || new Date().toISOString());
     const checkOutTime = body.checkOutTime ? String(body.checkOutTime) : null;
     const isLate = Boolean(body.isLate);
+    const autoCheckedOut = Boolean(body.autoCheckedOut);
     const breaks = Array.isArray(body.breaks) ? body.breaks : [];
 
     if (!userId || !date) {
@@ -56,12 +57,16 @@ export async function POST(request: Request) {
     await ensureDbReady();
     const sql = getSql();
     const rows = (await sql`
-      INSERT INTO crm_attendance (id, user_id, user_name, date, check_in_time, check_out_time, is_late, breaks)
-      VALUES (${id}, ${userId}, ${userName}, ${date}, ${checkInTime}, ${checkOutTime}, ${isLate}, ${JSON.stringify(breaks)}::jsonb)
+      INSERT INTO crm_attendance (id, user_id, user_name, date, check_in_time, check_out_time, is_late, auto_checked_out, breaks)
+      VALUES (${id}, ${userId}, ${userName}, ${date}, ${checkInTime}, ${checkOutTime}, ${isLate}, ${autoCheckedOut}, ${JSON.stringify(breaks)}::jsonb)
       ON CONFLICT (id) DO UPDATE SET
         check_out_time = CASE
           WHEN EXCLUDED.check_out_time IS NOT NULL THEN EXCLUDED.check_out_time
           ELSE crm_attendance.check_out_time
+        END,
+        auto_checked_out = CASE
+          WHEN EXCLUDED.check_out_time IS NOT NULL THEN EXCLUDED.auto_checked_out
+          ELSE crm_attendance.auto_checked_out
         END,
         breaks = CASE
           WHEN jsonb_array_length(EXCLUDED.breaks) >= jsonb_array_length(crm_attendance.breaks) THEN EXCLUDED.breaks
