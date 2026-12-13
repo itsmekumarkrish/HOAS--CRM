@@ -368,7 +368,7 @@ export default function BulkLeadUploadModal({
                     type="button"
                     onClick={handleFetchGoogleSheet}
                     disabled={isFetchingSheet}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold shadow-2xs shrink-0 cursor-pointer transition-colors"
                   >
                     {isFetchingSheet ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -455,16 +455,16 @@ export default function BulkLeadUploadModal({
 
           {/* Assignment & Default Source Card */}
           <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 space-y-3 shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                 <Users className="w-3.5 h-3.5 text-blue-600" />
                 <span>Assign Leads To</span>
               </div>
-              <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold">
+              <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setAssignMode('round_robin')}
-                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg transition-all cursor-pointer text-center whitespace-nowrap ${
                     assignMode === 'round_robin'
                       ? 'bg-[#0B1B3D] text-white shadow-2xs'
                       : 'text-slate-600'
@@ -475,7 +475,7 @@ export default function BulkLeadUploadModal({
                 <button
                   type="button"
                   onClick={() => setAssignMode('single')}
-                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg transition-all cursor-pointer text-center whitespace-nowrap ${
                     assignMode === 'single'
                       ? 'bg-[#0B1B3D] text-white shadow-2xs'
                       : 'text-slate-600'
@@ -486,7 +486,7 @@ export default function BulkLeadUploadModal({
                 <button
                   type="button"
                   onClick={() => setAssignMode('csv_column')}
-                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg transition-all cursor-pointer text-center whitespace-nowrap ${
                     assignMode === 'csv_column'
                       ? 'bg-[#0B1B3D] text-white shadow-2xs'
                       : 'text-slate-600'
@@ -707,7 +707,7 @@ export default function BulkLeadUploadModal({
           )}
         </div>
 
-        {/* Footer / Primary Import Action */}
+        {/* Footer / Primary Import & Cancel Actions */}
         <div
           className={
             fullPage
@@ -715,20 +715,18 @@ export default function BulkLeadUploadModal({
               : 'shrink-0 bg-white border-t border-slate-200 px-4 py-3 sm:px-5 flex items-center gap-2.5'
           }
         >
-          {!fullPage && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Cancel
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 sm:px-5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
+          >
+            Cancel
+          </button>
           <button
             type="button"
             onClick={handleSubmit}
             disabled={isImporting || resolvedRows.length === 0}
-            className="flex-1 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-50 text-white text-xs font-bold shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none text-white text-xs font-bold shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
           >
             {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>
