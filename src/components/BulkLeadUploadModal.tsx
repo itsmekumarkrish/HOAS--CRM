@@ -99,6 +99,7 @@ export default function BulkLeadUploadModal({
     selectableUsers[0]?.name || currentUser.name
   );
   const [defaultSource, setDefaultSource] = useState<string>('Google Sheet');
+  const [customDefaultSource, setCustomDefaultSource] = useState<string>('');
   const [showIssues, setShowIssues] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -124,6 +125,9 @@ export default function BulkLeadUploadModal({
     return picked.length > 0 ? picked : [selectableUsers[0] || currentUser];
   }, [selectableUsers, roundRobinIds, currentUser]);
 
+  const effectiveDefaultSource =
+    defaultSource === 'Other' ? customDefaultSource.trim() || 'Other' : defaultSource;
+
   const resolvedRows: (ParsedBulkLeadCandidate & {
     resolvedAgent: string;
     resolvedSource: string;
@@ -141,10 +145,10 @@ export default function BulkLeadUploadModal({
       return {
         ...row,
         resolvedAgent,
-        resolvedSource: row.source || defaultSource,
+        resolvedSource: row.source || effectiveDefaultSource,
       };
     });
-  }, [preview.ready, assignMode, roundRobinPool, selectableUsers, singleAgentName, defaultSource]);
+  }, [preview.ready, assignMode, roundRobinPool, selectableUsers, singleAgentName, effectiveDefaultSource]);
 
   const splitSummary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -202,6 +206,10 @@ export default function BulkLeadUploadModal({
 
   const handleSubmit = async () => {
     setErrorMsg(null);
+    if (defaultSource === 'Other' && !customDefaultSource.trim()) {
+      setErrorMsg('Please enter the custom Lead Source name.');
+      return;
+    }
     if (resolvedRows.length === 0) {
       setErrorMsg('No valid new leads to import.');
       return;
@@ -222,7 +230,7 @@ export default function BulkLeadUploadModal({
         budget: r.budget,
         assignedAgent: r.resolvedAgent,
       }));
-      const res = await onImportBatch(payload, defaultSource);
+      const res = await onImportBatch(payload, effectiveDefaultSource);
       if (!res.ok) {
         setErrorMsg(res.error || 'Failed to import leads.');
         return;
@@ -599,6 +607,22 @@ export default function BulkLeadUploadModal({
                   menuWidthClass="w-44"
                   buttonClassName="inline-flex items-center gap-1.5 border border-slate-200 hover:border-slate-300 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-slate-800 bg-slate-50 hover:bg-slate-100 outline-none cursor-pointer transition-colors"
                   options={DEFAULT_SOURCES.map((s) => ({ value: s, label: s }))}
+                />
+              </div>
+            )}
+
+            {defaultSource === 'Other' && (
+              <div className="pt-2 border-t border-slate-100">
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Enter Custom Lead Source *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Newspaper, Exhibition, Cold Call, Pamphlet…"
+                  value={customDefaultSource}
+                  onChange={(e) => setCustomDefaultSource(e.target.value)}
+                  className="w-full border border-blue-300 rounded-xl px-3 py-2 text-xs text-slate-900 bg-blue-50/30 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  autoFocus
                 />
               </div>
             )}
