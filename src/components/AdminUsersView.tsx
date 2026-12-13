@@ -365,42 +365,6 @@ export default function AdminUsersView({
         </button>
       </div>
 
-      {/* Compact 4-Stat Row (1 single row on mobile & desktop) */}
-      <div className="grid grid-cols-4 gap-2 sm:gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Total
-          </div>
-          <div className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-            {counts.total}
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-blue-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
-            Managers
-          </div>
-          <div className="text-lg sm:text-xl font-extrabold text-blue-700 tabular-nums mt-0.5">
-            {counts.managers}
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-            Staff
-          </div>
-          <div className="text-lg sm:text-xl font-extrabold text-emerald-600 tabular-nums mt-0.5">
-            {counts.employees}
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 px-2.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-500">
-            Admins
-          </div>
-          <div className="text-lg sm:text-xl font-extrabold text-blue-700 tabular-nums mt-0.5">
-            {counts.admins}
-          </div>
-        </div>
-      </div>
-
       {/* Search & Filter Toolbar */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
         <div className="relative flex-1">
