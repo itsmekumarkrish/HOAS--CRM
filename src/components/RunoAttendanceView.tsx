@@ -11,7 +11,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Download,
-  Users,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { AttendanceRecord, BreakType, CRMUser } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
@@ -77,6 +78,40 @@ function fmtDurationMs(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function fmtShortTime(iso?: string): string {
+  if (!iso) return '—';
+  return new Date(iso)
+    .toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .replace(' am', 'a')
+    .replace(' pm', 'p')
+    .replace(' AM', 'a')
+    .replace(' PM', 'p');
+}
+
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatRegisterDateLabel(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function RunoAttendanceView({
   currentUser,
   allUsers,
@@ -88,14 +123,18 @@ export default function RunoAttendanceView({
 }: RunoAttendanceViewProps) {
   const [now, setNow] = useState(() => new Date());
   const todayStr = toIstIsoDate(now);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toIstIsoDate(new Date()));
   const isAdmin = currentUser.role === 'admin';
   const canViewTeamAttendance = hasManagerPermission(currentUser, 'viewTeamAttendance');
   const visibleTeamUsers = isAdmin
-    ? allUsers.filter((u) => u.role !== 'admin')
+    ? allUsers.filter((u) => u.isActive && u.role !== 'admin')
     : canViewTeamAttendance
-    ? getManagedTeamMembers(currentUser, allUsers)
+    ? getManagedTeamMembers(currentUser, allUsers).filter((u) => u.isActive)
     : [];
-  const teamMemberIds = new Set<string>([currentUser.id, ...visibleTeamUsers.map((u) => u.id)]);
+  const teamMemberIds = new Set<string>([
+    ...(isAdmin ? [] : [currentUser.id]),
+    ...visibleTeamUsers.map((u) => u.id),
+  ]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -120,7 +159,11 @@ export default function RunoAttendanceView({
   const netWorkMs = (rec?: AttendanceRecord) => {
     if (!rec) return 0;
     const start = new Date(rec.checkInTime).getTime();
-    const end = rec.checkOutTime ? new Date(rec.checkOutTime).getTime() : now.getTime();
+    const end = rec.checkOutTime
+      ? new Date(rec.checkOutTime).getTime()
+      : rec.date === todayStr
+        ? now.getTime()
+        : start;
     return Math.max(0, end - start - totalBreakMs(rec));
   };
 
@@ -128,7 +171,13 @@ export default function RunoAttendanceView({
     .filter((r) => r.userId === currentUser.id)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const todayAllRecords = records.filter((r) => r.date === todayStr && teamMemberIds.has(r.userId));
+  const selectedDateRecords = records.filter(
+    (r) => r.date === selectedDate && teamMemberIds.has(r.userId)
+  );
+  const checkedInCount = visibleTeamUsers.filter((emp) =>
+    selectedDateRecords.some((r) => r.userId === emp.id)
+  ).length;
+  const isViewingToday = selectedDate >= todayStr;
   const scopedExportRecords = isAdmin
     ? records
     : canViewTeamAttendance
@@ -157,6 +206,147 @@ export default function RunoAttendanceView({
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  const renderRegisterCard = () => (
+    <div className="space-y-3">
+      {/* Option 6: Deep Navy Day Switcher Header */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-3xl p-4 sm:p-5 text-white shadow-md border border-blue-900/40 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+              Attendance Register
+            </h2>
+            <p className="text-[11px] text-blue-200 mt-0.5">
+              Shift 9:30 AM – 7:00 PM · Staff &amp; Managers
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 tabular-nums shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            {checkedInCount} / {visibleTeamUsers.length} In
+          </span>
+        </div>
+
+        <div className="bg-white/15 border border-white/15 rounded-2xl px-2 py-1.5 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Prev</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDate(todayStr)}
+            title={isViewingToday ? 'Viewing Today' : 'Tap to jump back to Today'}
+            className="text-xs sm:text-sm font-extrabold text-white text-center truncate cursor-pointer hover:text-blue-200 transition-colors"
+          >
+            {formatRegisterDateLabel(selectedDate)}
+          </button>
+
+          <button
+            type="button"
+            disabled={isViewingToday}
+            onClick={() =>
+              setSelectedDate((d) => {
+                const next = shiftIsoDate(d, 1);
+                return next > todayStr ? todayStr : next;
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none text-xs font-bold text-white cursor-pointer transition-colors"
+          >
+            <span>Next</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Clean Compact Ledger Table */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-3 sm:p-4 space-y-2">
+        <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_0.95fr] gap-2 px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span>Staff</span>
+          <span>In</span>
+          <span>Out</span>
+          <span className="text-right">Status</span>
+        </div>
+
+        {visibleTeamUsers.length === 0 ? (
+          <div className="text-center py-8 text-xs text-slate-400">
+            No active staff or manager accounts found.
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {visibleTeamUsers.map((emp) => {
+              const rec = selectedDateRecords.find((r) => r.userId === emp.id);
+              const empActiveBreak =
+                isViewingToday && rec ? rec.breaks.find((b) => !b.endTime) : undefined;
+              return (
+                <div
+                  key={emp.id}
+                  className="grid grid-cols-[1.35fr_0.85fr_0.85fr_0.95fr] gap-2 items-center rounded-2xl bg-slate-50 border border-slate-200/80 px-2.5 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserAvatar
+                      name={emp.name}
+                      avatar={emp.avatar}
+                      photoUrl={emp.photoUrl}
+                      sizeClass="w-7 h-7 text-[10px] hidden sm:flex"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{emp.name}</div>
+                      {rec && (
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {empActiveBreak
+                            ? empActiveBreak.label
+                            : `Net ${fmtDurationMs(netWorkMs(rec))}`}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <span className="font-mono font-semibold text-slate-700 text-[11px]">
+                    {fmtShortTime(rec?.checkInTime)}
+                  </span>
+
+                  <span className="font-mono font-semibold text-slate-700 text-[11px]">
+                    {fmtShortTime(rec?.checkOutTime)}
+                  </span>
+
+                  <div className="text-right">
+                    {rec ? (
+                      <span
+                        className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                          rec.isLate
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {rec.isLate && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                        {rec.isLate ? 'Late' : 'On Time'}
+                      </span>
+                    ) : (
+                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200">
+                        Absent
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (isAdmin) {
+    return (
+      <div className="w-full max-w-md sm:max-w-2xl lg:max-w-4xl mx-auto space-y-4 pb-6">
+        {renderRegisterCard()}
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
@@ -357,79 +547,8 @@ export default function RunoAttendanceView({
 
         {/* ── Right Column (Desktop): Team Attendance & History ── */}
         <div className="lg:col-span-7 space-y-4">
-          {/* ── Admin / Permitted Manager: Team Attendance Today ── */}
-          {canViewTeamAttendance && (
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <Users className="w-4 h-4 text-blue-600" />
-                  Team Attendance Today ({todayAllRecords.length}/{visibleTeamUsers.length})
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export CSV
-                </button>
-              </div>
-
-              <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">
-                {visibleTeamUsers.map((emp) => {
-                    const rec = todayAllRecords.find((r) => r.userId === emp.id);
-                    const empActiveBreak = rec?.breaks.find((b) => !b.endTime);
-                    return (
-                      <div
-                        key={emp.id}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 gap-2"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatar
-                            name={emp.name}
-                            avatar={emp.avatar}
-                            photoUrl={emp.photoUrl}
-                            sizeClass="w-8 h-8 text-[11px]"
-                          />
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 text-xs truncate">{emp.name}</div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {rec
-                                ? `In: ${fmtTime(rec.checkInTime)}${rec.checkOutTime ? ` · Out: ${fmtTime(rec.checkOutTime)}` : ''
-                                }`
-                                : 'Not checked in yet'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="shrink-0 flex items-center gap-1.5">
-                          {empActiveBreak && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
-                              {empActiveBreak.label}
-                            </span>
-                          )}
-                          {rec ? (
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${rec.isLate
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                }`}
-                            >
-                              {rec.isLate && <AlertTriangle className="w-2.5 h-2.5" />}
-                              {rec.isLate ? 'Late' : 'On Time'}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200">
-                              Absent
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          )}
+          {/* ── Permitted Manager: Team Attendance Register ── */}
+          {canViewTeamAttendance && renderRegisterCard()}
 
           {/* ── Personal Attendance History ── */}
           {myHistory.length > 0 && (
