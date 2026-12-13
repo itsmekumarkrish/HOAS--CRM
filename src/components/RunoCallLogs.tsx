@@ -237,58 +237,41 @@ export default function RunoCallLogs({
                 : call.callType === 'outgoing'
                   ? 'Outgoing'
                   : 'Missed';
-            const directionBadgeClass =
-              call.callType === 'incoming'
-                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
-                : call.callType === 'outgoing'
-                  ? 'bg-blue-500/25 text-blue-100 border-blue-400/30'
-                  : 'bg-rose-500/20 text-rose-200 border-rose-400/30';
             const isConnectedDur = call.callType !== 'missed' && call.durationSeconds > 0;
+            const hasRatedTrust =
+              call.trustScore !== undefined && call.trustScore !== null && call.trustScore > 0;
             return (
               <div
                 key={call.id}
                 className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-2.5 space-y-2"
               >
-                {/* Option 2 Header: Compact Navy Text */}
+                {/* Clean Navy Header */}
                 <div
                   className="px-1 flex items-start justify-between gap-2 text-white cursor-pointer"
                   onClick={() => setExpandedCallId(isExpanded ? null : call.id)}
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-extrabold text-white text-sm truncate">
                         {call.callerName ?? call.callerNumber}
                       </span>
                       {attemptInfo && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                            attemptInfo.attemptNumber >= 2
-                              ? 'bg-blue-500/30 border-blue-400/40 text-blue-100'
-                              : 'bg-white/15 border-white/20 text-blue-100'
-                          }`}
-                        >
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-blue-100 shrink-0">
                           {attemptInfo.label}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                      <span className="font-mono text-blue-200">{call.callerNumber}</span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${directionBadgeClass}`}
-                      >
-                        {directionLabel}
-                      </span>
-                      {(call.ringDurationSeconds ?? 0) > 0 && (
-                        <span className="text-[10px] font-bold text-amber-200 bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.2 rounded">
-                          Rang {call.ringDurationSeconds}s
-                        </span>
-                      )}
+                    <div className="text-xs text-blue-200 mt-0.5 truncate">
+                      <span className="font-mono">{call.callerNumber}</span>
+                      {' · '}
+                      <span>{directionLabel}</span>
+                      {(call.ringDurationSeconds ?? 0) > 0 && ` · Rang ${call.ringDurationSeconds}s`}
                     </div>
                   </div>
 
-                  <div className="shrink-0 text-right space-y-0.5">
+                  <div className="shrink-0 text-right">
                     <span
-                      className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
+                      className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                         isConnectedDur
                           ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-200'
                           : 'bg-rose-500/20 border-rose-400/30 text-rose-200'
@@ -300,7 +283,7 @@ export default function RunoCallLogs({
                           ? 'Missed'
                           : '0s'}
                     </span>
-                    <div className="text-[10px] text-blue-200/90">
+                    <div className="text-[10px] text-blue-200/80 mt-0.5">
                       {new Date(call.timestamp).toLocaleString('en-IN', {
                         day: '2-digit',
                         month: 'short',
@@ -318,27 +301,32 @@ export default function RunoCallLogs({
                     className="flex items-center justify-between gap-2 cursor-pointer"
                     onClick={() => setExpandedCallId(isExpanded ? null : call.id)}
                   >
-                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0 text-xs">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 shrink-0">
+                        {call.agentName}
+                      </span>
                       {disp && (
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${disp.badge}`}>
                           {disp.label}
                         </span>
                       )}
-                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-semibold">
-                        <User className="w-3 h-3 text-slate-400" />
-                        {call.agentName}
-                      </span>
-                      <TrustScoreBar score={call.trustScore} compact showUnmarked />
+                      {hasRatedTrust ? (
+                        <TrustScoreBar score={call.trustScore} compact />
+                      ) : (
+                        <span className="text-[11px] font-semibold text-slate-400">
+                          · Trust: <strong className="text-slate-600">—</strong>
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       {call.hasRecording && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
                           <Mic className="w-3 h-3" />
                           Audio
                         </span>
                       )}
-                      <span className="p-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+                      <span className="p-1.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
                         <ChevronDown
                           className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                         />
@@ -346,9 +334,9 @@ export default function RunoCallLogs({
                     </div>
                   </div>
 
-                  {/* Expanded: Audio Player + Notes */}
+                  {/* Expanded: Audio Player + Notes + Equal 3-Button Action Bar */}
                   {isExpanded && (
-                    <div className="border-t border-slate-100 pt-2.5 space-y-2.5">
+                    <div className="border-t border-slate-100 pt-2.5 space-y-2">
                       {call.hasRecording && call.recordingUrl ? (
                         <CallAudioPlayer
                           recordingUrl={call.recordingUrl}
@@ -389,16 +377,20 @@ export default function RunoCallLogs({
                           {call.nextFollowUpTime && ` at ${call.nextFollowUpTime}`}
                         </div>
                       )}
-                      {((call.tags && call.tags.length > 0) || onEditCall || onViewHistory || onCallLead) && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {call.tags?.map((t) => (
+                      {call.tags && call.tags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {call.tags.map((t) => (
                             <span
                               key={t}
-                              className="inline-flex items-center text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-lg"
+                              className="inline-flex items-center text-[10px] font-semibold bg-slate-100 border border-slate-200 text-slate-600 px-2 py-0.5 rounded-md"
                             >
                               {t}
                             </span>
                           ))}
+                        </div>
+                      )}
+                      {(onCallLead || onViewHistory || onEditCall || call.callerNumber) && (
+                        <div className="flex items-center gap-1.5 pt-0.5">
                           {onCallLead ? (
                             <button
                               type="button"
@@ -406,18 +398,18 @@ export default function RunoCallLogs({
                                 e.stopPropagation();
                                 onCallLead({ name: call.callerName, phone: call.callerNumber });
                               }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition-all cursor-pointer"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-all cursor-pointer"
                             >
-                              <Phone className="w-3 h-3" />
+                              <Phone className="w-3.5 h-3.5" />
                               Call
                             </button>
                           ) : (
                             <a
                               href={`tel:${call.callerNumber}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition-all"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-all"
                             >
-                              <Phone className="w-3 h-3" />
+                              <Phone className="w-3.5 h-3.5" />
                               Call
                             </a>
                           )}
@@ -431,9 +423,9 @@ export default function RunoCallLogs({
                                   phone: call.callerNumber,
                                 });
                               }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold transition-all cursor-pointer"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition-all cursor-pointer"
                             >
-                              <History className="w-3 h-3" />
+                              <History className="w-3.5 h-3.5" />
                               History
                             </button>
                           )}
@@ -444,10 +436,10 @@ export default function RunoCallLogs({
                                 e.stopPropagation();
                                 onEditCall(call);
                               }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-all cursor-pointer"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold transition-all cursor-pointer"
                             >
-                              <Pencil className="w-3 h-3" />
-                              {call.callerName ? 'Edit Call & Lead' : 'Add Details'}
+                              <Pencil className="w-3.5 h-3.5" />
+                              {call.callerName ? 'Edit Lead' : 'Add Lead'}
                             </button>
                           )}
                         </div>
