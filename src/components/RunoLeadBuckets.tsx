@@ -684,7 +684,7 @@ function LeadCard({
               window.location.href = `tel:${lead.phone.replace(/[^\d+]/g, '')}`;
             }
           }}
-          className="flex-1 flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-2xs transition-all cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-1.5 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200 text-xs font-bold py-2.5 rounded-xl transition-all cursor-pointer"
         >
           <Phone className="w-3.5 h-3.5" />
           Call Now
