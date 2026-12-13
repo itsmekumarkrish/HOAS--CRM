@@ -995,8 +995,8 @@ export default function RunoLeadBuckets({
       <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
         {/* ── Search Bar ── */}
         {/* ── Search + Actions Row (stacks cleanly on mobile so search isn't crushed) ── */}
-        <div className="bg-white lg:bg-slate-50 rounded-2xl lg:rounded-xl border border-slate-200/90 shadow-sm lg:shadow-none p-2.5 sm:px-3 sm:py-2.5 lg:py-2 flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0 px-1 sm:px-0 pb-2 sm:pb-0 border-b border-slate-100 sm:border-b-0">
+        <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0 bg-white/95 rounded-xl px-3 py-2 sm:py-1.5 border border-white/20 shadow-2xs">
             <User className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -1018,9 +1018,9 @@ export default function RunoLeadBuckets({
                   type="button"
                   onClick={() => setIsAgentMenuOpen((o) => !o)}
                   className={`w-full sm:w-auto flex items-center justify-between gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    agentFilter !== 'all'
-                      ? 'bg-blue-50 border-blue-300 text-blue-800'
-                      : 'bg-slate-50 lg:bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                      agentFilter !== 'all'
+                        ? 'bg-blue-50 border-blue-300 text-blue-800'
+                        : 'bg-white/95 hover:bg-white border-white/20 text-slate-700 shadow-2xs'
                   }`}
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
@@ -1154,7 +1154,7 @@ export default function RunoLeadBuckets({
                   type="button"
                   onClick={() => setShowBulkModal(true)}
                   title="Bulk upload leads from Google Sheets or CSV"
-                  className="flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                  className="flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                   <span>Bulk Upload</span>
@@ -1163,7 +1163,7 @@ export default function RunoLeadBuckets({
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl shadow-sm cursor-pointer transition-all whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>Add Lead</span>
