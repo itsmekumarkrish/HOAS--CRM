@@ -312,6 +312,7 @@ export default function ProfileDrawer({
           getDeviceSimInfo?: () => string;
           openAppSettings?: () => void;
           openAllFilesSettings?: () => void;
+          requestIgnoreBatteryOptimizations?: () => void;
         };
       }).HoasAndroidBridge
       : undefined;
@@ -323,7 +324,8 @@ export default function ProfileDrawer({
         : true
       : true;
   const androidNeedsUpdate =
-    pushStatus === 'android_app' && (!androidVersion || typeof androidBridge?.openAllFilesSettings !== 'function');
+    pushStatus === 'android_app' &&
+    (!androidVersion || typeof androidBridge?.requestIgnoreBatteryOptimizations !== 'function');
 
   interface DeviceSimEntry {
     slot: 1 | 2;
@@ -335,6 +337,8 @@ export default function ProfileDrawer({
   let androidHasPhonePerm = true;
   let androidHasAudioPerm = true;
   let androidHasAllFiles = true;
+  let androidBatteryUnrestricted = true;
+  let androidBgSyncRunning = true;
   if (pushStatus === 'android_app' && androidBridge?.getDeviceSimInfo) {
     try {
       const parsed = JSON.parse(androidBridge.getDeviceSimInfo()) as {
@@ -343,6 +347,8 @@ export default function ProfileDrawer({
         hasPhonePermission?: boolean;
         hasAudioPermission?: boolean;
         hasAllFilesAccess?: boolean;
+        batteryUnrestricted?: boolean;
+        bgSyncRunning?: boolean;
       };
       if (Array.isArray(parsed.sims)) detectedSims = parsed.sims;
       if (parsed.matchedSlot === 1 || parsed.matchedSlot === 2) {
@@ -351,6 +357,8 @@ export default function ProfileDrawer({
       if (parsed.hasPhonePermission === false) androidHasPhonePerm = false;
       if (parsed.hasAudioPermission === false) androidHasAudioPerm = false;
       if (parsed.hasAllFilesAccess === false) androidHasAllFiles = false;
+      if (parsed.batteryUnrestricted === false) androidBatteryUnrestricted = false;
+      if (parsed.bgSyncRunning === false) androidBgSyncRunning = false;
     } catch {
       // Ignore bridge JSON error
     }
@@ -684,6 +692,39 @@ export default function ProfileDrawer({
                 </button>
               </div>
             )}
+            {pushStatus === 'android_app' && (
+              <div
+                className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                  androidBatteryUnrestricted && androidBgSyncRunning
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-amber-50 border-amber-200'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      androidBatteryUnrestricted && androidBgSyncRunning
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500'
+                    }`}
+                  />
+                  {androidBatteryUnrestricted && androidBgSyncRunning
+                    ? '24/7 Background Sync Active'
+                    : !androidBatteryUnrestricted
+                      ? 'Battery saver may pause closed sync'
+                      : 'Background sync paused — reopen or allow battery'}
+                </span>
+                {!androidBatteryUnrestricted && androidBridge?.requestIgnoreBatteryOptimizations && (
+                  <button
+                    type="button"
+                    onClick={() => androidBridge.requestIgnoreBatteryOptimizations?.()}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
+                  >
+                    Allow 24/7
+                  </button>
+                )}
+              </div>
+            )}
             {pushStatus === 'android_app' && detectedSims.length > 1 && !autoMatchedSimSlot && (
               <div className="space-y-1.5 pt-1 border-t border-slate-100">
                 <p className="text-[11px] font-semibold text-amber-800">
@@ -745,7 +786,7 @@ export default function ProfileDrawer({
                 >
                   {pushStatus === 'android_app'
                     ? androidNeedsUpdate
-                      ? 'Update APK to v1.5'
+                      ? 'Update APK to v1.8.0'
                       : !androidHasNotifyPerm
                         ? 'OS Alerts Off'
                         : `Android v${androidVersion} Active`
@@ -762,7 +803,7 @@ export default function ProfileDrawer({
               <p className="text-[11px] text-slate-500 leading-relaxed">
                 {pushStatus === 'android_app'
                   ? androidNeedsUpdate
-                    ? 'This phone is running an older APK without Company SIM filtering & 3+ min call recording fixes. Install the latest v1.7.0 APK.'
+                    ? 'This phone is running an older APK without 24/7 background call sync & battery exemption. Install the latest v1.8.0 APK.'
                     : !androidHasNotifyPerm
                       ? 'Android notification permission is currently OFF on this phone. Tap Allow Notifications below so call sync, follow-up & invoice alerts appear.'
                       : 'Native follow-up alarms, invoice alerts, and automatic multi-call catch-up sync are active on this Android device.'
@@ -781,7 +822,7 @@ export default function ProfileDrawer({
                     rel="noopener noreferrer"
                     className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
                   >
-                    Download Latest APK (v1.7.0)
+                    Download Latest APK (v1.8.0)
                   </a>
                 )}
                 {pushStatus === 'android_app' && !androidHasNotifyPerm && (

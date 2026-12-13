@@ -30,12 +30,14 @@ object PresenceReporter {
         }
         val agentId = prefs.getAgentId()
         val token = prefs.getAgentToken()
+        val bgSyncStatus = SimResolver.computeBgSyncStatus(context)
 
         executor.execute {
             try {
                 val payload = JSONObject().apply {
                     put("id", agentId)
                     put("liveStatus", status)
+                    put("bgSyncStatus", bgSyncStatus)
                 }
                 val builder = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/users/presence")
@@ -50,5 +52,16 @@ object PresenceReporter {
                 onComplete?.invoke()
             }
         }
+    }
+
+    fun reportBackgroundHealth(context: Context) {
+        val prefs = PrefsManager(context)
+        val phoneState = prefs.getLastPhoneState()
+        val status = when {
+            phoneState == "OFFHOOK" -> "calling"
+            prefs.isAppForeground() -> "online"
+            else -> "offline"
+        }
+        report(context, status)
     }
 }

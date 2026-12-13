@@ -169,4 +169,22 @@ class PrefsManager(context: Context) {
     }
 
     fun isAppForeground(): Boolean = prefs.getBoolean("app_foreground", false)
+
+    fun clearAgentSession() {
+        prefs.edit()
+            .remove("agent_id")
+            .remove("agent_name")
+            .remove("agent_token")
+            .remove("company_phone")
+            .remove("work_sim_slot")
+            .remove("pending_post_call_json")
+            .apply()
+    }
+
+    fun hasPromptedBatteryOptimization(): Boolean =
+        prefs.getBoolean("prompted_battery_opt_v1", false)
+
+    fun setPromptedBatteryOptimization() {
+        prefs.edit().putBoolean("prompted_battery_opt_v1", true).apply()
+    }
 }

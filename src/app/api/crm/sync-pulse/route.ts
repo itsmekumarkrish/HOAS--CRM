@@ -49,7 +49,7 @@ export async function GET(request: Request) {
 
     if (!dataChanged) {
       const presenceRows = (await sql`
-        SELECT id, live_status, last_seen_at, is_active
+        SELECT id, live_status, last_seen_at, is_active, bg_sync_status, bg_sync_updated_at
         FROM crm_users
         ORDER BY created_at ASC
       `) as Record<string, unknown>[];
@@ -64,6 +64,15 @@ export async function GET(request: Request) {
             : 'offline',
         lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
         isActive: Boolean(row.is_active),
+        bgSyncStatus:
+          row.bg_sync_status === 'active' ||
+          row.bg_sync_status === 'restricted' ||
+          row.bg_sync_status === 'stopped'
+            ? row.bg_sync_status
+            : 'unknown',
+        bgSyncUpdatedAt: row.bg_sync_updated_at
+          ? new Date(String(row.bg_sync_updated_at)).toISOString()
+          : undefined,
       }));
 
       return NextResponse.json({

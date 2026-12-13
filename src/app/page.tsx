@@ -169,21 +169,61 @@ export default function HomePage() {
     }
   };
 
+  const getAndroidBgSyncStatus = (): string | undefined => {
+    if (typeof window === 'undefined') return undefined;
+    const bridge = (window as unknown as {
+      HoasAndroidBridge?: { getDeviceSimInfo?: () => string };
+    }).HoasAndroidBridge;
+    if (!bridge?.getDeviceSimInfo) return undefined;
+    try {
+      const parsed = JSON.parse(bridge.getDeviceSimInfo()) as { bgSyncStatus?: string };
+      if (
+        parsed.bgSyncStatus === 'active' ||
+        parsed.bgSyncStatus === 'restricted' ||
+        parsed.bgSyncStatus === 'stopped'
+      ) {
+        return parsed.bgSyncStatus;
+      }
+    } catch {
+      // Ignore malformed bridge JSON
+    }
+    return undefined;
+  };
+
   const sendPresenceHeartbeat = async (
     status: PresenceStatus,
     userId: string | undefined = currentUserRef.current?.id
   ) => {
     if (!userId) return;
     const nowIso = new Date().toISOString();
+    const bgSyncStatus = getAndroidBgSyncStatus();
     setUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, liveStatus: status, lastSeenAt: nowIso } : u))
+      prev.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              liveStatus: status,
+              lastSeenAt: nowIso,
+              ...(bgSyncStatus
+                ? {
+                    bgSyncStatus: bgSyncStatus as CRMUser['bgSyncStatus'],
+                    bgSyncUpdatedAt: nowIso,
+                  }
+                : {}),
+            }
+          : u
+      )
     );
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       await fetch('/api/users/presence', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: userId, liveStatus: status }),
+        body: JSON.stringify({
+          id: userId,
+          liveStatus: status,
+          ...(bgSyncStatus ? { bgSyncStatus } : {}),
+        }),
         keepalive: status === 'offline' || status === 'idle',
       });
     } catch {
@@ -243,13 +283,21 @@ export default function HomePage() {
     } else if (Array.isArray(data.userPresence) && data.userPresence.length > 0) {
       const presenceMap = new Map<
         string,
-        { liveStatus: PresenceStatus; lastSeenAt?: string; isActive: boolean }
+        {
+          liveStatus: PresenceStatus;
+          lastSeenAt?: string;
+          isActive: boolean;
+          bgSyncStatus?: CRMUser['bgSyncStatus'];
+          bgSyncUpdatedAt?: string;
+        }
       >();
       for (const p of data.userPresence as {
         id: string;
         liveStatus: PresenceStatus;
         lastSeenAt?: string;
         isActive: boolean;
+        bgSyncStatus?: CRMUser['bgSyncStatus'];
+        bgSyncUpdatedAt?: string;
       }[]) {
         if (p?.id) presenceMap.set(p.id, p);
       }
@@ -262,6 +310,8 @@ export default function HomePage() {
                 liveStatus: p.liveStatus,
                 lastSeenAt: p.lastSeenAt ?? u.lastSeenAt,
                 isActive: p.isActive,
+                bgSyncStatus: p.bgSyncStatus ?? u.bgSyncStatus,
+                bgSyncUpdatedAt: p.bgSyncUpdatedAt ?? u.bgSyncUpdatedAt,
               }
             : u;
         });
@@ -1057,6 +1107,12 @@ export default function HomePage() {
     const prevUserId = currentUser?.id;
     if (prevUserId) {
       sendPresenceHeartbeat('offline', prevUserId);
+    }
+    if (typeof window !== 'undefined') {
+      const bridge = (window as unknown as {
+        HoasAndroidBridge?: { clearAgentSession?: () => void };
+      }).HoasAndroidBridge;
+      bridge?.clearAgentSession?.();
     }
     authTokenRef.current = null;
     setCurrentUser(null);
@@ -2602,6 +2658,7 @@ export default function HomePage() {
             getDeviceSimInfo?: () => string;
             openAppSettings?: () => void;
             openAllFilesSettings?: () => void;
+            requestIgnoreBatteryOptimizations?: () => void;
           };
         }).HoasAndroidBridge;
         if (!bridge?.getDeviceSimInfo) return null;
@@ -2612,18 +2669,27 @@ export default function HomePage() {
             hasPhonePermission?: boolean;
             hasAudioPermission?: boolean;
             hasAllFilesAccess?: boolean;
+            batteryUnrestricted?: boolean;
           };
           const simCount = Array.isArray(parsed.sims) ? parsed.sims.length : 0;
           const autoMatched = parsed.matchedSlot === 1 || parsed.matchedSlot === 2;
           const missingPhonePerm = parsed.hasPhonePermission === false;
           const missingAudioPerm = parsed.hasAudioPermission === false;
           const missingAllFiles = parsed.hasAllFilesAccess === false;
+          const batteryRestricted = parsed.batteryUnrestricted === false;
           const needSlotConfirm =
             currentUser.workSimSlot !== 1 &&
             currentUser.workSimSlot !== 2 &&
             simCount > 1 &&
             !autoMatched;
-          if (!missingPhonePerm && !missingAudioPerm && !missingAllFiles && !needSlotConfirm) return null;
+          if (
+            !missingPhonePerm &&
+            !missingAudioPerm &&
+            !missingAllFiles &&
+            !batteryRestricted &&
+            !needSlotConfirm
+          )
+            return null;
           return (
             <div className="w-full bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
               <p className="text-amber-950 font-semibold truncate">
@@ -2633,9 +2699,11 @@ export default function HomePage() {
                     ? 'Allow Music & Audio permission in App Settings so call recordings can upload.'
                     : missingAllFiles
                       ? 'Enable All Files Access so Android 15 Vivo/OEM call recording folders can upload.'
-                      : currentUser.phone
-                        ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
-                        : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
+                      : batteryRestricted
+                        ? 'Allow Unrestricted Battery so calls & recordings sync 24/7 even when CRM is closed.'
+                        : currentUser.phone
+                          ? `Dual-SIM privacy pause: confirm if ${currentUser.phone} is SIM 1 or SIM 2 to sync calls.`
+                          : 'Dual-SIM phone detected: select your Company SIM in Profile so personal calls are never synced.'}
               </p>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -2645,6 +2713,8 @@ export default function HomePage() {
                       bridge.openAppSettings();
                     } else if (missingAllFiles && bridge.openAllFilesSettings) {
                       bridge.openAllFilesSettings();
+                    } else if (batteryRestricted && bridge.requestIgnoreBatteryOptimizations) {
+                      bridge.requestIgnoreBatteryOptimizations();
                     } else {
                       setIsProfileOpen(true);
                     }
@@ -2655,7 +2725,9 @@ export default function HomePage() {
                     ? 'Open Settings'
                     : missingAllFiles
                       ? 'Allow Files'
-                      : 'Select SIM'}
+                      : batteryRestricted
+                        ? 'Allow 24/7 Sync'
+                        : 'Select SIM'}
                 </button>
                 <button
                   type="button"
@@ -2836,7 +2908,9 @@ export default function HomePage() {
           />
         )}
         {isAdmin && activeTab === 'cloud' && <CloudSyncSettingsView />}
-        {activeTab === 'mobile_guide' && <AndroidAppGuideView />}
+        {activeTab === 'mobile_guide' && (
+          <AndroidAppGuideView currentUser={currentUser} users={users} />
+        )}
         {/* Fallback dashboard if user hits an unpermitted tab URL */}
         {((!canViewAnalytics && (activeTab === 'team' || activeTab === 'analytics')) ||
           (!canViewTeamCalls && activeTab === 'missed') ||

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
-import { PresenceStatus } from '@/types/crm';
+import { BgSyncStatus, PresenceStatus } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
 
 const VALID_STATUSES: PresenceStatus[] = ['online', 'calling', 'idle', 'offline'];
+const VALID_BG_SYNC: BgSyncStatus[] = ['active', 'restricted', 'stopped'];
 
 export async function POST(request: Request) {
   try {
@@ -18,6 +19,10 @@ export async function POST(request: Request) {
     const liveStatus: PresenceStatus = VALID_STATUSES.includes(statusRaw as PresenceStatus)
       ? (statusRaw as PresenceStatus)
       : 'online';
+    const bgSyncRaw = typeof body.bgSyncStatus === 'string' ? body.bgSyncStatus.trim() : '';
+    const bgSyncStatus: BgSyncStatus | null = VALID_BG_SYNC.includes(bgSyncRaw as BgSyncStatus)
+      ? (bgSyncRaw as BgSyncStatus)
+      : null;
 
     if (!id || id === 'agent-1') {
       return NextResponse.json({ success: false, error: 'Valid User id is required.' }, { status: 400 });
@@ -29,6 +34,7 @@ export async function POST(request: Request) {
         id,
         liveStatus,
         lastSeenAt: new Date().toISOString(),
+        ...(bgSyncStatus ? { bgSyncStatus, bgSyncUpdatedAt: new Date().toISOString() } : {}),
       });
     }
 
@@ -45,18 +51,30 @@ export async function POST(request: Request) {
     }
     const nowIso = new Date().toISOString();
 
-    await sql`
-      UPDATE crm_users
-      SET live_status = ${liveStatus},
-          last_seen_at = ${nowIso}
-      WHERE id = ${id}
-    `;
+    if (bgSyncStatus) {
+      await sql`
+        UPDATE crm_users
+        SET live_status = ${liveStatus},
+            last_seen_at = ${nowIso},
+            bg_sync_status = ${bgSyncStatus},
+            bg_sync_updated_at = ${nowIso}
+        WHERE id = ${id}
+      `;
+    } else {
+      await sql`
+        UPDATE crm_users
+        SET live_status = ${liveStatus},
+            last_seen_at = ${nowIso}
+        WHERE id = ${id}
+      `;
+    }
 
     return NextResponse.json({
       success: true,
       id,
       liveStatus,
       lastSeenAt: nowIso,
+      ...(bgSyncStatus ? { bgSyncStatus, bgSyncUpdatedAt: nowIso } : {}),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Presence update failed';

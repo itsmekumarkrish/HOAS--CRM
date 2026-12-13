@@ -2,6 +2,7 @@ import { neon } from '@neondatabase/serverless';
 import { Pool } from 'pg';
 import {
   AttendanceRecord,
+  BgSyncStatus,
   BreakEntry,
   CallLog,
   CRMUser,
@@ -222,6 +223,8 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS admin_enc_password TEXT`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS managed_agent_ids JSONB NOT NULL DEFAULT '[]'::jsonb`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS bg_sync_status TEXT NOT NULL DEFAULT 'unknown'`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS bg_sync_updated_at TIMESTAMPTZ`;
 
     await sql`
       ALTER TABLE crm_calls
@@ -443,6 +446,11 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     rawStatus === 'online' || rawStatus === 'calling' || rawStatus === 'idle'
       ? rawStatus
       : 'offline';
+  const rawBgSync = String(row.bg_sync_status || 'unknown');
+  const bgSyncStatus: BgSyncStatus =
+    rawBgSync === 'active' || rawBgSync === 'restricted' || rawBgSync === 'stopped'
+      ? rawBgSync
+      : 'unknown';
   const role: UserRole =
     row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee';
   const baseUser: CRMUser = {
@@ -457,6 +465,10 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     createdAt: new Date(String(row.created_at)).toISOString(),
     liveStatus,
     lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : undefined,
+    bgSyncStatus,
+    bgSyncUpdatedAt: row.bg_sync_updated_at
+      ? new Date(String(row.bg_sync_updated_at)).toISOString()
+      : undefined,
     phone: row.phone ? String(row.phone) : undefined,
     workSimSlot: (Number(row.work_sim_slot) === 1 ? 1 : Number(row.work_sim_slot) === 2 ? 2 : 0) as
       | 0

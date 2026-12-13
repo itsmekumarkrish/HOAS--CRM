@@ -39,7 +39,13 @@ import {
   filterCallsByDateRange,
   isIstDateInRange,
 } from '@/lib/dateFilter';
-import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
+import {
+  BG_SYNC_BADGE,
+  formatLastSeen,
+  PRESENCE_BADGE,
+  resolveEffectiveBgSync,
+  resolveEffectivePresence,
+} from '@/lib/presence';
 import {
   getScopedUsersForActor,
   hasManagerPermission,
@@ -287,6 +293,21 @@ export default function RunoDashboard({
   const radius = 42;
   const circ = 2 * Math.PI * radius;
   const offset = circ - (progressPct / 100) * circ;
+
+  const renderBgSyncBadge = (empUser?: CRMUser) => {
+    const syncState = resolveEffectiveBgSync(empUser, nowMs);
+    if (syncState === 'unknown') return null;
+    const meta = BG_SYNC_BADGE[syncState];
+    return (
+      <span
+        title={meta.tooltip}
+        className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${meta.badgeClass}`}
+      >
+        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+        {meta.label}
+      </span>
+    );
+  };
 
   // Derive Today's & Overdue Follow-ups dynamically by comparing schedule time against synced calls
   const todayStr = toIsoDate(new Date(nowMs));
@@ -1177,6 +1198,7 @@ export default function RunoDashboard({
                           <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
                             · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
                           </span>
+                          {renderBgSyncBadge(empUser)}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
                           <span>{agent.connectedCalls} connected</span>
@@ -1734,6 +1756,7 @@ export default function RunoDashboard({
                           <span className={`text-[10px] font-bold ${presenceMeta.textClass}`}>
                             · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
                           </span>
+                          {renderBgSyncBadge(empUser)}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
                           <span className="font-semibold text-slate-700">{agent.connectedCalls} connected</span>

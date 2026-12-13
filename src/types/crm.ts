@@ -119,6 +119,8 @@ export type ManagerPermissions = Record<ManagerPermissionKey, boolean>;
 
 export type PresenceStatus = 'online' | 'calling' | 'idle' | 'offline';
 
+export type BgSyncStatus = 'active' | 'restricted' | 'stopped' | 'unknown';
+
 export interface CRMUser {
   id: string;
   name: string;
@@ -131,6 +133,8 @@ export interface CRMUser {
   createdAt: string;
   liveStatus?: PresenceStatus;
   lastSeenAt?: string;
+  bgSyncStatus?: BgSyncStatus;
+  bgSyncUpdatedAt?: string;
   phone?: string;
   workSimSlot?: 0 | 1 | 2;
   email?: string;

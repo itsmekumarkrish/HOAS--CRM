@@ -34,10 +34,16 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
 
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                val savedJson = PrefsManager(context).getPendingRemindersJson()
+                val prefs = PrefsManager(context)
+                val savedJson = prefs.getPendingRemindersJson()
                 FollowUpReminderScheduler.syncFromJson(context, savedJson)
                 FollowUpReminderScheduler.ensurePeriodicSync(context)
                 FollowUpReminderScheduler.triggerImmediateSync(context)
+                if (prefs.hasValidAgentSession()) {
+                    RecordingSyncWorker.ensurePeriodicSync(context)
+                    RecordingSyncWorker.enqueueCatchUpSync(context)
+                    CallSyncService.start(context)
+                }
             }
         }
     }

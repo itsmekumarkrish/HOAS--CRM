@@ -1,4 +1,4 @@
-import { CRMUser, PresenceStatus } from '@/types/crm';
+import { BgSyncStatus, CRMUser, PresenceStatus } from '@/types/crm';
 
 const ONLINE_STALE_MS = 28 * 1000; // 28s without foreground heartbeat -> Offline
 const CALLING_STALE_MS = 4 * 60 * 1000; // Failsafe cap for On Call state
@@ -97,5 +97,59 @@ export const PRESENCE_BADGE: Record<
     dotClass: 'bg-slate-300',
     heroDotClass: 'bg-slate-400',
     textClass: 'text-slate-400',
+  },
+};
+
+const BG_SYNC_STALE_MS = 30 * 60 * 1000; // 30m without 5m background service ping -> Paused
+
+/**
+ * Resolves effective Android 24/7 background sync health for an employee.
+ */
+export function resolveEffectiveBgSync(
+  user?: Pick<CRMUser, 'isActive' | 'bgSyncStatus' | 'bgSyncUpdatedAt'> | null,
+  nowMs: number = Date.now()
+): BgSyncStatus {
+  if (!user || !user.isActive || !user.bgSyncStatus || user.bgSyncStatus === 'unknown') {
+    return 'unknown';
+  }
+  if (user.bgSyncStatus === 'restricted' || user.bgSyncStatus === 'stopped') {
+    return user.bgSyncStatus;
+  }
+  if (user.bgSyncUpdatedAt) {
+    const updatedMs = new Date(user.bgSyncUpdatedAt).getTime();
+    if (!Number.isNaN(updatedMs) && nowMs - updatedMs > BG_SYNC_STALE_MS) {
+      return 'stopped';
+    }
+  }
+  return 'active';
+}
+
+export const BG_SYNC_BADGE: Record<
+  BgSyncStatus,
+  { label: string; dotClass: string; badgeClass: string; tooltip: string }
+> = {
+  active: {
+    label: '24/7 Sync',
+    dotClass: 'bg-emerald-500',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    tooltip: '24/7 background sync & unrestricted battery active',
+  },
+  restricted: {
+    label: 'Sync Blocked',
+    dotClass: 'bg-amber-500',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    tooltip: 'Battery restriction or missing permission is blocking 24/7 background sync',
+  },
+  stopped: {
+    label: 'Sync Paused',
+    dotClass: 'bg-rose-500',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    tooltip: 'Background sync service is paused or battery-killed by Android',
+  },
+  unknown: {
+    label: 'Web / Old APK',
+    dotClass: 'bg-slate-300',
+    badgeClass: 'bg-slate-100 text-slate-500 border-slate-200',
+    tooltip: 'Android APK v1.8.0+ has not reported background sync status yet',
   },
 };

@@ -13,9 +13,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -67,6 +69,7 @@ class RecordingSyncWorker(
             // Wait until logged-in staff identity is synced from WebView (never upload as "Telecaller")
             return@withContext Result.retry()
         }
+        PresenceReporter.reportBackgroundHealth(applicationContext)
         val hasCallLogPerm = ContextCompat.checkSelfPermission(
             applicationContext,
             Manifest.permission.READ_CALL_LOG
@@ -526,6 +529,21 @@ class RecordingSyncWorker(
                 "hoas_call_catchup_sync",
                 ExistingWorkPolicy.KEEP,
                 req
+            )
+        }
+
+        fun ensurePeriodicSync(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val periodic = PeriodicWorkRequestBuilder<RecordingSyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .setInputData(workDataOf("fromCallEnd" to false))
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                "hoas_call_periodic_sync",
+                ExistingPeriodicWorkPolicy.KEEP,
+                periodic
             )
         }
     }

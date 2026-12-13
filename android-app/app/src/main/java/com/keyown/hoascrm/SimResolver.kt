@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionInfo
@@ -156,19 +157,29 @@ object SimResolver {
         return match?.slot
     }
 
-    /**
-     * JSON returned to the CRM WebView (`HoasAndroidBridge.getDeviceSimInfo()`)
-     * so Profile Drawer can show SIM 1 / SIM 2 labels & auto-match status.
-     */
-    fun buildDeviceSimInfoJson(context: Context, prefs: PrefsManager): String {
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return try {
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun hasCallLogPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CALL_LOG
+        ) == PackageManager.PERMISSION_GRANTED
+
+    fun computeBgSyncStatus(context: Context): String {
+        val batteryUnrestricted = isIgnoringBatteryOptimizations(context)
         val hasPhoneState = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_PHONE_STATE
         ) == PackageManager.PERMISSION_GRANTED
-        val hasPhoneNumbers = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_PHONE_NUMBERS
-        ) == PackageManager.PERMISSION_GRANTED
+        val hasCallLog = hasCallLogPermission(context)
         val hasAudio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
@@ -185,6 +196,46 @@ object SimResolver {
         } else {
             true
         }
+        if (!CallSyncService.isRunning) return "stopped"
+        if (!batteryUnrestricted || !hasPhoneState || !hasCallLog || !hasAudio || !hasAllFilesAccess) {
+            return "restricted"
+        }
+        return "active"
+    }
+
+    /**
+     * JSON returned to the CRM WebView (`HoasAndroidBridge.getDeviceSimInfo()`)
+     * so Profile Drawer can show SIM 1 / SIM 2 labels & auto-match status.
+     */
+    fun buildDeviceSimInfoJson(context: Context, prefs: PrefsManager): String {
+        val hasPhoneState = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasPhoneNumbers = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_NUMBERS
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCallLog = hasCallLogPermission(context)
+        val hasAudio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        val hasAllFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+        val batteryUnrestricted = isIgnoringBatteryOptimizations(context)
+        val bgSyncRunning = CallSyncService.isRunning
+        val bgSyncStatus = computeBgSyncStatus(context)
         val sims = getActiveSims(context)
         val matchedSlot = matchCompanyNumberToSlot(sims, prefs.getCompanyPhone())
         val simsArray = JSONArray()
@@ -201,9 +252,12 @@ object SimResolver {
         }
         return JSONObject().apply {
             put("sims", simsArray)
-            put("hasPhonePermission", hasPhoneState && hasPhoneNumbers)
+            put("hasPhonePermission", hasPhoneState && hasPhoneNumbers && hasCallLog)
             put("hasAudioPermission", hasAudio)
             put("hasAllFilesAccess", hasAllFilesAccess)
+            put("batteryUnrestricted", batteryUnrestricted)
+            put("bgSyncRunning", bgSyncRunning)
+            put("bgSyncStatus", bgSyncStatus)
             if (matchedSlot != null) {
                 put("matchedSlot", matchedSlot)
             } else {

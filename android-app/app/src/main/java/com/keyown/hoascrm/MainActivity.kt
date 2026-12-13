@@ -190,6 +190,10 @@ class MainActivity : AppCompatActivity() {
 
         requestRequiredPermissions()
         FollowUpReminderScheduler.ensurePeriodicSync(this)
+        if (PrefsManager(this).hasValidAgentSession()) {
+            RecordingSyncWorker.ensurePeriodicSync(this)
+            CallSyncService.start(this)
+        }
         val initialTab = intent?.getStringExtra("tab")?.takeIf { it.isNotBlank() }
         val startUrl = if (initialTab != null) {
             "${BuildConfig.CRM_BASE_URL}/?tab=$initialTab"
@@ -214,6 +218,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         webView.clearCache(true)
         if (PrefsManager(this).hasValidAgentSession()) {
+            CallSyncService.start(this)
+            RecordingSyncWorker.ensurePeriodicSync(this)
             RecordingSyncWorker.enqueueCatchUpSync(this)
             FollowUpReminderScheduler.triggerImmediateSync(this)
         }
@@ -336,24 +342,34 @@ class MainActivity : AppCompatActivity() {
             RecordingSyncWorker.enqueueCatchUpSync(context)
         }
 
+        private fun activateBackgroundSyncIfReady(prefs: PrefsManager) {
+            if (!prefs.hasValidAgentSession()) return
+            CallSyncService.start(context)
+            RecordingSyncWorker.ensurePeriodicSync(context)
+            RecordingSyncWorker.enqueueCatchUpSync(context)
+            FollowUpReminderScheduler.triggerImmediateSync(context)
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !SimResolver.isIgnoringBatteryOptimizations(context) &&
+                !prefs.hasPromptedBatteryOptimization()
+            ) {
+                prefs.setPromptedBatteryOptimization()
+                requestIgnoreBatteryOptimizations()
+            }
+        }
+
         @JavascriptInterface
         fun setAgentSession(agentId: String, agentName: String) {
             val prefs = PrefsManager(context)
             prefs.setAgentSession(agentId, agentName)
-            if (prefs.hasValidAgentSession()) {
-                RecordingSyncWorker.enqueueCatchUpSync(context)
-                FollowUpReminderScheduler.triggerImmediateSync(context)
-            }
+            activateBackgroundSyncIfReady(prefs)
         }
 
         @JavascriptInterface
         fun setAgentSessionWithToken(agentId: String, agentName: String, token: String) {
             val prefs = PrefsManager(context)
             prefs.setAgentSessionWithToken(agentId, agentName, token)
-            if (prefs.hasValidAgentSession()) {
-                RecordingSyncWorker.enqueueCatchUpSync(context)
-                FollowUpReminderScheduler.triggerImmediateSync(context)
-            }
+            activateBackgroundSyncIfReady(prefs)
         }
 
         @JavascriptInterface
@@ -366,10 +382,49 @@ class MainActivity : AppCompatActivity() {
         ) {
             val prefs = PrefsManager(context)
             prefs.setAgentSessionWithConfig(agentId, agentName, token, companyPhone, workSimSlot)
-            if (prefs.hasValidAgentSession()) {
-                RecordingSyncWorker.enqueueCatchUpSync(context)
-                FollowUpReminderScheduler.triggerImmediateSync(context)
+            activateBackgroundSyncIfReady(prefs)
+        }
+
+        @JavascriptInterface
+        fun clearAgentSession() {
+            PrefsManager(context).clearAgentSession()
+            CallSyncService.stop(context)
+        }
+
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean =
+            SimResolver.isIgnoringBatteryOptimizations(context)
+
+        @JavascriptInterface
+        fun isBackgroundSyncRunning(): Boolean = CallSyncService.isRunning
+
+        @JavascriptInterface
+        fun requestIgnoreBatteryOptimizations() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val directIntent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    context.startActivity(directIntent)
+                    return
+                } catch (_: Exception) {
+                    // Fallback to general battery optimization settings
+                }
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                    return
+                } catch (_: Exception) {
+                    // Fallback to app details
+                }
             }
+            openAppSettings()
         }
 
         @JavascriptInterface

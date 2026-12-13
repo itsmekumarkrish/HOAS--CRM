@@ -78,6 +78,12 @@ class CallStateReceiver : BroadcastReceiver() {
                         ExistingWorkPolicy.APPEND_OR_REPLACE,
                         syncRequest
                     )
+                    if (prefs.hasValidAgentSession()) {
+                        RecordingSyncWorker.ensurePeriodicSync(context)
+                        if (!CallSyncService.isRunning) {
+                            CallSyncService.start(context)
+                        }
+                    }
 
                     val pending = goAsync()
                     PresenceReporter.report(
