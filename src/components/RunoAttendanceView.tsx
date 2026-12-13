@@ -93,21 +93,6 @@ function fmtDurationMs(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function fmtShortTime(iso?: string): string {
-  if (!iso) return '—';
-  return new Date(iso)
-    .toLocaleTimeString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    })
-    .replace(' am', 'a')
-    .replace(' pm', 'p')
-    .replace(' AM', 'a')
-    .replace(' PM', 'p');
-}
-
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
@@ -387,28 +372,14 @@ export default function RunoAttendanceView({
         </div>
       </div>
 
-      {/* Clean Compact Ledger Table */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-3 sm:p-4 space-y-2">
-        <div className="flex items-center justify-between px-2 pb-1">
-          <div className="grid grid-cols-[1.35fr_0.85fr_0.85fr_1.05fr] gap-2 flex-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Staff</span>
-            <span>In</span>
-            <span>Out</span>
-            <span className="text-right">Status</span>
-          </div>
-        </div>
-        {canEditTeamAttendance && visibleTeamUsers.length > 0 && (
-          <p className="px-2 text-[10px] text-slate-400 font-medium">
-            Tap any staff row to edit Check-In / Check-Out time or mark Absent.
-          </p>
-        )}
-
+      {/* Option 3: Two-Line Clean Cards */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-3 sm:p-4 space-y-2.5">
         {visibleTeamUsers.length === 0 ? (
           <div className="text-center py-8 text-xs text-slate-400">
             No active staff or manager accounts found.
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {visibleTeamUsers.map((emp) => {
               const rec = selectedDateRecords.find((r) => r.userId === emp.id);
               const empActiveBreak =
@@ -434,70 +405,89 @@ export default function RunoAttendanceView({
                         }
                       : undefined
                   }
-                  className={`grid grid-cols-[1.35fr_0.85fr_0.85fr_1.05fr] gap-2 items-center rounded-2xl bg-slate-50 border border-slate-200/80 px-2.5 py-2.5 text-xs ${
+                  className={`rounded-2xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 space-y-1.5 text-xs ${
                     canEditRow
-                      ? 'cursor-pointer hover:bg-blue-50/60 hover:border-blue-300/80 transition-colors'
+                      ? 'cursor-pointer hover:bg-blue-50/50 hover:border-blue-300/80 transition-colors'
                       : ''
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <UserAvatar
-                      name={emp.name}
-                      avatar={emp.avatar}
-                      photoUrl={emp.photoUrl}
-                      sizeClass="w-7 h-7 text-[10px] hidden sm:flex"
-                    />
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">{emp.name}</div>
-                      {rec && (
-                        <div className="text-[10px] text-slate-500 truncate">
-                          {empActiveBreak
-                            ? empActiveBreak.label
-                            : `Net ${fmtDurationMs(netWorkMs(rec))}`}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="font-mono font-semibold text-slate-700 text-[11px]">
-                    {fmtShortTime(rec?.checkInTime)}
-                  </span>
-
-                  <span className="font-mono font-semibold text-slate-700 text-[11px]">
-                    {fmtShortTime(rec?.checkOutTime)}
-                  </span>
-
-                  <div className="flex items-center justify-end gap-1 flex-wrap">
-                    {rec ? (
-                      <>
-                        {rec.autoCheckedOut && (
-                          <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            Auto Out
+                  {/* Top Line: Avatar + Name + Net/Break · Status + Edit */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserAvatar
+                        name={emp.name}
+                        avatar={emp.avatar}
+                        photoUrl={emp.photoUrl}
+                        sizeClass="w-7 h-7 text-[10px] shrink-0"
+                      />
+                      <div className="min-w-0 truncate">
+                        <span className="font-bold text-slate-900">{emp.name}</span>
+                        {rec && (
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {' '}
+                            · {empActiveBreak ? empActiveBreak.label : fmtDurationMs(netWorkMs(rec))}
                           </span>
                         )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {rec ? (
                         <span
-                          className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${
                             rec.isLate
                               ? 'bg-amber-50 text-amber-700 border-amber-200'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           }`}
                         >
-                          {rec.isLate && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                          {rec.isLate && <AlertTriangle className="w-3 h-3 shrink-0" />}
                           {rec.isLate ? 'Late' : 'On Time'}
+                        </span>
+                      ) : (
+                        <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-slate-200/80 text-slate-600 border border-slate-200 whitespace-nowrap">
+                          Absent
+                        </span>
+                      )}
+
+                      {canEditRow && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditModal(emp, rec);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-white border border-slate-300 text-[#0B1B3D] hover:bg-slate-100 cursor-pointer shrink-0"
+                        >
+                          <Pencil className="w-2.5 h-2.5 shrink-0" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bottom Line: In & Out Times + Inline Auto Out Pill */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-9 text-[11px]">
+                    {rec ? (
+                      <>
+                        <span className="font-mono font-medium text-slate-600">
+                          In: <span className="font-semibold text-slate-800">{fmtTime(rec.checkInTime)}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-mono font-medium text-slate-600">
+                          <span>
+                            Out:{' '}
+                            <span className="font-semibold text-slate-800">
+                              {rec.checkOutTime ? fmtTime(rec.checkOutTime) : 'Working'}
+                            </span>
+                          </span>
+                          {rec.autoCheckedOut && (
+                            <span className="font-sans text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 whitespace-nowrap">
+                              Auto Out
+                            </span>
+                          )}
                         </span>
                       </>
                     ) : (
-                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200">
-                        Absent
-                      </span>
-                    )}
-                    {canEditRow && (
-                      <span
-                        title="Edit attendance"
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-100/70 shrink-0"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </span>
+                      <span className="text-slate-400 font-medium">No check-in logged</span>
                     )}
                   </div>
                 </div>
