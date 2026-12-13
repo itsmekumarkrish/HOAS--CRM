@@ -29,6 +29,13 @@ import {
 } from '@/lib/permissions';
 import { formatLastSeen, PRESENCE_BADGE, resolveEffectivePresence } from '@/lib/presence';
 import UserAvatar from '@/components/UserAvatar';
+import CustomSelect from '@/components/CustomSelect';
+
+const SIM_SLOT_OPTIONS = [
+  { value: '0', label: 'Auto (By Number)' },
+  { value: '1', label: 'SIM 1 Only' },
+  { value: '2', label: 'SIM 2 Only' },
+];
 
 interface AdminUsersViewProps {
   users: CRMUser[];
@@ -366,7 +373,7 @@ export default function AdminUsersView({
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
         <div className="relative flex-1">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -374,7 +381,7 @@ export default function AdminUsersView({
             placeholder="Search by name or @username…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-blue-400"
+            className="w-full pl-8 pr-3 py-2 bg-white/95 border border-white/20 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white shadow-2xs"
           />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -387,14 +394,14 @@ export default function AdminUsersView({
                 onClick={() => setRoleFilter(t.key)}
                 className={`shrink-0 inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#0B1B3D] text-white shadow-2xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'bg-white/15 hover:bg-white/25 text-blue-100 border border-white/15'
                 }`}
               >
                 <span>{t.label}</span>
                 <span
                   className={`text-[10px] px-1.5 rounded-full tabular-nums ${
-                    active ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
+                    active ? 'bg-white text-blue-700 font-extrabold' : 'bg-white/20 text-white'
                   }`}
                 >
                   {t.count}
@@ -420,12 +427,12 @@ export default function AdminUsersView({
               return (
                 <div
                   key={u.id}
-                  className={`bg-white rounded-2xl border p-3.5 shadow-2xs space-y-3 ${
-                    u.isActive ? 'border-slate-200/90' : 'border-rose-200 bg-rose-50/30 opacity-85'
+                  className={`bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border p-2.5 shadow-md space-y-2 ${
+                    u.isActive ? 'border-blue-900/40' : 'border-rose-400/50 opacity-85'
                   }`}
                 >
-                  {/* Row 1: Identity + Status */}
-                  <div className="flex items-center justify-between gap-2.5">
+                  {/* Row 1: Navy Frame Header (Identity + Status) */}
+                  <div className="flex items-start justify-between gap-2.5 px-1 text-white">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="relative shrink-0">
                         <UserAvatar
@@ -435,18 +442,18 @@ export default function AdminUsersView({
                           sizeClass="w-10 h-10 text-xs"
                         />
                         <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                            u.isActive ? 'bg-emerald-500' : 'bg-rose-400'
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#0B1B3D] ${
+                            u.isActive ? 'bg-emerald-400' : 'bg-rose-400'
                           }`}
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-slate-900 text-sm truncate">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-white text-sm truncate">
                             {u.name}
                           </span>
                           {isSelf && (
-                            <span className="text-[10px] font-bold text-blue-600 shrink-0">
+                            <span className="text-[10px] font-bold text-blue-300 shrink-0">
                               (You)
                             </span>
                           )}
@@ -455,7 +462,13 @@ export default function AdminUsersView({
                             const badge = PRESENCE_BADGE[presence];
                             return (
                               <span
-                                className={`text-[10px] font-bold ${badge.textClass} shrink-0`}
+                                className={`text-[10px] font-bold shrink-0 ${
+                                  presence === 'calling'
+                                    ? 'text-sky-300'
+                                    : presence === 'online'
+                                      ? 'text-emerald-300'
+                                      : 'text-blue-200/80'
+                                }`}
                                 title={formatLastSeen(u.lastSeenAt)}
                               >
                                 · {badge.label}
@@ -463,18 +476,18 @@ export default function AdminUsersView({
                             );
                           })()}
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-500 flex-wrap">
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-blue-200/90 flex-wrap">
                           <span>@{u.username}</span>
                           <span>·</span>
                           {u.password ? (
                             <>
-                              <span className="text-slate-700">
+                              <span className="text-white/95">
                                 {isRevealed ? u.password : '••••••'}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => toggleReveal(u.id)}
-                                className="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                                className="text-blue-200 hover:text-white p-0.5 cursor-pointer"
                                 title={isRevealed ? 'Hide password' : 'Show password'}
                               >
                                 {isRevealed ? (
@@ -491,27 +504,12 @@ export default function AdminUsersView({
                                 setResetUserId(u.id);
                                 setNewPasswordInput('');
                               }}
-                              className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-md cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-amber-200 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/30 px-1.5 py-0.5 rounded-md cursor-pointer"
                               title="Older encrypted password — click to set a visible password"
                             >
                               <EyeOff className="w-2.5 h-2.5" />
                               Encrypted · Reset
                             </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-1 text-[10px]">
-                          <Smartphone className="w-3 h-3 text-slate-400 shrink-0" />
-                          {u.phone ? (
-                            <span className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
-                              Work SIM: {u.phone}
-                              {u.workSimSlot === 1 ? ' (SIM 1)' : u.workSimSlot === 2 ? ' (SIM 2)' : ' (Auto)'}
-                            </span>
-                          ) : u.workSimSlot ? (
-                            <span className="font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">
-                              SIM {u.workSimSlot} Only
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">Company SIM not set</span>
                           )}
                         </div>
                       </div>
@@ -521,181 +519,200 @@ export default function AdminUsersView({
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                           u.isActive
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                            : 'bg-rose-500/20 text-rose-200 border-rose-400/40'
                         }`}
                       >
                         {u.isActive ? 'Active' : 'Inactive'}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-200/80">
                         <Target className="w-2.5 h-2.5" />
                         {u.targetCalls}/day
                       </span>
                     </div>
                   </div>
 
-                  {/* Row 2: Manager Summary + Custom Role Toggle + Actions */}
-                  {u.role === 'manager' && (
-                    <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2">
-                      <div className="min-w-0 text-[11px] text-slate-600">
-                        <span className="font-bold text-slate-900">
-                          Team: {sanitizeManagedAgentIds(u.managedAgentIds).length}
+                  {/* Crisp White Inner Card: SIM, Manager Team & Actions */}
+                  <div className="bg-white/95 rounded-xl p-3 space-y-2.5 shadow-2xs">
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <Smartphone className="w-3 h-3 text-slate-400 shrink-0" />
+                      {u.phone ? (
+                        <span className="font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          Work SIM: {u.phone}
+                          {u.workSimSlot === 1 ? ' (SIM 1)' : u.workSimSlot === 2 ? ' (SIM 2)' : ' (Auto)'}
                         </span>
-                        <span className="text-slate-300 mx-1.5">·</span>
-                        <span className="font-semibold text-blue-700">
-                          {countGrantedManagerPermissions(u)}/{MANAGER_PERMISSION_DEFINITIONS.length} access
+                      ) : u.workSimSlot ? (
+                        <span className="font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                          SIM {u.workSimSlot} Only
                         </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openManagerModal(u)}
-                        className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white cursor-pointer"
-                      >
-                        <SlidersHorizontal className="w-3 h-3" />
-                        <span>Team &amp; Access</span>
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-                    {renderRoleSwitcher(u, isSelf)}
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => copyCredentials(u)}
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                          copiedId === u.id
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                        title="Copy Username & Password"
-                      >
-                        {copiedId === u.id ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        <span>{copiedId === u.id ? 'Copied' : 'Copy'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetUserId(resetUserId === u.id ? null : u.id);
-                          setEditingSimUserId(null);
-                          setNewPasswordInput('');
-                        }}
-                        className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                          resetUserId === u.id
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
-                        }`}
-                        title="Reset Password"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (editingSimUserId === u.id) {
-                            setEditingSimUserId(null);
-                          } else {
-                            setEditingSimUserId(u.id);
-                            setResetUserId(null);
-                            setSimPhoneInput(u.phone || '');
-                            setSimSlotInput(u.workSimSlot ?? 0);
-                          }
-                        }}
-                        className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                          editingSimUserId === u.id
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                        }`}
-                        title="Set Company SIM Number & Slot"
-                      >
-                        <Smartphone className="w-3.5 h-3.5" />
-                      </button>
-
-                      {!isSelf && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleUserActive(u.id)}
-                          className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                            u.isActive
-                              ? 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200'
-                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200'
-                          }`}
-                          title={u.isActive ? 'Deactivate User' : 'Activate User'}
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
+                      ) : (
+                        <span className="text-slate-400 font-medium">Company SIM not set</span>
                       )}
                     </div>
-                  </div>
 
-                  {/* Inline Company SIM Editor */}
-                  {editingSimUserId === u.id && (
-                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-2.5 space-y-2">
-                      <div className="text-[11px] font-bold text-emerald-900">
-                        Company SIM Filter (Personal SIM stays unrecorded)
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="tel"
-                          placeholder="+91 98450 11223"
-                          value={simPhoneInput}
-                          onChange={(e) => setSimPhoneInput(e.target.value)}
-                          className="flex-1 bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-500"
-                        />
-                        <select
-                          value={simSlotInput}
-                          onChange={(e) => setSimSlotInput(Number(e.target.value) as 0 | 1 | 2)}
-                          className="bg-white border border-emerald-200 rounded-xl px-2 py-1.5 text-xs font-bold text-slate-700 outline-none"
+                    {/* Row 2: Manager Summary + Custom Role Toggle + Actions */}
+                    {u.role === 'manager' && (
+                      <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2">
+                        <div className="min-w-0 text-[11px] text-slate-600">
+                          <span className="font-bold text-slate-900">
+                            Team: {sanitizeManagedAgentIds(u.managedAgentIds).length}
+                          </span>
+                          <span className="text-slate-300 mx-1.5">·</span>
+                          <span className="font-semibold text-blue-700">
+                            {countGrantedManagerPermissions(u)}/{MANAGER_PERMISSION_DEFINITIONS.length} access
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openManagerModal(u)}
+                          className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white cursor-pointer"
                         >
-                          <option value={0}>Auto (By Number)</option>
-                          <option value={1}>SIM 1</option>
-                          <option value={2}>SIM 2</option>
-                        </select>
+                          <SlidersHorizontal className="w-3 h-3" />
+                          <span>Team &amp; Access</span>
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      {renderRoleSwitcher(u, isSelf)}
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyCredentials(u)}
+                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                            copiedId === u.id
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                          title="Copy Username & Password"
+                        >
+                          {copiedId === u.id ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedId === u.id ? 'Copied' : 'Copy'}</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => {
-                            onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
+                            setResetUserId(resetUserId === u.id ? null : u.id);
                             setEditingSimUserId(null);
+                            setNewPasswordInput('');
                           }}
-                          className="bg-[#0B1B3D] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                          className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                            resetUserId === u.id
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
+                          }`}
+                          title="Reset Password"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingSimUserId === u.id) {
+                              setEditingSimUserId(null);
+                            } else {
+                              setEditingSimUserId(u.id);
+                              setResetUserId(null);
+                              setSimPhoneInput(u.phone || '');
+                              setSimSlotInput(u.workSimSlot ?? 0);
+                            }
+                          }}
+                          className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                            editingSimUserId === u.id
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                          }`}
+                          title="Set Company SIM Number & Slot"
+                        >
+                          <Smartphone className="w-3.5 h-3.5" />
+                        </button>
+
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleUserActive(u.id)}
+                            className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                              u.isActive
+                                ? 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200'
+                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200'
+                            }`}
+                            title={u.isActive ? 'Deactivate User' : 'Activate User'}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Inline Company SIM Editor */}
+                    {editingSimUserId === u.id && (
+                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-2.5 space-y-2">
+                        <div className="text-[11px] font-bold text-emerald-900">
+                          Company SIM Filter (Personal SIM stays unrecorded)
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input
+                            type="tel"
+                            placeholder="+91 98450 11223"
+                            value={simPhoneInput}
+                            onChange={(e) => setSimPhoneInput(e.target.value)}
+                            className="min-w-[120px] flex-1 bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-500"
+                          />
+                          <CustomSelect
+                            value={String(simSlotInput)}
+                            onChange={(val) => setSimSlotInput(Number(val) as 0 | 1 | 2)}
+                            menuTitle="Company SIM Slot"
+                            menuAlign="right"
+                            menuWidthClass="w-44"
+                            buttonClassName="inline-flex items-center gap-1.5 bg-white border border-emerald-200 hover:border-emerald-400 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none cursor-pointer transition-colors"
+                            options={SIM_SLOT_OPTIONS}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateUserSim?.(u.id, simPhoneInput.trim(), simSlotInput);
+                              setEditingSimUserId(null);
+                            }}
+                            className="bg-[#0B1B3D] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Inline Password Reset */}
+                    {resetUserId === u.id && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          placeholder="Enter new password…"
+                          value={newPasswordInput}
+                          onChange={(e) => setNewPasswordInput(e.target.value)}
+                          className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-400 bg-slate-50 focus:bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newPasswordInput.trim()) return;
+                            onResetPassword(u.id, newPasswordInput.trim());
+                            setResetUserId(null);
+                            setNewPasswordInput('');
+                          }}
+                          className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
                         >
                           Save
                         </button>
                       </div>
-                    </div>
-                  )}
-
-                  {/* Inline Password Reset */}
-                  {resetUserId === u.id && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="text"
-                        placeholder="Enter new password…"
-                        value={newPasswordInput}
-                        onChange={(e) => setNewPasswordInput(e.target.value)}
-                        className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-blue-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newPasswordInput.trim()) return;
-                          onResetPassword(u.id, newPasswordInput.trim());
-                          setResetUserId(null);
-                          setNewPasswordInput('');
-                        }}
-                        className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer"
-                      >
-                        Save
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -931,15 +948,16 @@ export default function AdminUsersView({
                                 onChange={(e) => setSimPhoneInput(e.target.value)}
                                 className="flex-1 bg-white border border-emerald-200 rounded-xl px-3 py-1.5 text-xs font-mono outline-none focus:border-emerald-500"
                               />
-                              <select
-                                value={simSlotInput}
-                                onChange={(e) => setSimSlotInput(Number(e.target.value) as 0 | 1 | 2)}
-                                className="bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none"
-                              >
-                                <option value={0}>Auto (By Number)</option>
-                                <option value={1}>SIM 1 Only</option>
-                                <option value={2}>SIM 2 Only</option>
-                              </select>
+                              <CustomSelect
+                                value={String(simSlotInput)}
+                                onChange={(val) => setSimSlotInput(Number(val) as 0 | 1 | 2)}
+                                menuTitle="Company SIM Slot"
+                                menuAlign="right"
+                                menuPlacement="top"
+                                menuWidthClass="w-44"
+                                buttonClassName="inline-flex items-center gap-1.5 bg-white border border-emerald-200 hover:border-emerald-400 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none cursor-pointer transition-colors"
+                                options={SIM_SLOT_OPTIONS}
+                              />
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1068,15 +1086,13 @@ export default function AdminUsersView({
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
                     Recording SIM Filter
                   </label>
-                  <select
-                    value={workSimSlot}
-                    onChange={(e) => setWorkSimSlot(Number(e.target.value) as 0 | 1 | 2)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 bg-white outline-none focus:border-blue-400"
-                  >
-                    <option value={0}>Auto-Detect by Company Number</option>
-                    <option value={1}>SIM 1 Only</option>
-                    <option value={2}>SIM 2 Only</option>
-                  </select>
+                  <CustomSelect
+                    value={String(workSimSlot)}
+                    onChange={(val) => setWorkSimSlot(Number(val) as 0 | 1 | 2)}
+                    menuTitle="Recording SIM Filter"
+                    menuAlign="right"
+                    options={SIM_SLOT_OPTIONS}
+                  />
                 </div>
               </div>
               <p className="text-[10px] text-slate-400 -mt-1">
