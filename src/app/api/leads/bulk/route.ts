@@ -9,6 +9,7 @@ import {
   touchDataSyncVersion,
 } from '@/lib/db';
 import { normalizePhone10 } from '@/lib/followUps';
+import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { getScopedUsersForActor, hasManagerPermission, matchesScopedUser } from '@/lib/permissions';
 import { Lead } from '@/types/crm';
 
@@ -180,6 +181,9 @@ export async function POST(request: Request) {
 
     if (inserted.length > 0) {
       await touchDataSyncVersion(sql);
+      scheduleLiveDriveSync(() =>
+        inserted.slice(0, 50).map((lead) => ({ type: 'lead' as const, lead }))
+      );
     }
 
     return NextResponse.json({

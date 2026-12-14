@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, mapUserRow, touchDataSyncVersion } from '@/lib/db';
+import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { getScopedUsersForActor, hasManagerPermission, matchesScopedUser } from '@/lib/permissions';
 import { INITIAL_LEADS } from '@/lib/mockData';
 import { Lead } from '@/types/crm';
@@ -135,10 +136,12 @@ export async function POST(request: Request) {
     `) as Record<string, unknown>[];
 
     await touchDataSyncVersion(sql);
+    const createdLead = mapLeadRow(rows[0]);
+    scheduleLiveDriveSync(() => [{ type: 'lead', lead: createdLead }]);
     return NextResponse.json({
       success: true,
       message: 'Lead created successfully',
-      data: mapLeadRow(rows[0]),
+      data: createdLead,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create lead';
@@ -293,6 +296,9 @@ export async function PATCH(request: Request) {
     }
 
     await touchDataSyncVersion(sql);
+    if (updatedLead) {
+      scheduleLiveDriveSync(() => [{ type: 'lead', lead: updatedLead }]);
+    }
     return NextResponse.json({
       success: true,
       data: updatedLead,

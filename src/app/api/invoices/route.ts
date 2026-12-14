@@ -11,6 +11,7 @@ import { InvoiceRequest, InvoiceRequestStatus } from '@/types/crm';
 import { findManagersForEmployee, hasManagerPermission } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
 import { mapUserRow } from '@/lib/db';
+import { prepareInvoiceDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 
 export const dynamic = 'force-dynamic';
 
@@ -119,6 +120,7 @@ export async function POST(request: Request) {
 
     await touchDataSyncVersion(sql);
     const created = mapInvoiceRequestRow(rows[0]);
+    scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(created)]);
     if (isNewRequest && created.status === 'pending') {
       await sendWebPushToTargets(
         { role: 'admin' },
@@ -268,6 +270,9 @@ export async function PATCH(request: Request) {
 
     await touchDataSyncVersion(sql);
     const updated = rows[0] ? mapInvoiceRequestRow(rows[0]) : null;
+    if (updated) {
+      scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(updated)]);
+    }
     if (
       updated &&
       updated.status !== prevStatus &&

@@ -1,125 +1,450 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HardDrive,
   RefreshCw,
-  Key,
-  ChevronRight,
+  CheckCircle2,
+  AlertTriangle,
+  Copy,
+  Check,
+  ExternalLink,
+  FolderOpen,
+  FileSpreadsheet,
+  ChevronDown,
+  Zap,
+  Save,
+  PlugZap,
 } from 'lucide-react';
 
-export default function CloudSyncSettingsView() {
-  const [period, setPeriod] = useState('daily');
-  const [sim, setSim] = useState('both');
-  const [googleAccount] = useState('sales.keyown@gmail.com');
-  const [lastBackup, setLastBackup] = useState('Yesterday, 7:24 PM');
-  const [isBackingUp, setIsBackingUp] = useState(false);
+interface BackupConfigState {
+  folderId: string;
+  webhookUrl: string;
+  webhookSecret: string;
+  liveSyncEnabled: boolean;
+  autoSnapshotEnabled: boolean;
+  lastBackupAt?: string;
+  lastBackupStatus?: string;
+  lastBackupMessage?: string;
+  spreadsheetUrl?: string;
+  folderUrl?: string;
+}
 
-  const handleBackupNow = () => {
-    setIsBackingUp(true);
-    setTimeout(() => {
-      setIsBackingUp(false);
-      setLastBackup('Just now');
-      alert('Cloud sync completed! All call logs and notes backed up successfully.');
-    }, 1200);
+function fmtBackupTime(iso?: string): string {
+  if (!iso) return 'Not backed up yet';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Not backed up yet';
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export default function CloudSyncSettingsView() {
+  const [loading, setLoading] = useState(true);
+  const [config, setConfig] = useState<BackupConfigState>({
+    folderId: '',
+    webhookUrl: '',
+    webhookSecret: '',
+    liveSyncEnabled: true,
+    autoSnapshotEnabled: true,
+  });
+  const [appsScriptCode, setAppsScriptCode] = useState('');
+  const [syncedMediaCount, setSyncedMediaCount] = useState(0);
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [showScriptCode, setShowScriptCode] = useState(false);
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const loadConfig = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/backup/google-drive', { cache: 'no-store' });
+      const data = await res.json();
+      if (data?.success && data?.config) {
+        setConfig(data.config);
+        setAppsScriptCode(data.appsScriptCode || '');
+        setSyncedMediaCount(Number(data.syncedMediaCount || 0));
+      } else if (data?.error) {
+        setBanner({ type: 'err', text: data.error });
+      }
+    } catch {
+      setBanner({ type: 'err', text: 'Failed to load Google Drive backup settings.' });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  return (
-    <div className="w-full max-w-xl mx-auto space-y-4 sm:space-y-5">
-      {/* Main Container Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
-        <div className="flex items-center gap-2 pb-3.5 border-b border-slate-100">
-          <HardDrive className="w-4 h-4 text-slate-700" />
-          <h2 className="text-base sm:text-lg font-bold text-slate-900">Cloud Backup Settings</h2>
-        </div>
+  useEffect(() => {
+    void loadConfig();
+  }, []);
 
-        {/* Last Backup Card */}
-        <div className="bg-slate-50/80 rounded-xl p-4 border border-slate-200/80 space-y-3">
-          <div>
-            <h3 className="font-bold text-slate-900 text-sm">Last Backup</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Backup your call logs and client dispositions to cloud.
+  const handleAction = async (action: 'save' | 'test' | 'backup_now') => {
+    setBanner(null);
+    if (action === 'save') setIsSaving(true);
+    if (action === 'test') setIsTesting(true);
+    if (action === 'backup_now') setIsBackingUp(true);
+
+    try {
+      const res = await fetch('/api/backup/google-drive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          folderId: config.folderId,
+          webhookUrl: config.webhookUrl,
+          liveSyncEnabled: config.liveSyncEnabled,
+          autoSnapshotEnabled: config.autoSnapshotEnabled,
+        }),
+      });
+      const data = await res.json();
+      if (data?.config) setConfig(data.config);
+      if (data?.appsScriptCode) setAppsScriptCode(data.appsScriptCode);
+
+      if (!res.ok || !data?.success) {
+        setBanner({
+          type: 'err',
+          text: data?.error || 'Could not complete Google Drive action.',
+        });
+      } else if (action === 'save') {
+        setBanner({ type: 'ok', text: 'Google Drive backup settings saved.' });
+      } else if (action === 'test') {
+        setBanner({
+          type: 'ok',
+          text: `Connected! "${data?.result?.folderName || 'HOAS CRM Backups'}" & Live Google Sheet are ready.`,
+        });
+      } else if (action === 'backup_now') {
+        const s = data?.summary;
+        if (s) {
+          setSyncedMediaCount((prev) => prev + Number(s.mediaUploaded || 0));
+          setBanner({
+            type: 'ok',
+            text: `Backup complete: ${s.leads} leads, ${s.calls} calls, ${s.attendance} attendance, ${s.mediaUploaded} new file(s) uploaded.`,
+          });
+        } else {
+          setBanner({ type: 'ok', text: 'Full Google Drive backup completed!' });
+        }
+      }
+    } catch {
+      setBanner({ type: 'err', text: 'Network error communicating with backup API.' });
+    } finally {
+      setIsSaving(false);
+      setIsTesting(false);
+      setIsBackingUp(false);
+    }
+  };
+
+  const handleCopyScript = async () => {
+    if (!appsScriptCode) return;
+    try {
+      await navigator.clipboard.writeText(appsScriptCode);
+      setCopiedScript(true);
+      setTimeout(() => setCopiedScript(false), 2500);
+    } catch {
+      setShowScriptCode(true);
+    }
+  };
+
+  const isConfigured = Boolean(config.folderId && config.webhookUrl);
+  const isHealthy = isConfigured && config.lastBackupStatus !== 'error';
+
+  return (
+    <div className="w-full max-w-2xl mx-auto space-y-4 pb-8">
+      {/* Navy Status Hero Card */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-3xl p-4 sm:p-5 text-white shadow-md border border-blue-900/40 space-y-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <HardDrive className="w-4 h-4 text-blue-300 shrink-0" />
+              <h2 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+                Google Drive Live Backup
+              </h2>
+            </div>
+            <p className="text-[11px] text-blue-200 mt-0.5">
+              Per-Lead Folders (<code className="text-white">Leads/&lt;Name&gt;_&lt;Phone&gt;/</code>) + Live Sheet
             </p>
           </div>
-
-          <div className="text-xs font-semibold text-slate-700">
-            Last Backup: <span className="font-bold text-slate-900">{lastBackup}</span>
-          </div>
-
-          <button
-            onClick={handleBackupNow}
-            disabled={isBackingUp}
-            className="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 font-semibold text-white text-xs shadow-xs transition-all flex items-center justify-center gap-1.5"
+          <span
+            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+              isHealthy && config.liveSyncEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+            }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-            <span>{isBackingUp ? 'Backing up...' : 'Backup now'}</span>
-          </button>
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isHealthy && config.liveSyncEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+              }`}
+            />
+            {isHealthy && config.liveSyncEnabled ? 'Live Sync ON' : 'Setup Needed'}
+          </span>
         </div>
 
-        {/* Google Drive / Cloud Settings Options */}
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Device & Frequency Config</h3>
-
-          {/* Backup Frequency */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors">
-            <div>
-              <span className="block text-xs font-semibold text-slate-800">Backup Frequency</span>
-              <span className="text-[11px] text-slate-500">Auto background sync interval</span>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="bg-white/10 border border-white/10 rounded-2xl p-2.5">
+            <div className="text-[10px] text-blue-200 font-semibold uppercase">Last Synced</div>
+            <div className="font-bold text-white mt-0.5 truncate">
+              {loading ? 'Loading...' : fmtBackupTime(config.lastBackupAt)}
             </div>
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none"
+            {config.lastBackupMessage && (
+              <div className="text-[10px] text-blue-200 truncate mt-0.5">
+                {config.lastBackupMessage}
+              </div>
+            )}
+          </div>
+          <div className="bg-white/10 border border-white/10 rounded-2xl p-2.5">
+            <div className="text-[10px] text-blue-200 font-semibold uppercase">Files in Drive</div>
+            <div className="font-extrabold text-white text-sm mt-0.5 tabular-nums">
+              {syncedMediaCount} <span className="text-[11px] font-semibold text-blue-200">Media</span>
+            </div>
+            <div className="text-[10px] text-blue-200 truncate mt-0.5">
+              Recordings · Proofs · Invoices
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!isConfigured || isBackingUp || isTesting}
+            onClick={() => handleAction('backup_now')}
+            className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
+            <span>{isBackingUp ? 'Backing Up to Drive...' : 'Backup Now (Full + Media)'}</span>
+          </button>
+
+          {config.folderUrl && (
+            <a
+              href={config.folderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
             >
-              <option value="realtime">Real-Time (Instant)</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="manual">Manual only</option>
-            </select>
+              <FolderOpen className="w-3.5 h-3.5 text-blue-200" />
+              <span>Drive Folder</span>
+              <ExternalLink className="w-3 h-3 opacity-80" />
+            </a>
+          )}
+
+          {config.spreadsheetUrl && (
+            <a
+              href={config.spreadsheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Live Sheet</span>
+              <ExternalLink className="w-3 h-3 opacity-80" />
+            </a>
+          )}
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-start gap-2 ${
+            banner.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          {banner.type === 'ok' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          )}
+          <span>{banner.text}</span>
+        </div>
+      )}
+
+      {/* Connection Form Card */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+        <div className="border-b border-slate-100 pb-3">
+          <h3 className="text-sm font-extrabold text-slate-900">1. Drive Folder &amp; Script Connection</h3>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Paste your <strong>HOAS CRM Backups</strong> Folder Link (or ID) and deployed Apps Script Web App URL.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+              Google Drive Folder URL or Folder ID
+            </label>
+            <input
+              type="text"
+              value={config.folderId}
+              onChange={(e) => setConfig((prev) => ({ ...prev, folderId: e.target.value }))}
+              placeholder="Paste folder URL or ID (e.g. 1AbCdEf...)"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
           </div>
 
-          {/* Select SIM */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors">
-            <div>
-              <span className="block text-xs font-semibold text-slate-800">SIM Selection</span>
-              <span className="text-[11px] text-slate-500">Filter work vs personal numbers</span>
-            </div>
-            <select
-              value={sim}
-              onChange={(e) => setSim(e.target.value)}
-              className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none"
-            >
-              <option value="both">Both SIM 1 & SIM 2</option>
-              <option value="sim1">SIM 1 Only (Work)</option>
-              <option value="sim2">SIM 2 Only</option>
-            </select>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+              Apps Script Web App URL
+            </label>
+            <input
+              type="url"
+              value={config.webhookUrl}
+              onChange={(e) => setConfig((prev) => ({ ...prev, webhookUrl: e.target.value }))}
+              placeholder="https://script.google.com/macros/s/.../exec"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
           </div>
 
-          {/* Connected Account */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors">
-            <div>
-              <span className="block text-xs font-semibold text-slate-800">Connected Account</span>
-              <span className="text-[11px] text-emerald-600 font-semibold">{googleAccount}</span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
-              onClick={() => alert("Google Drive API OAuth connection active.")}
-              className="text-xs font-semibold text-slate-700 hover:text-slate-900 flex items-center gap-0.5"
+              type="button"
+              onClick={() =>
+                setConfig((prev) => ({ ...prev, liveSyncEnabled: !prev.liveSyncEnabled }))
+              }
+              className={`flex items-center justify-between p-3 rounded-2xl border text-left transition cursor-pointer ${
+                config.liveSyncEnabled
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
             >
-              <span>Manage</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1">
+                  <Zap className="w-3.5 h-3.5 text-emerald-600" />
+                  Live Save (1–3s)
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Auto-push new calls, leads &amp; media live
+                </div>
+              </div>
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                  config.liveSyncEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-300 text-slate-700'
+                }`}
+              >
+                {config.liveSyncEnabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setConfig((prev) => ({ ...prev, autoSnapshotEnabled: !prev.autoSnapshotEnabled }))
+              }
+              className={`flex items-center justify-between p-3 rounded-2xl border text-left transition cursor-pointer ${
+                config.autoSnapshotEnabled
+                  ? 'bg-blue-50/70 border-blue-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div>
+                <div className="text-xs font-bold text-slate-900">Nightly Snapshot</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Daily CSV/JSON + missed media at 9:15 PM
+                </div>
+              </div>
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                  config.autoSnapshotEnabled
+                    ? 'bg-[#0B1B3D] text-white'
+                    : 'bg-slate-300 text-slate-700'
+                }`}
+              >
+                {config.autoSnapshotEnabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={isSaving || isTesting}
+              onClick={() => handleAction('save')}
+              className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Saving...' : 'Save Settings'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isTesting || isSaving}
+              onClick={() => handleAction('test')}
+              className="px-4 py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-[#142c5c] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow cursor-pointer"
+            >
+              <PlugZap className="w-3.5 h-3.5 text-emerald-300" />
+              <span>{isTesting ? 'Connecting...' : 'Test & Setup Drive Folder'}</span>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* API Endpoint for Mobile App */}
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-            <Key className="w-3.5 h-3.5 text-slate-700" />
-            <span>Mobile App Sync API Endpoint</span>
+      {/* 2-Minute Setup Guide + Copyable Script */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900">2. Google Apps Script (Copy Once)</h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Creates <strong>HOAS CRM Live Data</strong> Sheet, <strong>Leads/&lt;Name&gt;_&lt;Phone&gt;/</strong> folders &amp; <strong>Snapshots/</strong>.
+            </p>
           </div>
-          <div className="bg-white p-2 rounded-lg border border-slate-200 font-mono text-[11px] text-slate-700 select-all overflow-x-auto">
-            POST /api/calls/sync
-          </div>
+          <button
+            type="button"
+            onClick={handleCopyScript}
+            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            {copiedScript ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedScript ? 'Copied!' : 'Copy Script'}</span>
+          </button>
+        </div>
+
+        <ol className="text-xs text-slate-700 space-y-1.5 list-decimal pl-4">
+          <li>
+            Create a folder named <strong>HOAS CRM Backups</strong> in your 5 TB Google Drive and paste its link/ID above.
+          </li>
+          <li>
+            Open{' '}
+            <a
+              href="https://script.new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 font-bold underline"
+            >
+              script.new
+            </a>{' '}
+            (signed into the same 5 TB Google account), clear placeholder code, and paste the script copied above.
+          </li>
+          <li>
+            Click <strong>Deploy → New deployment → Web app</strong>, choose <strong>Execute as: Me</strong> and{' '}
+            <strong>Who has access: Anyone</strong>, authorize Google Drive/Sheets access, and copy the Web App URL (<code>.../exec</code>).
+          </li>
+          <li>
+            Paste that URL above and click <strong>Test &amp; Setup Drive Folder</strong>.
+          </li>
+        </ol>
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowScriptCode((v) => !v)}
+            className="text-xs font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+          >
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showScriptCode ? 'rotate-180' : ''}`} />
+            <span>{showScriptCode ? 'Hide Script Code' : 'Preview Script Code'}</span>
+          </button>
+          {showScriptCode && (
+            <pre className="mt-2 p-3 rounded-2xl bg-slate-950 text-slate-100 text-[10px] font-mono overflow-x-auto max-h-72">
+              {appsScriptCode || 'Loading script...'}
+            </pre>
+          )}
         </div>
       </div>
     </div>

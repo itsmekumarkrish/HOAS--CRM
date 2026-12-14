@@ -350,6 +350,32 @@ export async function ensureDbReady(): Promise<void> {
     `;
 
     await sql`
+      CREATE TABLE IF NOT EXISTS crm_cloud_backup_config (
+        key TEXT PRIMARY KEY,
+        folder_id TEXT NOT NULL DEFAULT '',
+        webhook_url TEXT NOT NULL DEFAULT '',
+        webhook_secret TEXT NOT NULL DEFAULT '',
+        live_sync_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        auto_snapshot_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        last_backup_at TIMESTAMPTZ,
+        last_backup_status TEXT,
+        last_backup_message TEXT,
+        spreadsheet_url TEXT,
+        folder_url TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_drive_synced_media (
+        source_key TEXT PRIMARY KEY,
+        drive_file_id TEXT,
+        drive_file_url TEXT,
+        synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS crm_site_visits (
         id TEXT PRIMARY KEY,
         lead_id TEXT NOT NULL,

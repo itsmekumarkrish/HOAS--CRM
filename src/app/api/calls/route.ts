@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { hydrateCallRecordingUrls, normalizeRecordingUrlForStorage } from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
+import { DriveSyncEvent, prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
 
@@ -159,6 +160,11 @@ export async function POST(request: Request) {
     await touchDataSyncVersion(sql);
 
     const resultCall = linked?.call ?? mapCallRow(rows[0]);
+    scheduleLiveDriveSync(async () => {
+      const evs: DriveSyncEvent[] = [await prepareCallDriveEvent(resultCall, linked?.lead)];
+      if (linked?.lead) evs.push({ type: 'lead', lead: linked.lead });
+      return evs;
+    });
     const [hydratedCall] = await hydrateCallRecordingUrls([resultCall]);
 
     return NextResponse.json({
@@ -216,6 +222,9 @@ export async function PATCH(request: Request) {
       unknown
     >[];
     const mapped = rows[0] ? mapCallRow(rows[0]) : null;
+    if (mapped) {
+      scheduleLiveDriveSync(async () => [await prepareCallDriveEvent(mapped)]);
+    }
     const [hydrated] = mapped ? await hydrateCallRecordingUrls([mapped]) : [null];
     return NextResponse.json({
       success: true,

@@ -8,6 +8,7 @@ import {
   mapLeadRow,
   touchDataSyncVersion,
 } from '@/lib/db';
+import { preparePaymentProofDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 
 export async function POST(request: Request) {
   try {
@@ -104,9 +105,14 @@ export async function POST(request: Request) {
       unknown
     >[];
 
+    const updatedLead = rows[0] ? mapLeadRow(rows[0]) : null;
+    if (updatedLead) {
+      scheduleLiveDriveSync(() => [preparePaymentProofDriveEvent(updatedLead)]);
+    }
+
     return NextResponse.json({
       success: true,
-      data: rows[0] ? mapLeadRow(rows[0]) : null,
+      data: updatedLead,
       paymentRef: nextRef ?? undefined,
       paymentScreenshotUrl,
       paymentScreenshotName,

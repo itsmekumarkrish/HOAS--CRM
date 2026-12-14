@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow, touchDataSyncVersion } from '@/lib/db';
 import { hasManagerPermission, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { CRMUser } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
@@ -111,7 +112,9 @@ export async function POST(request: Request) {
       `) as Record<string, unknown>[];
 
       await touchDataSyncVersion(sql);
-      return NextResponse.json({ success: true, data: mapAttendanceRow(rows[0]) });
+      const savedAdminRec = mapAttendanceRow(rows[0]);
+      scheduleLiveDriveSync(() => [{ type: 'attendance', record: savedAdminRec }]);
+      return NextResponse.json({ success: true, data: savedAdminRec });
     }
 
     const rows = (await sql`
@@ -134,7 +137,9 @@ export async function POST(request: Request) {
     `) as Record<string, unknown>[];
 
     await touchDataSyncVersion(sql);
-    return NextResponse.json({ success: true, data: mapAttendanceRow(rows[0]) });
+    const savedRec = mapAttendanceRow(rows[0]);
+    scheduleLiveDriveSync(() => [{ type: 'attendance', record: savedRec }]);
+    return NextResponse.json({ success: true, data: savedRec });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to save attendance';
     return NextResponse.json({ success: false, error: message }, { status: 400 });

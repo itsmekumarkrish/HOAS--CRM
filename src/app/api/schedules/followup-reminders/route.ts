@@ -15,6 +15,7 @@ import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { findManagersForEmployee } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { getCloudBackupConfig, runFullGoogleDriveBackup } from '@/lib/googleDriveBackup';
 
 /**
  * Scheduled every 15 minutes via Vercel Schedules to deliver mobile Web Push alerts
@@ -344,6 +345,24 @@ export const POST = handleSchedule(async () => {
           VALUES (${dedupeKey})
           ON CONFLICT (dedupe_key) DO NOTHING
         `;
+      }
+    }
+  }
+
+  // Nightly Google Drive Full Snapshot + Unmirrored Media Catch-up (>= 9:15 PM IST)
+  if (istMinutesOfDay >= 21 * 60 + 15) {
+    const driveDedupe = `gdrive-daily-backup|${todayIst}`;
+    if (!existingDedupe.has(driveDedupe)) {
+      const backupCfg = await getCloudBackupConfig();
+      if (backupCfg.autoSnapshotEnabled && backupCfg.webhookUrl && backupCfg.folderId) {
+        const res = await runFullGoogleDriveBackup({ maxMediaPerRun: 20 });
+        if (res.ok) {
+          await sql`
+            INSERT INTO crm_followup_notifications (dedupe_key)
+            VALUES (${driveDedupe})
+            ON CONFLICT (dedupe_key) DO NOTHING
+          `;
+        }
       }
     }
   }

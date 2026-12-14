@@ -19,6 +19,7 @@ import {
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { sendWebPushToTargets } from '@/lib/webPush';
 import { sanitizeMapUrl } from '@/lib/visitLocation';
+import { DriveSyncEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
@@ -251,6 +252,12 @@ export async function POST(request: Request) {
 
     await touchDataSyncVersion(sql);
     const created = mapSiteVisitRow(inserted[0]);
+    const syncedLead = leadRows[0] ? mapLeadRow(leadRows[0]) : null;
+    scheduleLiveDriveSync(() => {
+      const evs: DriveSyncEvent[] = [{ type: 'visit', visit: created }];
+      if (syncedLead) evs.push({ type: 'lead', lead: syncedLead });
+      return evs;
+    });
 
     if (assignee.id !== auth.user.id) {
       await sendWebPushToTargets(
@@ -568,10 +575,17 @@ export async function PATCH(request: Request) {
       await Promise.all(targets).catch(() => {});
     }
 
+    const syncedUpdatedLead = leadRows[0] ? mapLeadRow(leadRows[0]) : null;
+    scheduleLiveDriveSync(() => {
+      const evs: DriveSyncEvent[] = [{ type: 'visit', visit: updated }];
+      if (syncedUpdatedLead) evs.push({ type: 'lead', lead: syncedUpdatedLead });
+      return evs;
+    });
+
     return NextResponse.json({
       success: true,
       data: updated,
-      lead: leadRows[0] ? mapLeadRow(leadRows[0]) : null,
+      lead: syncedUpdatedLead,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update site visit';

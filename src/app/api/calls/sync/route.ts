@@ -9,6 +9,7 @@ import {
   uploadRecordingToB2,
 } from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
+import { DriveSyncEvent, prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { CallLog, Lead, RunoDisposition } from '@/types/crm';
 
 interface SyncCallItem {
@@ -330,6 +331,20 @@ export async function POST(request: Request) {
     }
 
     await touchDataSyncVersion(sql);
+    if (saved.length > 0) {
+      const leadsList = Array.from(updatedLeadsMap.values());
+      scheduleLiveDriveSync(async () => {
+        const events: DriveSyncEvent[] = [];
+        for (const l of leadsList.slice(0, 25)) {
+          events.push({ type: 'lead', lead: l });
+        }
+        for (const c of saved.slice(0, 25)) {
+          const matchedLead = c.leadId ? updatedLeadsMap.get(c.leadId) : undefined;
+          events.push(await prepareCallDriveEvent(c, matchedLead));
+        }
+        return events;
+      });
+    }
     const hydratedSaved = await hydrateCallRecordingUrls(saved);
     return NextResponse.json({
       success: true,

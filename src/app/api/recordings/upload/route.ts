@@ -11,6 +11,7 @@ import {
   syncLeadAndCallLink,
   touchDataSyncVersion,
 } from '@/lib/db';
+import { prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 
 export async function POST(request: Request) {
   const startedAt = performance.now();
@@ -66,7 +67,9 @@ export async function POST(request: Request) {
         RETURNING *
       `) as Record<string, unknown>[];
       if (rows[0]) {
-        await syncLeadAndCallLink(sql, mapCallRow(rows[0]));
+        const mappedCall = mapCallRow(rows[0]);
+        await syncLeadAndCallLink(sql, mappedCall);
+        scheduleLiveDriveSync(async () => [await prepareCallDriveEvent(mappedCall)]);
       }
       await touchDataSyncVersion(sql);
     }

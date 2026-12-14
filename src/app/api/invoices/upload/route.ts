@@ -10,6 +10,7 @@ import {
   touchDataSyncVersion,
 } from '@/lib/db';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { prepareInvoiceDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 
 export async function POST(request: Request) {
   try {
@@ -84,7 +85,9 @@ export async function POST(request: Request) {
       `) as Record<string, unknown>[];
       await touchDataSyncVersion(sql);
       if (rows[0]) {
-        updatedRecord = mapInvoiceRequestRow(rows[0]);
+        const uploadedRecord = mapInvoiceRequestRow(rows[0]);
+        updatedRecord = uploadedRecord;
+        scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(uploadedRecord)]);
         await sendWebPushToTargets(
           { userId: updatedRecord.requestedById, userName: updatedRecord.requestedByName },
           {
