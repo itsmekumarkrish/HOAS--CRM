@@ -56,10 +56,19 @@ export default function CloudSyncSettingsView() {
   const [appsScriptCode, setAppsScriptCode] = useState('');
   const [syncedMediaCount, setSyncedMediaCount] = useState(0);
 
+interface BackupResumeState {
+  step: 'leads' | 'calls' | 'records' | 'media';
+  offset: number;
+  label?: string;
+}
+
+const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
+
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [backupProgress, setBackupProgress] = useState<{ label: string; pct: number } | null>(null);
+  const [resumePoint, setResumePoint] = useState<BackupResumeState | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
   const [showScriptCode, setShowScriptCode] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -84,8 +93,27 @@ export default function CloudSyncSettingsView() {
   };
 
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem(BACKUP_RESUME_KEY);
+      if (raw) setResumePoint(JSON.parse(raw) as BackupResumeState);
+    } catch {
+      // ignore
+    }
     void loadConfig();
   }, []);
+
+  const persistResume = (next: BackupResumeState | null) => {
+    setResumePoint(next);
+    try {
+      if (next) {
+        localStorage.setItem(BACKUP_RESUME_KEY, JSON.stringify(next));
+      } else {
+        localStorage.removeItem(BACKUP_RESUME_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const callBackupStep = async (
     step: 'snapshots' | 'leads' | 'calls' | 'records' | 'media',
@@ -97,32 +125,53 @@ export default function CloudSyncSettingsView() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'backup_step', step, offset, limit }),
     });
-    const data = await res.json();
-    if (data?.config) setConfig(data.config);
+    const rawText = await res.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        `Backup request timed out (HTTP ${res.status}). Copy & redeploy the faster Step 2 Apps Script, then click Resume Backup.`
+      );
+    }
+    if (data?.config) setConfig(data.config as BackupConfigState);
     if (typeof data?.syncedMediaCount === 'number') {
       setSyncedMediaCount(data.syncedMediaCount);
     }
-    if (!res.ok || !data?.success || !data?.stepResult?.ok) {
-      throw new Error(data?.error || data?.stepResult?.error || `Step "${step}" failed`);
+    const stepResult = data?.stepResult as
+      | {
+          ok?: boolean;
+          error?: string;
+          done: boolean;
+          nextOffset: number;
+          total: number;
+          processed: number;
+          mediaUploaded?: number;
+          counts?: { leads: number; calls: number; attendance: number; visits: number; invoices: number };
+        }
+      | undefined;
+
+    if (!res.ok || !data?.success || !stepResult?.ok) {
+      throw new Error(
+        String(data?.error || stepResult?.error || `Step "${step}" failed (HTTP ${res.status})`)
+      );
     }
-    return data.stepResult as {
-      done: boolean;
-      nextOffset: number;
-      total: number;
-      processed: number;
-      mediaUploaded?: number;
-      counts?: { leads: number; calls: number; attendance: number; visits: number; invoices: number };
-    };
+    return stepResult;
   };
 
-  const handleAction = async (action: 'save' | 'test' | 'backup_now') => {
+  const handleAction = async (
+    action: 'save' | 'test' | 'backup_now',
+    options?: { fresh?: boolean }
+  ) => {
     setBanner(null);
     if (action === 'save') setIsSaving(true);
     if (action === 'test') setIsTesting(true);
     if (action === 'backup_now') {
       setIsBackingUp(true);
+      const startFrom = options?.fresh ? null : resumePoint;
+      if (options?.fresh) persistResume(null);
+
       try {
-        // Save any unsaved form edits first
         await fetch('/api/backup/google-drive', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -135,53 +184,72 @@ export default function CloudSyncSettingsView() {
           }),
         });
 
-        setBackupProgress({ label: '1/5 Uploading Snapshots (CSV & JSON)...', pct: 10 });
-        const snapRes = await callBackupStep('snapshots', 0);
-        const counts = snapRes.counts || { leads: 0, calls: 0, attendance: 0, visits: 0, invoices: 0 };
-
-        let offset = 0;
-        let done = false;
-        while (!done) {
-          const r = await callBackupStep('leads', offset, 10);
-          offset = r.nextOffset;
-          done = r.done;
-          const pct = r.total > 0 ? 15 + Math.round((offset / r.total) * 25) : 40;
-          setBackupProgress({
-            label: `2/5 Creating Employee & Lead Folders (${offset}/${r.total})...`,
-            pct,
-          });
+        let counts = { leads: 0, calls: 0, attendance: 0, visits: 0, invoices: 0 };
+        if (!startFrom) {
+          setBackupProgress({ label: '1/5 Uploading Snapshots (CSV & JSON)...', pct: 10 });
+          const snapRes = await callBackupStep('snapshots', 0);
+          if (snapRes.counts) counts = snapRes.counts;
         }
 
-        offset = 0;
-        done = false;
-        while (!done) {
-          const r = await callBackupStep('calls', offset, 25);
-          offset = r.nextOffset;
-          done = r.done;
-          const pct = r.total > 0 ? 40 + Math.round((offset / r.total) * 25) : 65;
-          setBackupProgress({
-            label: `3/5 Syncing Call Logs to Sheet (${offset}/${r.total})...`,
-            pct,
-          });
+        const shouldRunLeads = !startFrom || startFrom.step === 'leads';
+        const shouldRunCalls = shouldRunLeads || startFrom?.step === 'calls';
+        const shouldRunRecords = shouldRunCalls || startFrom?.step === 'records';
+
+        if (shouldRunLeads) {
+          let offset = startFrom?.step === 'leads' ? startFrom.offset : 0;
+          let done = false;
+          while (!done) {
+            persistResume({ step: 'leads', offset });
+            const r = await callBackupStep('leads', offset, 12);
+            offset = r.nextOffset;
+            done = r.done;
+            counts.leads = r.total;
+            const pct = r.total > 0 ? 15 + Math.round((offset / r.total) * 25) : 40;
+            setBackupProgress({
+              label: `2/5 Creating Employee & Lead Folders (${offset}/${r.total})...`,
+              pct,
+            });
+          }
         }
 
-        offset = 0;
-        done = false;
-        while (!done) {
-          const r = await callBackupStep('records', offset, 25);
-          offset = r.nextOffset;
-          done = r.done;
-          setBackupProgress({ label: '4/5 Syncing Attendance, Visits & Invoices...', pct: 75 });
+        if (shouldRunCalls) {
+          let offset = startFrom?.step === 'calls' ? startFrom.offset : 0;
+          let done = false;
+          while (!done) {
+            persistResume({ step: 'calls', offset });
+            const r = await callBackupStep('calls', offset, 30);
+            offset = r.nextOffset;
+            done = r.done;
+            counts.calls = r.total;
+            const pct = r.total > 0 ? 40 + Math.round((offset / r.total) * 25) : 65;
+            setBackupProgress({
+              label: `3/5 Syncing Call Logs to Sheet (${offset}/${r.total})...`,
+              pct,
+            });
+          }
+        }
+
+        if (shouldRunRecords) {
+          let offset = startFrom?.step === 'records' ? startFrom.offset : 0;
+          let done = false;
+          while (!done) {
+            persistResume({ step: 'records', offset });
+            const r = await callBackupStep('records', offset, 30);
+            offset = r.nextOffset;
+            done = r.done;
+            setBackupProgress({ label: '4/5 Syncing Attendance, Visits & Invoices...', pct: 75 });
+          }
         }
 
         let totalMediaUploaded = 0;
-        done = false;
+        let mediaDone = false;
         let safetyLoops = 0;
-        while (!done && safetyLoops < 12) {
+        while (!mediaDone && safetyLoops < 12) {
           safetyLoops += 1;
+          persistResume({ step: 'media', offset: 0 });
           const r = await callBackupStep('media', 0, 3);
           totalMediaUploaded += r.mediaUploaded || 0;
-          done = r.done;
+          mediaDone = r.done;
           const pct = r.total > 0 ? 78 + Math.round((r.nextOffset / r.total) * 22) : 100;
           setBackupProgress({
             label: `5/5 Mirroring Audio, Proofs & PDFs (${r.nextOffset}/${r.total})...`,
@@ -189,9 +257,10 @@ export default function CloudSyncSettingsView() {
           });
         }
 
+        persistResume(null);
         setBanner({
           type: 'ok',
-          text: `Backup complete: ${counts.leads} leads, ${counts.calls} calls, ${counts.attendance} attendance, ${totalMediaUploaded} new media file(s) saved to Drive.`,
+          text: `Backup complete! Synced Employee Folders, Sheet & ${totalMediaUploaded} new media file(s) to Google Drive.`,
         });
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Backup step failed.';
@@ -315,8 +384,25 @@ export default function CloudSyncSettingsView() {
               className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-              <span>{isBackingUp ? 'Backing Up...' : 'Backup Now'}</span>
+              <span>
+                {isBackingUp
+                  ? 'Backing Up...'
+                  : resumePoint
+                  ? `Resume (${resumePoint.step})`
+                  : 'Backup Now'}
+              </span>
             </button>
+
+            {resumePoint && !isBackingUp && (
+              <button
+                type="button"
+                onClick={() => handleAction('backup_now', { fresh: true })}
+                title="Start full backup from the beginning"
+                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+              >
+                Start Fresh
+              </button>
+            )}
 
             {config.folderUrl && (
               <a

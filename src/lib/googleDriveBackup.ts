@@ -1215,6 +1215,9 @@ var BACKUP_SECRET = '${safeSecret}';
 
 function doPost(e) {
   try {
+    _EMP_CACHE = {};
+    _PHONE_MAP = null;
+    _SHEET_CACHE = {};
     var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (BACKUP_SECRET && payload.secret !== BACKUP_SECRET) {
       return jsonOut({ ok: false, error: 'Invalid backup secret token.' });
@@ -1367,6 +1370,10 @@ function doPost(e) {
   }
 }
 
+var _EMP_CACHE = {};
+var _PHONE_MAP = null;
+var _SHEET_CACHE = {};
+
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -1385,26 +1392,33 @@ function sanitizeAgentFolderName(rawAgent) {
 }
 
 function getOrCreateEmployeeFolder(root, agentName) {
-  return getOrCreateSubfolder(root, sanitizeAgentFolderName(agentName));
+  var cleanEmp = sanitizeAgentFolderName(agentName);
+  if (_EMP_CACHE[cleanEmp]) return _EMP_CACHE[cleanEmp];
+  var folder = getOrCreateSubfolder(root, cleanEmp);
+  _EMP_CACHE[cleanEmp] = folder;
+  return folder;
 }
 
-function findExistingCustomerFolderInRoot(root, phone10) {
-  if (!phone10) return null;
-  var suffix = '_' + phone10;
+function ensurePhoneFolderCache(root) {
+  if (_PHONE_MAP !== null) return _PHONE_MAP;
+  _PHONE_MAP = {};
   var empFolders = root.getFolders();
   while (empFolders.hasNext()) {
     var empFolder = empFolders.next();
-    if (empFolder.getName() === 'Snapshots') continue;
+    var empName = empFolder.getName();
+    if (empName === 'Snapshots') continue;
+    _EMP_CACHE[empName] = empFolder;
     var custFolders = empFolder.getFolders();
     while (custFolders.hasNext()) {
       var cf = custFolders.next();
       var cname = cf.getName();
-      if (cname.slice(-suffix.length) === suffix) {
-        return { folder: cf, parent: empFolder };
+      var m = cname.match(/_(\\d{6,15})$/);
+      if (m && m[1]) {
+        _PHONE_MAP[m[1]] = { folder: cf, parent: empFolder };
       }
     }
   }
-  return null;
+  return _PHONE_MAP;
 }
 
 function getOrCreateLeadFolder(root, agentName, custName, phone) {
@@ -1416,12 +1430,13 @@ function getOrCreateLeadFolder(root, agentName, custName, phone) {
 
   if (phone10) {
     var suffix = '_' + phone10;
-    var found = findExistingCustomerFolderInRoot(root, phone10);
+    var cache = ensurePhoneFolderCache(root);
+    var found = cache[phone10];
     if (found) {
       var cf = found.folder;
-      // Move customer folder automatically if reassigned to a new employee owner
       if (cleanEmp !== 'Unassigned' && found.parent.getId() !== targetEmpFolder.getId()) {
         cf.moveTo(targetEmpFolder);
+        found.parent = targetEmpFolder;
       }
       var fname = cf.getName();
       if (safeCust && safeCust !== 'Customer' && !/^\\d+$/.test(safeCust) && fname !== safeCust + suffix) {
@@ -1431,7 +1446,9 @@ function getOrCreateLeadFolder(root, agentName, custName, phone) {
       }
       return cf;
     }
-    return targetEmpFolder.createFolder(safeCust + suffix);
+    var created = targetEmpFolder.createFolder(safeCust + suffix);
+    cache[phone10] = { folder: created, parent: targetEmpFolder };
+    return created;
   }
   return getOrCreateSubfolder(targetEmpFolder, safeCust || 'General_Unmatched');
 }
@@ -1534,27 +1551,49 @@ function ensureSheetTab(ss, title, headers) {
   return sh;
 }
 
-function upsertRowById(sheet, idVal, rowValues, preserveColsIfEmpty) {
+function getSheetIndex(sheet) {
+  var name = sheet.getName();
+  if (_SHEET_CACHE[name]) return _SHEET_CACHE[name];
   var lastRow = sheet.getLastRow();
-  if (lastRow > 1) {
-    var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
-    for (var i = 0; i < ids.length; i++) {
-      if (String(ids[i][0]) === String(idVal)) {
-        if (preserveColsIfEmpty && preserveColsIfEmpty.length > 0) {
-          var existing = sheet.getRange(i + 2, 1, 1, rowValues.length).getValues()[0];
-          for (var c = 0; c < preserveColsIfEmpty.length; c++) {
-            var idx = preserveColsIfEmpty[c];
-            if (!rowValues[idx] && existing[idx]) {
-              rowValues[idx] = existing[idx];
-            }
-          }
-        }
-        sheet.getRange(i + 2, 1, 1, rowValues.length).setValues([rowValues]);
-        return;
+  var lastCol = sheet.getLastColumn();
+  var rowMap = {};
+  var existingRows = {};
+  if (lastRow > 1 && lastCol > 0) {
+    var data = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    for (var i = 0; i < data.length; i++) {
+      var idStr = String(data[i][0] || '');
+      if (idStr) {
+        rowMap[idStr] = i + 2;
+        existingRows[idStr] = data[i];
       }
     }
   }
+  _SHEET_CACHE[name] = { rowMap: rowMap, existingRows: existingRows, nextRow: Math.max(2, lastRow + 1) };
+  return _SHEET_CACHE[name];
+}
+
+function upsertRowById(sheet, idVal, rowValues, preserveColsIfEmpty) {
+  var idxInfo = getSheetIndex(sheet);
+  var key = String(idVal);
+  var rowNum = idxInfo.rowMap[key];
+  if (rowNum) {
+    var existing = idxInfo.existingRows[key] || [];
+    if (preserveColsIfEmpty && preserveColsIfEmpty.length > 0) {
+      for (var c = 0; c < preserveColsIfEmpty.length; c++) {
+        var idx = preserveColsIfEmpty[c];
+        if (!rowValues[idx] && existing[idx]) {
+          rowValues[idx] = existing[idx];
+        }
+      }
+    }
+    sheet.getRange(rowNum, 1, 1, rowValues.length).setValues([rowValues]);
+    idxInfo.existingRows[key] = rowValues;
+    return;
+  }
   sheet.appendRow(rowValues);
+  idxInfo.rowMap[key] = idxInfo.nextRow;
+  idxInfo.existingRows[key] = rowValues;
+  idxInfo.nextRow += 1;
 }
 
 function upsertLeadRow(ss, lead, proofLink, invoiceLink) {
