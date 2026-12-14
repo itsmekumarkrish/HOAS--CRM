@@ -1075,7 +1075,7 @@ export default function RunoDashboard({
                         className="flex-1 min-w-0 text-left group cursor-pointer"
                         title={`Open ${f.leadName} in Follow-ups`}
                       >
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-slate-900 group-hover:text-blue-600 text-xs truncate transition-colors">
                             {f.leadName}
                           </span>
@@ -1083,6 +1083,14 @@ export default function RunoDashboard({
                           {isOverdue && (
                             <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
                               Missed
+                            </span>
+                          )}
+                          {f.agent && (
+                            <span
+                              title={`Assigned to ${f.agent}`}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#0B1B3D] text-white shrink-0"
+                            >
+                              {f.agent.split(' ')[0]}
                             </span>
                           )}
                         </div>
