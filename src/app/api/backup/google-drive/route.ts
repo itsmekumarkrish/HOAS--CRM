@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
 import {
+  BackupStepName,
   buildAppsScriptTemplate,
   getCloudBackupConfig,
   runFullGoogleDriveBackup,
+  runGoogleDriveBackupStep,
   saveCloudBackupConfig,
   testAndInitializeGoogleDrive,
 } from '@/lib/googleDriveBackup';
@@ -56,7 +58,10 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
 
     const body = (await request.json()) as {
-      action?: 'save' | 'test' | 'backup_now';
+      action?: 'save' | 'test' | 'backup_now' | 'backup_step';
+      step?: BackupStepName;
+      offset?: number;
+      limit?: number;
       folderId?: string;
       webhookUrl?: string;
       webhookSecret?: string;
@@ -93,6 +98,32 @@ export async function POST(request: Request) {
           appsScriptCode: buildAppsScriptTemplate(refreshed.folderId, refreshed.webhookSecret),
         },
         { status: testRes.ok ? 200 : 400 }
+      );
+    }
+
+    if (action === 'backup_step' && body.step) {
+      const stepRes = await runGoogleDriveBackupStep({
+        step: body.step,
+        offset: body.offset,
+        limit: body.limit,
+      });
+      const refreshed = await getCloudBackupConfig();
+      let syncedMediaCount: number | undefined;
+      if (hasDatabaseConfigured()) {
+        const cntRows = (await getSql()`SELECT COUNT(*)::int AS cnt FROM crm_drive_synced_media`) as {
+          cnt: number;
+        }[];
+        syncedMediaCount = Number(cntRows[0]?.cnt ?? 0);
+      }
+      return NextResponse.json(
+        {
+          success: stepRes.ok,
+          error: stepRes.error,
+          stepResult: stepRes,
+          config: refreshed,
+          syncedMediaCount,
+        },
+        { status: stepRes.ok ? 200 : 400 }
       );
     }
 

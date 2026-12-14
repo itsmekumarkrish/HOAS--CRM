@@ -767,15 +767,15 @@ export async function runFullGoogleDriveBackup(options?: {
 
   const result = await postToAppsScript(config, {
     action: 'full_backup',
-    leads: leads.slice(0, 500),
-    calls: calls.slice(0, 500).map((c) => ({
+    leads: leads.slice(0, 15),
+    calls: calls.slice(0, 30).map((c) => ({
       ...c,
       driveUrl: c.recordingUrl ? syncedMap.get(`call:${c.id}:${c.recordingUrl}`) || '' : '',
     })),
-    attendance: attendance.slice(0, 400),
-    visits: visits.slice(0, 300),
-    invoices: invoices.slice(0, 300),
-    mediaQueue: pendingMedia,
+    attendance: attendance.slice(0, 20),
+    visits: visits.slice(0, 20),
+    invoices: invoices.slice(0, 20),
+    mediaQueue: pendingMedia.slice(0, 4),
     snapshots,
   });
 
@@ -812,6 +812,381 @@ export async function runFullGoogleDriveBackup(options?: {
       invoices: invoices.length,
       mediaUploaded: uploadedCount,
     },
+  };
+}
+
+export type BackupStepName = 'snapshots' | 'leads' | 'calls' | 'records' | 'media';
+
+export async function runGoogleDriveBackupStep(params: {
+  step: BackupStepName;
+  offset?: number;
+  limit?: number;
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  done: boolean;
+  nextOffset: number;
+  total: number;
+  processed: number;
+  mediaUploaded?: number;
+  folderUrl?: string;
+  spreadsheetUrl?: string;
+  counts?: {
+    leads: number;
+    calls: number;
+    attendance: number;
+    visits: number;
+    invoices: number;
+  };
+}> {
+  const config = await getCloudBackupConfig();
+  if (!config.webhookUrl || !config.folderId) {
+    return {
+      ok: false,
+      error: 'Google Drive Folder ID and Apps Script URL are required.',
+      done: true,
+      nextOffset: 0,
+      total: 0,
+      processed: 0,
+    };
+  }
+  if (!hasDatabaseConfigured()) {
+    return {
+      ok: false,
+      error: 'Database is not configured.',
+      done: true,
+      nextOffset: 0,
+      total: 0,
+      processed: 0,
+    };
+  }
+
+  await ensureDbReady();
+  const sql = getSql();
+  const offset = Math.max(0, Math.floor(params.offset ?? 0));
+
+  if (params.step === 'snapshots') {
+    const [leadRows, callRows, attRows, visitRows, invRows] = await Promise.all([
+      sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
+      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+      sql`SELECT * FROM crm_site_visits ORDER BY visit_date DESC, created_at DESC`,
+      sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
+    ]);
+    const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
+    const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
+    const attendance = (attRows as Record<string, unknown>[]).map(mapAttendanceRow);
+    const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
+    const invoices = (invRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
+
+    const callSourceKeys = calls
+      .filter((c) => Boolean(c.recordingUrl))
+      .map((c) => `call:${c.id}:${c.recordingUrl}`);
+    const syncedMap = await resolveSyncedMediaMap(callSourceKeys);
+
+    const todayIst = toIstIsoDate();
+    const snapshots = {
+      date: todayIst,
+      leadsCsv: toCsv(
+        ['ID', 'Name', 'Phone', 'Email', 'Stage', 'Source', 'Owner', 'Trust', 'Follow-Up Date', 'Follow-Up Time', 'Payment Ref', 'Created At'],
+        leads.map((l) => [
+          l.id, l.name, l.phone, l.email || '', l.disposition || l.status || '', l.source,
+          l.assignedAgent, l.trustScore ?? '', l.nextFollowUp?.date || '', l.nextFollowUp?.time || '',
+          l.paymentRef || '', l.createdAt,
+        ])
+      ),
+      callsCsv: toCsv(
+        ['ID', 'Timestamp', 'Customer Name', 'Phone', 'Agent', 'Type', 'Duration (sec)', 'Ring (sec)', 'Stage', 'Note', 'Has Recording', 'Drive Recording Link'],
+        calls.map((c) => [
+          c.id, c.timestamp, c.callerName || '', c.callerNumber, c.agentName, c.callType,
+          c.durationSeconds, c.ringDurationSeconds ?? 0, c.disposition || '', c.note || '',
+          c.hasRecording ? 'Yes' : 'No',
+          c.recordingUrl ? syncedMap.get(`call:${c.id}:${c.recordingUrl}`) || '' : '',
+        ])
+      ),
+      attendanceCsv: toCsv(
+        ['ID', 'Date', 'Employee', 'Check In', 'Check Out', 'Status', 'Auto Out', 'Breaks'],
+        attendance.map((a) => [
+          a.id, a.date, a.userName, a.checkInTime, a.checkOutTime || '',
+          a.isLate ? 'Late' : 'On Time', a.autoCheckedOut ? 'Yes' : 'No', a.breaks.length,
+        ])
+      ),
+      visitsCsv: toCsv(
+        ['ID', 'Visit Date', 'Visit Time', 'Customer', 'Phone', 'Assigned To', 'Status', 'Outcome', 'Notes'],
+        visits.map((v) => [
+          v.id, v.visitDate, v.visitTime, v.customerName, v.customerPhone,
+          v.assignedToName, v.status, v.completionOutcome || '', v.feedbackNotes || '',
+        ])
+      ),
+      invoicesCsv: toCsv(
+        ['ID', 'Created At', 'Customer', 'Phone', 'Amount', 'Payment Ref', 'Status', 'Requested By', 'Uploaded By'],
+        invoices.map((i) => [
+          i.id, i.createdAt, i.customerName, i.customerPhone, i.amountLabel,
+          i.paymentRef || '', i.status, i.requestedByName, i.uploadedBy || '',
+        ])
+      ),
+      fullJson: JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        leads, calls, attendance, visits, invoices,
+      }),
+    };
+
+    const result = await postToAppsScript(config, {
+      action: 'full_backup',
+      leads: [], calls: [], attendance: [], visits: [], invoices: [], mediaQueue: [],
+      snapshots,
+    });
+    if (!result.ok) {
+      await saveCloudBackupConfig({ lastBackupStatus: 'error', lastBackupMessage: result.error });
+      return { ok: false, error: result.error, done: true, nextOffset: 0, total: 1, processed: 0 };
+    }
+    await saveCloudBackupConfig({
+      folderUrl: result.folderUrl,
+      spreadsheetUrl: result.spreadsheetUrl,
+      lastBackupAt: new Date().toISOString(),
+      lastBackupStatus: 'ok',
+      lastBackupMessage: `Saved CSV/JSON snapshots (${leads.length} leads, ${calls.length} calls)`,
+    });
+    return {
+      ok: true,
+      done: true,
+      nextOffset: 1,
+      total: 1,
+      processed: 1,
+      folderUrl: result.folderUrl,
+      spreadsheetUrl: result.spreadsheetUrl,
+      counts: {
+        leads: leads.length,
+        calls: calls.length,
+        attendance: attendance.length,
+        visits: visits.length,
+        invoices: invoices.length,
+      },
+    };
+  }
+
+  if (params.step === 'leads') {
+    const limit = Math.max(1, Math.min(15, params.limit ?? 10));
+    const leadRows = (await sql`SELECT * FROM crm_leads ORDER BY created_at DESC`) as Record<string, unknown>[];
+    const leads = leadRows.map(mapLeadRow);
+    const batch = leads.slice(offset, offset + limit);
+    if (batch.length === 0) {
+      return { ok: true, done: true, nextOffset: leads.length, total: leads.length, processed: 0 };
+    }
+    const result = await postToAppsScript(config, {
+      action: 'full_backup',
+      leads: batch, calls: [], attendance: [], visits: [], invoices: [], mediaQueue: [],
+    });
+    if (!result.ok) {
+      return { ok: false, error: result.error, done: true, nextOffset: offset, total: leads.length, processed: 0 };
+    }
+    const nextOffset = offset + batch.length;
+    const done = nextOffset >= leads.length;
+    await saveCloudBackupConfig({
+      lastBackupAt: new Date().toISOString(),
+      lastBackupStatus: 'ok',
+      lastBackupMessage: `Synced ${nextOffset}/${leads.length} lead folders`,
+    });
+    return { ok: true, done, nextOffset, total: leads.length, processed: batch.length };
+  }
+
+  if (params.step === 'calls') {
+    const limit = Math.max(1, Math.min(40, params.limit ?? 25));
+    const callRows = (await sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`) as Record<string, unknown>[];
+    const calls = callRows.map(mapCallRow);
+    const batch = calls.slice(offset, offset + limit);
+    if (batch.length === 0) {
+      return { ok: true, done: true, nextOffset: calls.length, total: calls.length, processed: 0 };
+    }
+    const syncedMap = await resolveSyncedMediaMap(
+      batch.filter((c) => Boolean(c.recordingUrl)).map((c) => `call:${c.id}:${c.recordingUrl}`)
+    );
+    const result = await postToAppsScript(config, {
+      action: 'full_backup',
+      leads: [],
+      calls: batch.map((c) => ({
+        ...c,
+        driveUrl: c.recordingUrl ? syncedMap.get(`call:${c.id}:${c.recordingUrl}`) || '' : '',
+      })),
+      attendance: [], visits: [], invoices: [], mediaQueue: [],
+    });
+    if (!result.ok) {
+      return { ok: false, error: result.error, done: true, nextOffset: offset, total: calls.length, processed: 0 };
+    }
+    const nextOffset = offset + batch.length;
+    const done = nextOffset >= calls.length;
+    await saveCloudBackupConfig({
+      lastBackupAt: new Date().toISOString(),
+      lastBackupStatus: 'ok',
+      lastBackupMessage: `Synced ${nextOffset}/${calls.length} calls to Sheet`,
+    });
+    return { ok: true, done, nextOffset, total: calls.length, processed: batch.length };
+  }
+
+  if (params.step === 'records') {
+    const limit = Math.max(1, Math.min(35, params.limit ?? 25));
+    const [attRows, visitRows, invRows] = await Promise.all([
+      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+      sql`SELECT * FROM crm_site_visits ORDER BY visit_date DESC, created_at DESC`,
+      sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
+    ]);
+    const attendance = (attRows as Record<string, unknown>[]).map(mapAttendanceRow);
+    const visits = (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow);
+    const invoices = (invRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
+    const total = Math.max(attendance.length, visits.length, invoices.length);
+
+    const attBatch = attendance.slice(offset, offset + limit);
+    const visitBatch = visits.slice(offset, offset + limit);
+    const invBatch = invoices.slice(offset, offset + limit);
+    if (attBatch.length === 0 && visitBatch.length === 0 && invBatch.length === 0) {
+      return { ok: true, done: true, nextOffset: total, total, processed: 0 };
+    }
+    const result = await postToAppsScript(config, {
+      action: 'full_backup',
+      leads: [], calls: [],
+      attendance: attBatch, visits: visitBatch, invoices: invBatch, mediaQueue: [],
+    });
+    if (!result.ok) {
+      return { ok: false, error: result.error, done: true, nextOffset: offset, total, processed: 0 };
+    }
+    const nextOffset = Math.min(total, offset + limit);
+    const done = nextOffset >= total;
+    return {
+      ok: true,
+      done,
+      nextOffset,
+      total,
+      processed: attBatch.length + visitBatch.length + invBatch.length,
+    };
+  }
+
+  // step === 'media'
+  const limit = Math.max(1, Math.min(5, params.limit ?? 3));
+  const [leadRows, callRows, invRows] = await Promise.all([
+    sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
+    sql`SELECT * FROM crm_calls WHERE has_recording = true AND recording_url IS NOT NULL ORDER BY timestamp DESC`,
+    sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
+  ]);
+  const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);
+  const calls = (callRows as Record<string, unknown>[]).map(mapCallRow);
+  const invoices = (invRows as Record<string, unknown>[]).map(mapInvoiceRequestRow);
+
+  const leadsByPhone10 = new Map<string, Lead>();
+  for (const l of leads) {
+    const p10 = normalizePhone10ForDrive(l.phone);
+    if (p10 && !leadsByPhone10.has(p10)) leadsByPhone10.set(p10, l);
+  }
+
+  // Gather descriptors first without signing URLs for already-synced files
+  const allDescriptors: Array<{ sourceKey: string; build: () => Promise<DriveMediaPayload | undefined> }> = [];
+  for (const c of calls) {
+    if (!c.recordingUrl) continue;
+    const matchedLead =
+      (c.leadId ? leads.find((l) => l.id === c.leadId) : undefined) ||
+      leadsByPhone10.get(normalizePhone10ForDrive(c.callerNumber));
+    allDescriptors.push({
+      sourceKey: `call:${c.id}:${c.recordingUrl}`,
+      build: () => buildRecordingMedia(c, matchedLead?.name, matchedLead?.assignedAgent || c.agentName),
+    });
+  }
+  for (const l of leads) {
+    if (!l.paymentScreenshotUrl) continue;
+    allDescriptors.push({
+      sourceKey: `proof:${l.id}:${l.paymentScreenshotUrl}`,
+      build: async () => buildPaymentProofMedia(l),
+    });
+  }
+  for (const inv of invoices) {
+    const matchedLead =
+      (inv.leadId ? leads.find((l) => l.id === inv.leadId) : undefined) ||
+      leadsByPhone10.get(normalizePhone10ForDrive(inv.customerPhone));
+    if (inv.paymentScreenshotUrl) {
+      allDescriptors.push({
+        sourceKey: `proof:${inv.leadId}:${inv.paymentScreenshotUrl}`,
+        build: async () => buildInvoiceMedia(inv, matchedLead?.assignedAgent).proofMedia,
+      });
+    }
+    if (inv.invoiceUrl) {
+      allDescriptors.push({
+        sourceKey: `invoice:${inv.id}:${inv.invoiceUrl}`,
+        build: async () => buildInvoiceMedia(inv, matchedLead?.assignedAgent).invoiceMedia,
+      });
+    }
+  }
+
+  const syncedMap = await resolveSyncedMediaMap(allDescriptors.map((d) => d.sourceKey));
+  const pendingDescriptors = allDescriptors.filter((d) => !syncedMap.has(d.sourceKey));
+  if (pendingDescriptors.length === 0) {
+    await saveCloudBackupConfig({
+      lastBackupAt: new Date().toISOString(),
+      lastBackupStatus: 'ok',
+      lastBackupMessage: `All ${allDescriptors.length} media files synced to Drive`,
+    });
+    return {
+      ok: true,
+      done: true,
+      nextOffset: allDescriptors.length,
+      total: allDescriptors.length,
+      processed: 0,
+      mediaUploaded: 0,
+    };
+  }
+
+  const sliceToBuild = pendingDescriptors.slice(0, limit);
+  const mediaQueue: DriveMediaPayload[] = [];
+  for (const item of sliceToBuild) {
+    const built = await item.build();
+    if (built) mediaQueue.push(built);
+  }
+
+  if (mediaQueue.length === 0) {
+    return {
+      ok: true,
+      done: true,
+      nextOffset: allDescriptors.length,
+      total: allDescriptors.length,
+      processed: 0,
+      mediaUploaded: 0,
+    };
+  }
+
+  const result = await postToAppsScript(config, {
+    action: 'full_backup',
+    leads: [], calls: [], attendance: [], visits: [], invoices: [],
+    mediaQueue,
+  });
+  if (!result.ok) {
+    await saveCloudBackupConfig({ lastBackupStatus: 'error', lastBackupMessage: result.error });
+    return {
+      ok: false,
+      error: result.error,
+      done: true,
+      nextOffset: 0,
+      total: pendingDescriptors.length,
+      processed: 0,
+    };
+  }
+  if (result.syncedMedia && result.syncedMedia.length > 0) {
+    await recordSyncedMedia(result.syncedMedia);
+  }
+  const uploaded = result.syncedMedia?.length ?? 0;
+  const remaining = Math.max(0, pendingDescriptors.length - mediaQueue.length);
+  await saveCloudBackupConfig({
+    lastBackupAt: new Date().toISOString(),
+    lastBackupStatus: 'ok',
+    lastBackupMessage:
+      remaining === 0
+        ? `Backup complete (${leads.length} leads, ${calls.length} calls, ${allDescriptors.length} files)`
+        : `Uploaded ${uploaded} file(s) (${remaining} remaining)`,
+  });
+
+  return {
+    ok: true,
+    done: remaining === 0 || uploaded === 0,
+    nextOffset: allDescriptors.length - remaining,
+    total: allDescriptors.length,
+    processed: mediaQueue.length,
+    mediaUploaded: uploaded,
   };
 }
 

@@ -59,6 +59,7 @@ export default function CloudSyncSettingsView() {
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [backupProgress, setBackupProgress] = useState<{ label: string; pct: number } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
   const [showScriptCode, setShowScriptCode] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -86,11 +87,121 @@ export default function CloudSyncSettingsView() {
     void loadConfig();
   }, []);
 
+  const callBackupStep = async (
+    step: 'snapshots' | 'leads' | 'calls' | 'records' | 'media',
+    offset = 0,
+    limit?: number
+  ) => {
+    const res = await fetch('/api/backup/google-drive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'backup_step', step, offset, limit }),
+    });
+    const data = await res.json();
+    if (data?.config) setConfig(data.config);
+    if (typeof data?.syncedMediaCount === 'number') {
+      setSyncedMediaCount(data.syncedMediaCount);
+    }
+    if (!res.ok || !data?.success || !data?.stepResult?.ok) {
+      throw new Error(data?.error || data?.stepResult?.error || `Step "${step}" failed`);
+    }
+    return data.stepResult as {
+      done: boolean;
+      nextOffset: number;
+      total: number;
+      processed: number;
+      mediaUploaded?: number;
+      counts?: { leads: number; calls: number; attendance: number; visits: number; invoices: number };
+    };
+  };
+
   const handleAction = async (action: 'save' | 'test' | 'backup_now') => {
     setBanner(null);
     if (action === 'save') setIsSaving(true);
     if (action === 'test') setIsTesting(true);
-    if (action === 'backup_now') setIsBackingUp(true);
+    if (action === 'backup_now') {
+      setIsBackingUp(true);
+      try {
+        // Save any unsaved form edits first
+        await fetch('/api/backup/google-drive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save',
+            folderId: config.folderId,
+            webhookUrl: config.webhookUrl,
+            liveSyncEnabled: config.liveSyncEnabled,
+            autoSnapshotEnabled: config.autoSnapshotEnabled,
+          }),
+        });
+
+        setBackupProgress({ label: '1/5 Uploading Snapshots (CSV & JSON)...', pct: 10 });
+        const snapRes = await callBackupStep('snapshots', 0);
+        const counts = snapRes.counts || { leads: 0, calls: 0, attendance: 0, visits: 0, invoices: 0 };
+
+        let offset = 0;
+        let done = false;
+        while (!done) {
+          const r = await callBackupStep('leads', offset, 10);
+          offset = r.nextOffset;
+          done = r.done;
+          const pct = r.total > 0 ? 15 + Math.round((offset / r.total) * 25) : 40;
+          setBackupProgress({
+            label: `2/5 Creating Employee & Lead Folders (${offset}/${r.total})...`,
+            pct,
+          });
+        }
+
+        offset = 0;
+        done = false;
+        while (!done) {
+          const r = await callBackupStep('calls', offset, 25);
+          offset = r.nextOffset;
+          done = r.done;
+          const pct = r.total > 0 ? 40 + Math.round((offset / r.total) * 25) : 65;
+          setBackupProgress({
+            label: `3/5 Syncing Call Logs to Sheet (${offset}/${r.total})...`,
+            pct,
+          });
+        }
+
+        offset = 0;
+        done = false;
+        while (!done) {
+          const r = await callBackupStep('records', offset, 25);
+          offset = r.nextOffset;
+          done = r.done;
+          setBackupProgress({ label: '4/5 Syncing Attendance, Visits & Invoices...', pct: 75 });
+        }
+
+        let totalMediaUploaded = 0;
+        done = false;
+        let safetyLoops = 0;
+        while (!done && safetyLoops < 12) {
+          safetyLoops += 1;
+          const r = await callBackupStep('media', 0, 3);
+          totalMediaUploaded += r.mediaUploaded || 0;
+          done = r.done;
+          const pct = r.total > 0 ? 78 + Math.round((r.nextOffset / r.total) * 22) : 100;
+          setBackupProgress({
+            label: `5/5 Mirroring Audio, Proofs & PDFs (${r.nextOffset}/${r.total})...`,
+            pct: Math.min(100, pct),
+          });
+        }
+
+        setBanner({
+          type: 'ok',
+          text: `Backup complete: ${counts.leads} leads, ${counts.calls} calls, ${counts.attendance} attendance, ${totalMediaUploaded} new media file(s) saved to Drive.`,
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Backup step failed.';
+        setBanner({ type: 'err', text: msg });
+      } finally {
+        setIsBackingUp(false);
+        setBackupProgress(null);
+      }
+      return;
+    }
 
     try {
       const res = await fetch('/api/backup/google-drive', {
@@ -120,24 +231,12 @@ export default function CloudSyncSettingsView() {
           type: 'ok',
           text: `Connected! "${data?.result?.folderName || 'HOAS CRM Backups'}" & Live Google Sheet are ready.`,
         });
-      } else if (action === 'backup_now') {
-        const s = data?.summary;
-        if (s) {
-          setSyncedMediaCount((prev) => prev + Number(s.mediaUploaded || 0));
-          setBanner({
-            type: 'ok',
-            text: `Backup complete: ${s.leads} leads, ${s.calls} calls, ${s.attendance} attendance, ${s.mediaUploaded} new file(s) uploaded.`,
-          });
-        } else {
-          setBanner({ type: 'ok', text: 'Full Google Drive backup completed!' });
-        }
       }
     } catch {
       setBanner({ type: 'err', text: 'Network error communicating with backup API.' });
     } finally {
       setIsSaving(false);
       setIsTesting(false);
-      setIsBackingUp(false);
     }
   };
 
@@ -187,8 +286,8 @@ export default function CloudSyncSettingsView() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch text-xs">
-          <div className="md:col-span-4 bg-white/10 border border-white/10 rounded-2xl p-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center text-xs">
+          <div className="lg:col-span-4 bg-white/10 border border-white/10 rounded-2xl p-3">
             <div className="text-[10px] text-blue-200 font-semibold uppercase">Last Synced</div>
             <div className="font-bold text-white text-sm mt-0.5 truncate">
               {loading ? 'Loading...' : fmtBackupTime(config.lastBackupAt)}
@@ -199,24 +298,24 @@ export default function CloudSyncSettingsView() {
               </div>
             )}
           </div>
-          <div className="md:col-span-3 bg-white/10 border border-white/10 rounded-2xl p-3">
+          <div className="lg:col-span-2 bg-white/10 border border-white/10 rounded-2xl p-3">
             <div className="text-[10px] text-blue-200 font-semibold uppercase">Files in Drive</div>
             <div className="font-extrabold text-white text-base mt-0.5 tabular-nums">
               {syncedMediaCount} <span className="text-xs font-semibold text-blue-200">Media</span>
             </div>
             <div className="text-[11px] text-blue-200 truncate mt-0.5">
-              Recordings · Proofs · Invoices
+              Audio · PDFs
             </div>
           </div>
-          <div className="md:col-span-5 flex flex-wrap items-center gap-2 md:justify-end">
+          <div className="lg:col-span-6 flex flex-wrap sm:flex-nowrap items-center gap-2 lg:justify-end">
             <button
               type="button"
               disabled={!isConfigured || isBackingUp || isTesting}
               onClick={() => handleAction('backup_now')}
-              className="flex-1 md:flex-initial min-w-[180px] py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
+              className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-              <span>{isBackingUp ? 'Backing Up to Drive...' : 'Backup Now (Full + Media)'}</span>
+              <span>{isBackingUp ? 'Backing Up...' : 'Backup Now'}</span>
             </button>
 
             {config.folderUrl && (
@@ -224,7 +323,7 @@ export default function CloudSyncSettingsView() {
                 href={config.folderUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="py-2.5 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-blue-200" />
                 <span>Drive Folder</span>
@@ -237,7 +336,7 @@ export default function CloudSyncSettingsView() {
                 href={config.spreadsheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="py-2.5 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
                 <span>Live Sheet</span>
@@ -246,6 +345,21 @@ export default function CloudSyncSettingsView() {
             )}
           </div>
         </div>
+
+        {backupProgress && (
+          <div className="bg-white/10 border border-white/15 rounded-2xl px-3.5 py-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-blue-100">
+              <span>{backupProgress.label}</span>
+              <span className="tabular-nums">{backupProgress.pct}%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 rounded-full transition-all duration-300"
+                style={{ width: `${backupProgress.pct}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {banner && (
@@ -266,9 +380,9 @@ export default function CloudSyncSettingsView() {
       )}
 
       {/* Standard 2-Column Full-Page Body on Desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
       {/* Connection Form Card */}
-      <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+      <div className="lg:col-span-6 h-full bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-sm font-extrabold text-slate-900">1. Drive Folder &amp; Script Connection</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -389,7 +503,7 @@ export default function CloudSyncSettingsView() {
       </div>
 
       {/* 2-Minute Setup Guide + Copyable Script */}
-      <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
+      <div className="lg:col-span-6 h-full bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">2. Google Apps Script (Copy Once)</h3>
