@@ -14,18 +14,29 @@ import {
   Share2,
   Users,
   CheckCircle,
+  FileText,
 } from 'lucide-react';
-import { CallLog, CRMUser, Lead } from '@/types/crm';
+import { AttendanceRecord, CallLog, CRMUser, Lead, SiteVisit } from '@/types/crm';
 import { formatDuration } from '@/lib/utils';
 import { computeEmployeeReports, isConnectedCall } from '@/lib/employeeStats';
-import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
+import {
+  computeRangeTargetDays,
+  DATE_OPTIONS,
+  DateRangeKey,
+  filterCallsByDateRange,
+  getIstNowParts,
+  toIstIsoDate,
+} from '@/lib/dateFilter';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
+import CustomSelect from '@/components/CustomSelect';
 import UserAvatar from '@/components/UserAvatar';
 
 interface AnalyticsViewProps {
   calls: CallLog[];
   leads: Lead[];
   users: CRMUser[];
+  attendanceRecords?: AttendanceRecord[];
+  siteVisits?: SiteVisit[];
   dateRange: DateRangeKey;
   onChangeDateRange: (r: DateRangeKey) => void;
   customFrom: string;
@@ -33,19 +44,78 @@ interface AnalyticsViewProps {
   onViewEmployeeCalls?: (employeeName: string) => void;
 }
 
+const STATEMENT_RANGE_SHORT: Record<DateRangeKey, string> = {
+  today: 'Today',
+  yesterday: 'Yest.',
+  week: 'Last 7d',
+  month: 'Last 30d',
+  last_month: 'Last Mo.',
+  all_time: 'All Time',
+  custom: 'Custom',
+};
+
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function fmtStatementDateShort(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+  });
+}
+
+function fmtStatementPeriodLabel(datesDesc: string[]): string {
+  if (datesDesc.length === 0) return 'No Dates';
+  if (datesDesc.length === 1) return fmtStatementDateShort(datesDesc[0]);
+  const newest = datesDesc[0];
+  const oldest = datesDesc[datesDesc.length - 1];
+  return `${fmtStatementDateShort(oldest)} – ${fmtStatementDateShort(newest)}`;
+}
+
+function fmtShiftCompact(iso?: string): string {
+  if (!iso) return 'Working';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d
+    .toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .replace(' am', 'a')
+    .replace(' pm', 'p')
+    .replace(' AM', 'a')
+    .replace(' PM', 'p');
+}
+
 export default function AnalyticsView({
   calls,
   leads,
   users,
+  attendanceRecords = [],
+  siteVisits = [],
   dateRange,
   onChangeDateRange,
   customFrom,
   customTo,
   onViewEmployeeCalls,
 }: AnalyticsViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'summary' | 'recordings'>('employees');
+  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings'>('employees');
   const [isGraphViewOpen, setIsGraphViewOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+
+  const nonAdminUsers = users.filter((u) => u.role !== 'admin' && u.isActive);
+  const [statementAgentId, setStatementAgentId] = useState<string>(() => nonAdminUsers[0]?.id || 'all');
+  const [statementRange, setStatementRange] = useState<DateRangeKey>('week');
+  const [stmtCustomFrom, setStmtCustomFrom] = useState<string>(customFrom);
+  const [stmtCustomTo, setStmtCustomTo] = useState<string>(customTo);
 
   const rangeCalls = filterCallsByDateRange(calls, dateRange, customFrom, customTo);
   const activeRangeLabel = DATE_OPTIONS.find((o) => o.id === dateRange)?.label ?? 'Today';
@@ -72,6 +142,131 @@ export default function AnalyticsView({
   );
 
   const recordedCalls = rangeCalls.filter((c) => c.hasRecording && c.recordingUrl);
+
+  // Build daily Statement rows for selected employee (or All Staff) & period
+  const selectedStatementUser =
+    statementAgentId !== 'all' ? users.find((u) => u.id === statementAgentId) : undefined;
+  const statementDatesDesc: string[] = (() => {
+    const { iso: todayIso, year, month } = getIstNowParts(new Date());
+    if (statementRange === 'today') return [todayIso];
+    if (statementRange === 'yesterday') return [shiftIsoDate(todayIso, -1)];
+    if (statementRange === 'week') {
+      return Array.from({ length: 7 }, (_, i) => shiftIsoDate(todayIso, -i));
+    }
+    if (statementRange === 'month') {
+      return Array.from({ length: 30 }, (_, i) => shiftIsoDate(todayIso, -i));
+    }
+    if (statementRange === 'last_month') {
+      const prevYear = month === 1 ? year - 1 : year;
+      const prevMonth = month === 1 ? 12 : month - 1;
+      const daysInPrev = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+      return Array.from({ length: daysInPrev }, (_, i) => {
+        const d = daysInPrev - i;
+        return `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      });
+    }
+    if (statementRange === 'custom') {
+      const a = stmtCustomFrom || todayIso;
+      const b = stmtCustomTo || todayIso;
+      const startIso = a <= b ? a : b;
+      const endIso = a <= b ? b : a;
+      const list: string[] = [];
+      let cur = endIso;
+      for (let i = 0; i < 90; i++) {
+        list.push(cur);
+        if (cur <= startIso) break;
+        cur = shiftIsoDate(cur, -1);
+      }
+      return list;
+    }
+    // all_time: all distinct IST dates present in calls + attendance + today
+    const dateSet = new Set<string>([todayIso]);
+    for (const c of calls) {
+      dateSet.add(toIstIsoDate(new Date(c.timestamp)));
+    }
+    for (const a of attendanceRecords) {
+      if (a.date) dateSet.add(a.date);
+    }
+    return Array.from(dateSet).sort((a, b) => b.localeCompare(a));
+  })();
+
+  const statementDateSet = new Set(statementDatesDesc);
+  const statementRows = statementDatesDesc.map((dayIso) => {
+    const matchesAgent = (id?: string, name?: string) => {
+      if (!selectedStatementUser) return true;
+      const lower = selectedStatementUser.name.trim().toLowerCase();
+      return (
+        (id && id === selectedStatementUser.id) ||
+        (name && name.trim().toLowerCase() === lower)
+      );
+    };
+
+    const dayCalls = calls.filter(
+      (c) => toIstIsoDate(new Date(c.timestamp)) === dayIso && matchesAgent(c.agentId, c.agentName)
+    );
+    let connected = 0;
+    let talkSeconds = 0;
+    let paid = 0;
+    let callVisits = 0;
+    for (const c of dayCalls) {
+      talkSeconds += c.durationSeconds || 0;
+      if (isConnectedCall(c)) connected += 1;
+      if (c.disposition === 'closed_won') paid += 1;
+      if (c.disposition === 'site_visit_scheduled') callVisits += 1;
+    }
+    const assignedDayVisits = siteVisits.filter(
+      (v) =>
+        v.visitDate === dayIso &&
+        v.status !== 'cancelled' &&
+        matchesAgent(v.assignedToId, v.assignedToName)
+    ).length;
+    const visits = assignedDayVisits > 0 ? assignedDayVisits : callVisits;
+
+    const att = selectedStatementUser
+      ? attendanceRecords.find(
+          (r) =>
+            r.date === dayIso &&
+            (r.userId === selectedStatementUser.id ||
+              r.userName.trim().toLowerCase() === selectedStatementUser.name.trim().toLowerCase())
+        )
+      : undefined;
+
+    return {
+      date: dayIso,
+      totalCalls: dayCalls.length,
+      connected,
+      talkSeconds,
+      visits,
+      paid,
+      attendance: att,
+    };
+  });
+
+  const statementTotals = statementRows.reduce(
+    (acc, r) => ({
+      calls: acc.calls + r.totalCalls,
+      connected: acc.connected + r.connected,
+      talkSeconds: acc.talkSeconds + r.talkSeconds,
+      visits: acc.visits + r.visits,
+      paid: acc.paid + r.paid,
+      presentDays: acc.presentDays + (r.attendance ? 1 : 0),
+    }),
+    { calls: 0, connected: 0, talkSeconds: 0, visits: 0, paid: 0, presentDays: 0 }
+  );
+  const statementAgentOptions = [
+    { value: 'all', label: 'All Staff' },
+    ...nonAdminUsers.map((u) => ({ value: u.id, label: u.name })),
+  ];
+  const statementRangeOptions = DATE_OPTIONS.map((o) => ({
+    value: o.id,
+    label: o.label,
+  }));
+  const statementAgentShortLabel = selectedStatementUser
+    ? selectedStatementUser.name.split(' ')[0]
+    : 'All Staff';
+  const statementRangeShortLabel = STATEMENT_RANGE_SHORT[statementRange] || 'Last 7d';
+  const statementPeriodSubtitle =
+    statementDateSet.size > 0 ? fmtStatementPeriodLabel(statementDatesDesc) : 'No Dates';
 
   const handleExportCsv = () => {
     const headers = [
@@ -260,8 +455,8 @@ export default function AnalyticsView({
         </div>
 
         {/* Sub-Tabs */}
-        <div className="flex justify-center border-b border-slate-100 mb-4">
-          <div className="flex gap-6 text-xs font-semibold">
+        <div className="flex justify-start sm:justify-center border-b border-slate-100 mb-4 overflow-x-auto">
+          <div className="flex gap-4 sm:gap-6 text-xs font-semibold whitespace-nowrap px-1">
             <button
               type="button"
               onClick={() => setActiveSubTab('employees')}
@@ -272,6 +467,20 @@ export default function AnalyticsView({
               <Users className="w-3.5 h-3.5" />
               <span>Employee Report ({agentStats.length})</span>
               {activeSubTab === 'employees' && (
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('statement')}
+              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${
+                activeSubTab === 'statement' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Statement</span>
+              {activeSubTab === 'statement' && (
                 <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
               )}
             </button>
@@ -411,7 +620,262 @@ export default function AnalyticsView({
           </div>
         )}
 
-        {/* Tab 2: 4 Call Summary KPI Cards */}
+        {/* Tab 2: Bank-Style Day-by-Day Employee Performance Statement */}
+        {activeSubTab === 'statement' && (
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs">
+            {/* Navy Statement Header */}
+            <div className="bg-[#0B1B3D] text-white rounded-t-2xl p-3.5 sm:p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-blue-200 font-bold uppercase tracking-wider">
+                    Performance Statement
+                  </div>
+                  <div className="text-xs sm:text-sm font-extrabold truncate mt-0.5">
+                    {statementPeriodSubtitle}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 w-[164px] shrink-0">
+                  <CustomSelect
+                    value={statementAgentId}
+                    options={statementAgentOptions}
+                    onChange={(val) => setStatementAgentId(val)}
+                    ariaLabel="Select Employee"
+                    menuTitle="Select Employee"
+                    menuAlign="right"
+                    menuWidthClass="w-44"
+                    buttonLabel={statementAgentShortLabel}
+                    buttonClassName="box-border w-full h-6 px-2 rounded-md bg-white text-[#0B1B3D] text-[11px] font-bold leading-none flex items-center justify-between gap-1 cursor-pointer"
+                  />
+                  <CustomSelect
+                    value={statementRange}
+                    options={statementRangeOptions}
+                    onChange={(val) => setStatementRange(val as DateRangeKey)}
+                    ariaLabel="Select Period"
+                    menuTitle="Statement Period"
+                    menuAlign="right"
+                    menuWidthClass="w-44"
+                    buttonLabel={statementRangeShortLabel}
+                    buttonClassName="box-border w-full h-6 px-2 rounded-md bg-white text-[#0B1B3D] text-[11px] font-bold leading-none flex items-center justify-between gap-1 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {statementRange === 'custom' && (
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <input
+                    type="date"
+                    value={stmtCustomFrom}
+                    onChange={(e) => setStmtCustomFrom(e.target.value)}
+                    className="h-7 rounded-lg bg-white/15 border border-white/25 px-2 text-[11px] font-bold text-white focus:outline-none"
+                  />
+                  <input
+                    type="date"
+                    value={stmtCustomTo}
+                    onChange={(e) => setStmtCustomTo(e.target.value)}
+                    className="h-7 rounded-lg bg-white/15 border border-white/25 px-2 text-[11px] font-bold text-white focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-4 gap-1 text-center bg-white/10 rounded-xl py-2 px-1 text-xs">
+                <div>
+                  <div className="font-extrabold tabular-nums">{statementTotals.calls}</div>
+                  <div className="text-[10px] text-blue-200 font-semibold">Calls</div>
+                </div>
+                <div>
+                  <div className="font-extrabold text-emerald-300 tabular-nums">
+                    {statementTotals.connected}
+                  </div>
+                  <div className="text-[10px] text-blue-200 font-semibold">Conn</div>
+                </div>
+                <div>
+                  <div className="font-extrabold tabular-nums">
+                    {formatDuration(statementTotals.talkSeconds)}
+                  </div>
+                  <div className="text-[10px] text-blue-200 font-semibold">Talk</div>
+                </div>
+                <div>
+                  <div className="font-extrabold text-amber-300 tabular-nums">
+                    {statementTotals.visits} · {statementTotals.paid}
+                  </div>
+                  <div className="text-[10px] text-blue-200 font-semibold">Visits · Paid</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Statement Ledger Table */}
+            <div className="p-2.5 sm:p-3.5 overflow-x-auto">
+              {selectedStatementUser ? (
+                <table className="w-full text-[11px] sm:text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-400 uppercase text-left text-[10px]">
+                      <th className="py-1.5 font-bold">Date</th>
+                      <th className="py-1.5 font-bold">Shift (In–Out)</th>
+                      <th className="py-1.5 font-bold text-right">Calls / Conn</th>
+                      <th className="py-1.5 font-bold text-right">Talk</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono">
+                    {statementRows.map((row, idx) => {
+                      const hasOutcome = row.visits > 0 || row.paid > 0;
+                      const shiftText = row.attendance
+                        ? `${fmtShiftCompact(row.attendance.checkInTime)}–${
+                            row.attendance.checkOutTime
+                              ? fmtShiftCompact(row.attendance.checkOutTime)
+                              : 'On'
+                          }`
+                        : 'Absent';
+                      return (
+                        <tr
+                          key={row.date}
+                          className={
+                            idx === 0
+                              ? 'bg-blue-50/40'
+                              : idx % 2 === 1
+                              ? 'bg-white'
+                              : 'bg-slate-50/70'
+                          }
+                        >
+                          <td className="py-2 pr-2 font-sans align-top">
+                            <div className="font-bold text-slate-900 whitespace-nowrap">
+                              {fmtStatementDateShort(row.date)}
+                            </div>
+                            {hasOutcome && (
+                              <div className="text-[10px] font-semibold text-violet-700 whitespace-nowrap">
+                                {row.visits > 0 ? `${row.visits} Visits` : ''}
+                                {row.visits > 0 && row.paid > 0 ? ' · ' : ''}
+                                {row.paid > 0 ? (
+                                  <span className="text-emerald-700">{row.paid} Paid</span>
+                                ) : null}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2 pr-2 align-top whitespace-nowrap">
+                            {row.attendance ? (
+                              <div className="inline-flex items-center gap-1">
+                                <span
+                                  className={
+                                    row.attendance.isLate
+                                      ? 'font-semibold text-amber-700'
+                                      : 'font-semibold text-slate-700'
+                                  }
+                                >
+                                  {shiftText}
+                                </span>
+                                {row.attendance.autoCheckedOut && (
+                                  <span className="font-sans text-[9px] font-bold px-1 rounded bg-indigo-50 text-indigo-700">
+                                    Auto
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="font-sans font-semibold text-slate-400">Absent</span>
+                            )}
+                          </td>
+                          <td className="py-2 text-right font-bold tabular-nums align-top whitespace-nowrap">
+                            <span className={row.totalCalls === 0 ? 'text-slate-400' : 'text-slate-900'}>
+                              {row.totalCalls}
+                            </span>{' '}
+                            /{' '}
+                            <span className={row.connected === 0 ? 'text-slate-400' : 'text-emerald-700'}>
+                              {row.connected}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-2 text-right tabular-nums align-top whitespace-nowrap ${
+                              row.talkSeconds === 0 ? 'text-slate-400' : 'text-slate-700'
+                            }`}
+                          >
+                            {formatDuration(row.talkSeconds)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[#0B1B3D] bg-slate-50 font-mono font-extrabold text-[#0B1B3D]">
+                      <td className="py-2 font-sans">TOTAL</td>
+                      <td className="py-2 font-sans">
+                        {statementTotals.presentDays}/{statementRows.length} Days
+                      </td>
+                      <td className="py-2 text-right tabular-nums whitespace-nowrap">
+                        {statementTotals.calls} /{' '}
+                        <span className="text-emerald-700">{statementTotals.connected}</span>
+                      </td>
+                      <td className="py-2 text-right tabular-nums whitespace-nowrap">
+                        {formatDuration(statementTotals.talkSeconds)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              ) : (
+                <table className="w-full text-[11px] sm:text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-400 uppercase text-left text-[10px]">
+                      <th className="py-1.5 font-bold">Date</th>
+                      <th className="py-1.5 font-bold text-right">Calls</th>
+                      <th className="py-1.5 font-bold text-right">Conn</th>
+                      <th className="py-1.5 font-bold text-right">Talk</th>
+                      <th className="py-1.5 font-bold text-right">Visits</th>
+                      <th className="py-1.5 font-bold text-right">Paid</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono">
+                    {statementRows.map((row, idx) => (
+                      <tr
+                        key={row.date}
+                        className={
+                          idx === 0
+                            ? 'bg-blue-50/40'
+                            : idx % 2 === 1
+                            ? 'bg-white'
+                            : 'bg-slate-50/70'
+                        }
+                      >
+                        <td className="py-2 font-sans font-bold text-slate-900 whitespace-nowrap">
+                          {fmtStatementDateShort(row.date)}
+                        </td>
+                        <td className="py-2 text-right font-bold tabular-nums">{row.totalCalls}</td>
+                        <td className="py-2 text-right font-bold text-emerald-700 tabular-nums">
+                          {row.connected}
+                        </td>
+                        <td className="py-2 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                          {formatDuration(row.talkSeconds)}
+                        </td>
+                        <td className="py-2 text-right font-semibold text-violet-700 tabular-nums">
+                          {row.visits}
+                        </td>
+                        <td className="py-2 text-right font-bold text-emerald-700 tabular-nums">
+                          {row.paid}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[#0B1B3D] bg-slate-50 font-mono font-extrabold text-[#0B1B3D]">
+                      <td className="py-2 font-sans">TOTAL</td>
+                      <td className="py-2 text-right tabular-nums">{statementTotals.calls}</td>
+                      <td className="py-2 text-right text-emerald-700 tabular-nums">
+                        {statementTotals.connected}
+                      </td>
+                      <td className="py-2 text-right tabular-nums whitespace-nowrap">
+                        {formatDuration(statementTotals.talkSeconds)}
+                      </td>
+                      <td className="py-2 text-right text-violet-700 tabular-nums">
+                        {statementTotals.visits}
+                      </td>
+                      <td className="py-2 text-right text-emerald-700 tabular-nums">
+                        {statementTotals.paid}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: 4 Call Summary KPI Cards */}
         {activeSubTab === 'summary' && (
           <div className="grid grid-cols-2 gap-3 sm:gap-3.5">
             <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs flex flex-col justify-between">

@@ -2985,6 +2985,8 @@ export default function HomePage() {
             calls={analyticsCalls}
             leads={analyticsLeads}
             users={analyticsTeamUsers}
+            attendanceRecords={attendanceRecords}
+            siteVisits={siteVisits}
             dateRange={dateRange}
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
