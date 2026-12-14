@@ -1061,7 +1061,7 @@ export async function runGoogleDriveBackupStep(params: {
   }
 
   // step === 'media'
-  const limit = Math.max(1, Math.min(5, params.limit ?? 3));
+  const limit = Math.max(1, Math.min(6, params.limit ?? 5));
   const [leadRows, callRows, invRows] = await Promise.all([
     sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
     sql`SELECT * FROM crm_calls WHERE has_recording = true AND recording_url IS NOT NULL ORDER BY timestamp DESC`,
@@ -1116,7 +1116,7 @@ export async function runGoogleDriveBackupStep(params: {
 
   const syncedMap = await resolveSyncedMediaMap(allDescriptors.map((d) => d.sourceKey));
   const pendingDescriptors = allDescriptors.filter((d) => !syncedMap.has(d.sourceKey));
-  if (pendingDescriptors.length === 0) {
+  if (pendingDescriptors.length === 0 || offset >= pendingDescriptors.length) {
     await saveCloudBackupConfig({
       lastBackupAt: new Date().toISOString(),
       lastBackupStatus: 'ok',
@@ -1132,7 +1132,7 @@ export async function runGoogleDriveBackupStep(params: {
     };
   }
 
-  const sliceToBuild = pendingDescriptors.slice(0, limit);
+  const sliceToBuild = pendingDescriptors.slice(offset, offset + limit);
   const mediaQueue: DriveMediaPayload[] = [];
   for (const item of sliceToBuild) {
     const built = await item.build();
@@ -1140,10 +1140,11 @@ export async function runGoogleDriveBackupStep(params: {
   }
 
   if (mediaQueue.length === 0) {
+    const nextSkipOffset = offset + sliceToBuild.length;
     return {
       ok: true,
-      done: true,
-      nextOffset: allDescriptors.length,
+      done: nextSkipOffset >= pendingDescriptors.length,
+      nextOffset: nextSkipOffset,
       total: allDescriptors.length,
       processed: 0,
       mediaUploaded: 0,
@@ -1161,8 +1162,8 @@ export async function runGoogleDriveBackupStep(params: {
       ok: false,
       error: result.error,
       done: true,
-      nextOffset: 0,
-      total: pendingDescriptors.length,
+      nextOffset: offset,
+      total: allDescriptors.length,
       processed: 0,
     };
   }
@@ -1170,22 +1171,25 @@ export async function runGoogleDriveBackupStep(params: {
     await recordSyncedMedia(result.syncedMedia);
   }
   const uploaded = result.syncedMedia?.length ?? 0;
-  const remaining = Math.max(0, pendingDescriptors.length - mediaQueue.length);
+  const skippedInSlice = Math.max(0, sliceToBuild.length - uploaded);
+  const nextSkipOffset = offset + skippedInSlice;
+  const remainingAfter = Math.max(0, pendingDescriptors.length - uploaded);
+  const done = remainingAfter === 0 || nextSkipOffset >= Math.max(0, pendingDescriptors.length - uploaded);
   await saveCloudBackupConfig({
     lastBackupAt: new Date().toISOString(),
     lastBackupStatus: 'ok',
     lastBackupMessage:
-      remaining === 0
+      remainingAfter === 0
         ? `Backup complete (${leads.length} leads, ${calls.length} calls, ${allDescriptors.length} files)`
-        : `Uploaded ${uploaded} file(s) (${remaining} remaining)`,
+        : `Synced ${allDescriptors.length - remainingAfter}/${allDescriptors.length} media (${remainingAfter} left)`,
   });
 
   return {
     ok: true,
-    done: remaining === 0 || uploaded === 0,
-    nextOffset: allDescriptors.length - remaining,
+    done,
+    nextOffset: nextSkipOffset,
     total: allDescriptors.length,
-    processed: mediaQueue.length,
+    processed: sliceToBuild.length,
     mediaUploaded: uploaded,
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   HardDrive,
   RefreshCw,
@@ -15,6 +15,8 @@ import {
   Zap,
   Save,
   PlugZap,
+  Mic,
+  Square,
 } from 'lucide-react';
 
 interface BackupConfigState {
@@ -55,6 +57,8 @@ export default function CloudSyncSettingsView() {
   });
   const [appsScriptCode, setAppsScriptCode] = useState('');
   const [syncedMediaCount, setSyncedMediaCount] = useState(0);
+  const [totalMediaCount, setTotalMediaCount] = useState(0);
+  const stopSyncRef = useRef(false);
 
 interface BackupResumeState {
   step: 'leads' | 'calls' | 'records' | 'media';
@@ -82,6 +86,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
         setConfig(data.config);
         setAppsScriptCode(data.appsScriptCode || '');
         setSyncedMediaCount(Number(data.syncedMediaCount || 0));
+        setTotalMediaCount(Number(data.totalMediaCount || 0));
       } else if (data?.error) {
         setBanner({ type: 'err', text: data.error });
       }
@@ -138,6 +143,9 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
     if (typeof data?.syncedMediaCount === 'number') {
       setSyncedMediaCount(data.syncedMediaCount);
     }
+    if (typeof data?.totalMediaCount === 'number') {
+      setTotalMediaCount(data.totalMediaCount);
+    }
     const stepResult = data?.stepResult as
       | {
           ok?: boolean;
@@ -159,6 +167,41 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
     return stepResult;
   };
 
+  const runMediaBatches = async (
+    maxLoops: number,
+    basePct: number,
+    labelPrefix: string,
+    onProgressCount?: (count: number) => void
+  ) => {
+    let mediaOffset = 0;
+    let totalUploaded = 0;
+    let mediaDone = false;
+    let safetyLoops = 0;
+    const startSynced = syncedMediaCount;
+
+    while (!mediaDone && !stopSyncRef.current && safetyLoops < maxLoops) {
+      safetyLoops += 1;
+      const r = await callBackupStep('media', mediaOffset, 5);
+      mediaOffset = r.nextOffset;
+      totalUploaded += r.mediaUploaded || 0;
+      onProgressCount?.(totalUploaded);
+      mediaDone = r.done;
+      const completed = Math.min(r.total, startSynced + totalUploaded);
+      const ratio = r.total > 0 ? completed / r.total : 1;
+      const pct = Math.min(
+        100,
+        Math.max(basePct > 0 ? basePct : 5, basePct + Math.round(ratio * (100 - basePct)))
+      );
+      setBackupProgress({
+        label: `${labelPrefix} (${completed}/${r.total})...`,
+        pct,
+      });
+      if (r.processed === 0 && !r.done) break;
+    }
+
+    return totalUploaded;
+  };
+
   const handleAction = async (
     action: 'save' | 'test' | 'backup_now',
     options?: { fresh?: boolean }
@@ -167,6 +210,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
     if (action === 'save') setIsSaving(true);
     if (action === 'test') setIsTesting(true);
     if (action === 'backup_now') {
+      stopSyncRef.current = false;
       setIsBackingUp(true);
       const startFrom = options?.fresh ? null : resumePoint;
       if (options?.fresh) persistResume(null);
@@ -241,26 +285,18 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
           }
         }
 
-        let totalMediaUploaded = 0;
-        let mediaDone = false;
-        let safetyLoops = 0;
-        while (!mediaDone && safetyLoops < 12) {
-          safetyLoops += 1;
-          persistResume({ step: 'media', offset: 0 });
-          const r = await callBackupStep('media', 0, 3);
-          totalMediaUploaded += r.mediaUploaded || 0;
-          mediaDone = r.done;
-          const pct = r.total > 0 ? 78 + Math.round((r.nextOffset / r.total) * 22) : 100;
-          setBackupProgress({
-            label: `5/5 Mirroring Audio, Proofs & PDFs (${r.nextOffset}/${r.total})...`,
-            pct: Math.min(100, pct),
-          });
-        }
+        const totalMediaUploaded = await runMediaBatches(
+          12,
+          78,
+          '5/5 Mirroring Audio, Proofs & PDFs'
+        );
 
         persistResume(null);
         setBanner({
           type: 'ok',
-          text: `Backup complete! Synced Employee Folders, Sheet & ${totalMediaUploaded} new media file(s) to Google Drive.`,
+          text: stopSyncRef.current
+            ? `Backup paused after ${totalMediaUploaded} new media file(s).`
+            : `Backup complete! Synced Employee Folders, Sheet & ${totalMediaUploaded} new media file(s) to Google Drive.`,
         });
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Backup step failed.';
@@ -306,6 +342,36 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
     } finally {
       setIsSaving(false);
       setIsTesting(false);
+    }
+  };
+
+  const handleSyncMediaQueue = async () => {
+    setBanner(null);
+    stopSyncRef.current = false;
+    setIsBackingUp(true);
+    let totalUploaded = 0;
+
+    try {
+      totalUploaded = await runMediaBatches(
+        350,
+        0,
+        'Mirroring Call Recordings & PDFs',
+        (count) => {
+          totalUploaded = count;
+        }
+      );
+      setBanner({
+        type: 'ok',
+        text: stopSyncRef.current
+          ? `Paused audio sync after uploading ${totalUploaded} file(s). Click Sync Audio anytime to continue.`
+          : `Audio & media sync complete! Uploaded ${totalUploaded} new file(s) into Employee → Customer folders.`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Media sync stopped.';
+      setBanner({ type: 'err', text: `${msg} (${totalUploaded} uploaded before pause)` });
+    } finally {
+      setIsBackingUp(false);
+      setBackupProgress(null);
     }
   };
 
@@ -370,38 +436,68 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
           <div className="lg:col-span-2 bg-white/10 border border-white/10 rounded-2xl p-3">
             <div className="text-[10px] text-blue-200 font-semibold uppercase">Files in Drive</div>
             <div className="font-extrabold text-white text-base mt-0.5 tabular-nums">
-              {syncedMediaCount} <span className="text-xs font-semibold text-blue-200">Media</span>
+              {syncedMediaCount}
+              {totalMediaCount > 0 ? (
+                <span className="text-xs font-semibold text-blue-200"> / {totalMediaCount}</span>
+              ) : (
+                <span className="text-xs font-semibold text-blue-200"> Media</span>
+              )}
             </div>
             <div className="text-[11px] text-blue-200 truncate mt-0.5">
-              Audio · PDFs
+              {totalMediaCount > syncedMediaCount
+                ? `${totalMediaCount - syncedMediaCount} audio/PDF left`
+                : 'Audio · PDFs'}
             </div>
           </div>
-          <div className="lg:col-span-6 flex flex-wrap sm:flex-nowrap items-center gap-2 lg:justify-end">
-            <button
-              type="button"
-              disabled={!isConfigured || isBackingUp || isTesting}
-              onClick={() => handleAction('backup_now')}
-              className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-              <span>
-                {isBackingUp
-                  ? 'Backing Up...'
-                  : resumePoint
-                  ? `Resume (${resumePoint.step})`
-                  : 'Backup Now'}
-              </span>
-            </button>
-
-            {resumePoint && !isBackingUp && (
+          <div className="lg:col-span-6 flex flex-wrap items-center gap-2 lg:justify-end">
+            {isBackingUp ? (
               <button
                 type="button"
-                onClick={() => handleAction('backup_now', { fresh: true })}
-                title="Start full backup from the beginning"
-                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                onClick={() => {
+                  stopSyncRef.current = true;
+                }}
+                className="py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer whitespace-nowrap"
               >
-                Start Fresh
+                <Square className="w-3 h-3 fill-current" />
+                <span>Stop Sync</span>
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={!isConfigured || isTesting}
+                  onClick={() => handleAction('backup_now')}
+                  className="py-2.5 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>
+                    {resumePoint ? `Resume (${resumePoint.step})` : 'Backup Now'}
+                  </span>
+                </button>
+
+                {totalMediaCount > syncedMediaCount && (
+                  <button
+                    type="button"
+                    disabled={!isConfigured || isTesting}
+                    onClick={handleSyncMediaQueue}
+                    className="py-2.5 px-3.5 rounded-xl bg-blue-500 hover:bg-blue-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>Sync Audio ({totalMediaCount - syncedMediaCount})</span>
+                  </button>
+                )}
+
+                {resumePoint && (
+                  <button
+                    type="button"
+                    onClick={() => handleAction('backup_now', { fresh: true })}
+                    title="Start full backup from the beginning"
+                    className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    Start Fresh
+                  </button>
+                )}
+              </>
             )}
 
             {config.folderUrl && (

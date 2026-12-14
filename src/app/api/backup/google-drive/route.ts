@@ -31,19 +31,28 @@ export async function GET(request: Request) {
 
     const config = await getCloudBackupConfig();
     let syncedMediaCount = 0;
+    let totalMediaCount = 0;
     if (hasDatabaseConfigured()) {
       await ensureDbReady();
       const sql = getSql();
-      const rows = (await sql`SELECT COUNT(*)::int AS cnt FROM crm_drive_synced_media`) as {
-        cnt: number;
-      }[];
-      syncedMediaCount = Number(rows[0]?.cnt ?? 0);
+      const [syncRows, callMediaRows, proofRows, invRows] = await Promise.all([
+        sql`SELECT COUNT(*)::int AS cnt FROM crm_drive_synced_media`,
+        sql`SELECT COUNT(*)::int AS cnt FROM crm_calls WHERE has_recording = true AND recording_url IS NOT NULL`,
+        sql`SELECT COUNT(*)::int AS cnt FROM crm_leads WHERE payment_screenshot_url IS NOT NULL`,
+        sql`SELECT COUNT(*)::int AS cnt FROM crm_invoice_requests WHERE invoice_url IS NOT NULL OR payment_screenshot_url IS NOT NULL`,
+      ]);
+      syncedMediaCount = Number((syncRows as { cnt: number }[])[0]?.cnt ?? 0);
+      totalMediaCount =
+        Number((callMediaRows as { cnt: number }[])[0]?.cnt ?? 0) +
+        Number((proofRows as { cnt: number }[])[0]?.cnt ?? 0) +
+        Number((invRows as { cnt: number }[])[0]?.cnt ?? 0);
     }
 
     return NextResponse.json({
       success: true,
       config,
       syncedMediaCount,
+      totalMediaCount,
       appsScriptCode: buildAppsScriptTemplate(config.folderId, config.webhookSecret),
     });
   } catch (err: unknown) {
@@ -109,11 +118,19 @@ export async function POST(request: Request) {
       });
       const refreshed = await getCloudBackupConfig();
       let syncedMediaCount: number | undefined;
+      let totalMediaCount: number | undefined;
       if (hasDatabaseConfigured()) {
-        const cntRows = (await getSql()`SELECT COUNT(*)::int AS cnt FROM crm_drive_synced_media`) as {
-          cnt: number;
-        }[];
-        syncedMediaCount = Number(cntRows[0]?.cnt ?? 0);
+        const [cntRows, callMediaRows, proofRows, invRows] = await Promise.all([
+          getSql()`SELECT COUNT(*)::int AS cnt FROM crm_drive_synced_media`,
+          getSql()`SELECT COUNT(*)::int AS cnt FROM crm_calls WHERE has_recording = true AND recording_url IS NOT NULL`,
+          getSql()`SELECT COUNT(*)::int AS cnt FROM crm_leads WHERE payment_screenshot_url IS NOT NULL`,
+          getSql()`SELECT COUNT(*)::int AS cnt FROM crm_invoice_requests WHERE invoice_url IS NOT NULL OR payment_screenshot_url IS NOT NULL`,
+        ]);
+        syncedMediaCount = Number((cntRows as { cnt: number }[])[0]?.cnt ?? 0);
+        totalMediaCount =
+          Number((callMediaRows as { cnt: number }[])[0]?.cnt ?? 0) +
+          Number((proofRows as { cnt: number }[])[0]?.cnt ?? 0) +
+          Number((invRows as { cnt: number }[])[0]?.cnt ?? 0);
       }
       return NextResponse.json(
         {
@@ -122,6 +139,7 @@ export async function POST(request: Request) {
           stepResult: stepRes,
           config: refreshed,
           syncedMediaCount,
+          totalMediaCount,
         },
         { status: stepRes.ok ? 200 : 400 }
       );
