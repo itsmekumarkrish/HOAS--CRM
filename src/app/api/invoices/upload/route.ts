@@ -87,7 +87,11 @@ export async function POST(request: Request) {
       if (rows[0]) {
         const uploadedRecord = mapInvoiceRequestRow(rows[0]);
         updatedRecord = uploadedRecord;
-        scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(uploadedRecord)]);
+        const leadOwnerRows = (await sql`
+          SELECT assigned_agent FROM crm_leads WHERE id = ${uploadedRecord.leadId} LIMIT 1
+        `) as { assigned_agent?: string }[];
+        const leadOwner = leadOwnerRows[0]?.assigned_agent;
+        scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(uploadedRecord, leadOwner)]);
         await sendWebPushToTargets(
           { userId: updatedRecord.requestedById, userName: updatedRecord.requestedByName },
           {

@@ -120,7 +120,11 @@ export async function POST(request: Request) {
 
     await touchDataSyncVersion(sql);
     const created = mapInvoiceRequestRow(rows[0]);
-    scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(created)]);
+    const leadOwnerRows = (await sql`
+      SELECT assigned_agent FROM crm_leads WHERE id = ${created.leadId} LIMIT 1
+    `) as { assigned_agent?: string }[];
+    const leadOwner = leadOwnerRows[0]?.assigned_agent;
+    scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(created, leadOwner)]);
     if (isNewRequest && created.status === 'pending') {
       await sendWebPushToTargets(
         { role: 'admin' },
@@ -271,7 +275,11 @@ export async function PATCH(request: Request) {
     await touchDataSyncVersion(sql);
     const updated = rows[0] ? mapInvoiceRequestRow(rows[0]) : null;
     if (updated) {
-      scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(updated)]);
+      const leadOwnerRows = (await sql`
+        SELECT assigned_agent FROM crm_leads WHERE id = ${updated.leadId} LIMIT 1
+      `) as { assigned_agent?: string }[];
+      const leadOwner = leadOwnerRows[0]?.assigned_agent;
+      scheduleLiveDriveSync(() => [prepareInvoiceDriveEvent(updated, leadOwner)]);
     }
     if (
       updated &&

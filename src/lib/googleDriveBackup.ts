@@ -32,6 +32,7 @@ export interface DriveMediaPayload {
   sourceKey: string;
   kind: 'recording' | 'payment_proof' | 'invoice';
   leadId?: string;
+  agentName?: string;
   customerName: string;
   customerPhone: string;
   fileName: string;
@@ -43,7 +44,13 @@ export interface DriveMediaPayload {
 
 export type DriveSyncEvent =
   | { type: 'lead'; lead: Lead }
-  | { type: 'call'; call: CallLog; leadName?: string; recordingMedia?: DriveMediaPayload }
+  | {
+      type: 'call';
+      call: CallLog;
+      leadName?: string;
+      agentName?: string;
+      recordingMedia?: DriveMediaPayload;
+    }
   | { type: 'visit'; visit: SiteVisit }
   | { type: 'attendance'; record: AttendanceRecord }
   | {
@@ -273,7 +280,8 @@ async function recordSyncedMedia(
 
 async function buildRecordingMedia(
   call: CallLog,
-  leadName?: string
+  leadName?: string,
+  agentName?: string
 ): Promise<DriveMediaPayload | undefined> {
   if (!call.recordingUrl) return undefined;
   const sourceKey = `call:${call.id}:${call.recordingUrl}`;
@@ -293,6 +301,7 @@ async function buildRecordingMedia(
     sourceKey,
     kind: 'recording',
     leadId: call.leadId,
+    agentName: agentName || call.agentName || 'Unassigned',
     customerName: custName,
     customerPhone: call.callerNumber,
     fileName,
@@ -313,6 +322,7 @@ function buildPaymentProofMedia(lead: Lead): DriveMediaPayload | undefined {
     sourceKey,
     kind: 'payment_proof',
     leadId: lead.id,
+    agentName: lead.assignedAgent || 'Unassigned',
     customerName: lead.name,
     customerPhone: lead.phone,
     fileName,
@@ -320,12 +330,16 @@ function buildPaymentProofMedia(lead: Lead): DriveMediaPayload | undefined {
   };
 }
 
-function buildInvoiceMedia(inv: InvoiceRequest): {
+function buildInvoiceMedia(
+  inv: InvoiceRequest,
+  agentName?: string
+): {
   proofMedia?: DriveMediaPayload;
   invoiceMedia?: DriveMediaPayload;
 } {
   let proofMedia: DriveMediaPayload | undefined;
   let invoiceMedia: DriveMediaPayload | undefined;
+  const resolvedAgent = agentName || inv.requestedByName || 'Unassigned';
 
   if (inv.paymentScreenshotUrl) {
     const src = splitDataUrl(inv.paymentScreenshotUrl);
@@ -335,6 +349,7 @@ function buildInvoiceMedia(inv: InvoiceRequest): {
         sourceKey: `proof:${inv.leadId}:${inv.paymentScreenshotUrl}`,
         kind: 'payment_proof',
         leadId: inv.leadId,
+        agentName: resolvedAgent,
         customerName: inv.customerName,
         customerPhone: inv.customerPhone,
         fileName: `Payment_Proof_${sanitizeFileSegment(inv.paymentRef || inv.id, inv.id)}.${ext}`,
@@ -351,6 +366,7 @@ function buildInvoiceMedia(inv: InvoiceRequest): {
         sourceKey: `invoice:${inv.id}:${inv.invoiceUrl}`,
         kind: 'invoice',
         leadId: inv.leadId,
+        agentName: resolvedAgent,
         customerName: inv.customerName,
         customerPhone: inv.customerPhone,
         fileName: `Invoice_${sanitizeFileSegment(inv.id, 'inv')}.${ext}`,
@@ -421,7 +437,16 @@ export async function testAndInitializeGoogleDrive(): Promise<{
   spreadsheetUrl?: string;
 }> {
   const config = await getCloudBackupConfig();
-  const result = await postToAppsScript(config, { action: 'setup' });
+  let employees: string[] = [];
+  if (hasDatabaseConfigured()) {
+    await ensureDbReady();
+    const sql = getSql();
+    const userRows = (await sql`
+      SELECT name FROM crm_users WHERE is_active = TRUE AND role != 'admin' ORDER BY name ASC
+    `) as { name: string }[];
+    employees = userRows.map((u) => u.name).filter(Boolean);
+  }
+  const result = await postToAppsScript(config, { action: 'setup', employees });
   if (result.ok) {
     await saveCloudBackupConfig({
       folderUrl: result.folderUrl,
@@ -528,11 +553,13 @@ export async function prepareCallDriveEvent(
   lead?: Lead | null
 ): Promise<DriveSyncEvent> {
   const leadName = lead?.name || call.callerName || call.callerNumber;
-  const recordingMedia = await buildRecordingMedia(call, leadName);
+  const agentName = lead?.assignedAgent || call.agentName || 'Unassigned';
+  const recordingMedia = await buildRecordingMedia(call, leadName, agentName);
   return {
     type: 'call',
     call,
     leadName,
+    agentName,
     recordingMedia,
   };
 }
@@ -545,8 +572,11 @@ export function preparePaymentProofDriveEvent(lead: Lead): DriveSyncEvent {
   };
 }
 
-export function prepareInvoiceDriveEvent(inv: InvoiceRequest): DriveSyncEvent {
-  const { proofMedia, invoiceMedia } = buildInvoiceMedia(inv);
+export function prepareInvoiceDriveEvent(
+  inv: InvoiceRequest,
+  leadOwnerName?: string
+): DriveSyncEvent {
+  const { proofMedia, invoiceMedia } = buildInvoiceMedia(inv, leadOwnerName);
   return {
     type: 'invoice',
     invoice: inv,
@@ -623,7 +653,11 @@ export async function runFullGoogleDriveBackup(options?: {
     const matchedLead =
       (c.leadId ? leads.find((l) => l.id === c.leadId) : undefined) ||
       leadsByPhone10.get(normalizePhone10ForDrive(c.callerNumber));
-    const media = await buildRecordingMedia(c, matchedLead?.name);
+    const media = await buildRecordingMedia(
+      c,
+      matchedLead?.name,
+      matchedLead?.assignedAgent || c.agentName
+    );
     if (media) candidateMedia.push(media);
   }
   for (const l of leads) {
@@ -631,7 +665,10 @@ export async function runFullGoogleDriveBackup(options?: {
     if (proof) candidateMedia.push(proof);
   }
   for (const inv of invoices) {
-    const { proofMedia, invoiceMedia } = buildInvoiceMedia(inv);
+    const matchedLead =
+      (inv.leadId ? leads.find((l) => l.id === inv.leadId) : undefined) ||
+      leadsByPhone10.get(normalizePhone10ForDrive(inv.customerPhone));
+    const { proofMedia, invoiceMedia } = buildInvoiceMedia(inv, matchedLead?.assignedAgent);
     if (proofMedia) candidateMedia.push(proofMedia);
     if (invoiceMedia) candidateMedia.push(invoiceMedia);
   }
@@ -787,11 +824,15 @@ export function buildAppsScriptTemplate(folderId: string, secret: string): strin
   const safeSecret = (secret || 'hoas_drive_sync').replace(/['"\\]/g, '');
 
   return `// =========================================================================
-// HOAS- CRM -> Google Drive Live Backup & Per-Lead Folder Bridge
-// Folder structure inside "HOAS CRM Backups":
-//   - HOAS CRM Live Data (Google Sheet: Leads, Calls, Attendance, SiteVisits, Invoices)
-//   - Leads/<CustomerName>_<Phone10>/ (Recordings/, Payment_Proof_*, Invoice_*, Lead_Summary.json)
+// HOAS- CRM -> Google Drive Live Backup (Option A: Employee -> Customer Lead)
+// Folder structure directly inside "HOAS CRM Backups":
+//   - <EmployeeName>/<CustomerName>_<Phone10>/
+//       ├── Recordings/
+//       ├── Payment_Proof_*
+//       ├── Invoice_*
+//       └── Lead_Summary.json
 //   - Snapshots/ (CSV + Daily JSON backups)
+//   - HOAS CRM Live Data (Google Sheet: Leads, Calls, Attendance, SiteVisits, Invoices)
 // =========================================================================
 
 var DEFAULT_FOLDER_ID = '${safeFolder}';
@@ -810,11 +851,14 @@ function doPost(e) {
     }
 
     var root = DriveApp.getFolderById(folderId);
-    var leadsRoot = getOrCreateSubfolder(root, 'Leads');
     var snapshotsFolder = getOrCreateSubfolder(root, 'Snapshots');
     var ss = getOrCreateLiveSpreadsheet(root);
 
     if (payload.action === 'setup' || payload.action === 'ping') {
+      var empList = payload.employees || [];
+      for (var ei = 0; ei < empList.length; ei++) {
+        if (empList[ei]) getOrCreateEmployeeFolder(root, empList[ei]);
+      }
       return jsonOut({
         ok: true,
         folderName: root.getName(),
@@ -833,11 +877,11 @@ function doPost(e) {
 
         if (ev.type === 'lead' && ev.lead) {
           upsertLeadRow(ss, ev.lead, '', '');
-          writeLeadSummaryFile(leadsRoot, ev.lead);
+          writeLeadSummaryFile(root, ev.lead);
         } else if (ev.type === 'call' && ev.call) {
           var driveRecUrl = ev.recordingDriveUrl || '';
           if (!driveRecUrl && ev.recordingMedia) {
-            var savedRec = saveMediaIntoLeadFolder(leadsRoot, ev.recordingMedia);
+            var savedRec = saveMediaIntoLeadFolder(root, ev.recordingMedia);
             if (savedRec) {
               driveRecUrl = savedRec.driveFileUrl;
               syncedMedia.push(savedRec);
@@ -847,23 +891,23 @@ function doPost(e) {
         } else if (ev.type === 'payment_proof' && ev.lead) {
           var proofUrl = ev.proofDriveUrl || '';
           if (!proofUrl && ev.proofMedia) {
-            var savedProof = saveMediaIntoLeadFolder(leadsRoot, ev.proofMedia);
+            var savedProof = saveMediaIntoLeadFolder(root, ev.proofMedia);
             if (savedProof) {
               proofUrl = savedProof.driveFileUrl;
               syncedMedia.push(savedProof);
             }
           }
           upsertLeadRow(ss, ev.lead, proofUrl, '');
-          writeLeadSummaryFile(leadsRoot, ev.lead);
+          writeLeadSummaryFile(root, ev.lead);
         } else if (ev.type === 'invoice' && ev.invoice) {
           var invProofUrl = ev.proofDriveUrl || '';
           var invFileUrl = ev.invoiceDriveUrl || '';
           if (!invProofUrl && ev.proofMedia) {
-            var sp = saveMediaIntoLeadFolder(leadsRoot, ev.proofMedia);
+            var sp = saveMediaIntoLeadFolder(root, ev.proofMedia);
             if (sp) { invProofUrl = sp.driveFileUrl; syncedMedia.push(sp); }
           }
           if (!invFileUrl && ev.invoiceMedia) {
-            var si = saveMediaIntoLeadFolder(leadsRoot, ev.invoiceMedia);
+            var si = saveMediaIntoLeadFolder(root, ev.invoiceMedia);
             if (si) { invFileUrl = si.driveFileUrl; syncedMedia.push(si); }
           }
           upsertInvoiceRow(ss, ev.invoice, invFileUrl, invProofUrl);
@@ -886,7 +930,7 @@ function doPost(e) {
       var mediaQueue = payload.mediaQueue || [];
       var mediaUrlByKey = {};
       for (var m = 0; m < mediaQueue.length; m++) {
-        var uploaded = saveMediaIntoLeadFolder(leadsRoot, mediaQueue[m]);
+        var uploaded = saveMediaIntoLeadFolder(root, mediaQueue[m]);
         if (uploaded) {
           syncedMedia.push(uploaded);
           mediaUrlByKey[uploaded.sourceKey] = uploaded.driveFileUrl;
@@ -898,7 +942,7 @@ function doPost(e) {
         var l = leads[li];
         var pUrl = l.paymentScreenshotUrl ? (mediaUrlByKey['proof:' + l.id + ':' + l.paymentScreenshotUrl] || '') : '';
         upsertLeadRow(ss, l, pUrl, '');
-        writeLeadSummaryFile(leadsRoot, l);
+        writeLeadSummaryFile(root, l);
       }
 
       var calls = payload.calls || [];
@@ -958,34 +1002,67 @@ function getOrCreateSubfolder(parent, name) {
   return parent.createFolder(name);
 }
 
-function getOrCreateLeadFolder(leadsRoot, name, phone) {
+function sanitizeAgentFolderName(rawAgent) {
+  var clean = String(rawAgent || '').replace(/[\\\\/:*?"<>|#%]+/g, ' ').trim();
+  if (!clean) return 'Unassigned';
+  if (clean === 'Snapshots' || clean === 'Leads') return clean + '_Staff';
+  return clean;
+}
+
+function getOrCreateEmployeeFolder(root, agentName) {
+  return getOrCreateSubfolder(root, sanitizeAgentFolderName(agentName));
+}
+
+function findExistingCustomerFolderInRoot(root, phone10) {
+  if (!phone10) return null;
+  var suffix = '_' + phone10;
+  var empFolders = root.getFolders();
+  while (empFolders.hasNext()) {
+    var empFolder = empFolders.next();
+    if (empFolder.getName() === 'Snapshots') continue;
+    var custFolders = empFolder.getFolders();
+    while (custFolders.hasNext()) {
+      var cf = custFolders.next();
+      var cname = cf.getName();
+      if (cname.slice(-suffix.length) === suffix) {
+        return { folder: cf, parent: empFolder };
+      }
+    }
+  }
+  return null;
+}
+
+function getOrCreateLeadFolder(root, agentName, custName, phone) {
   var digits = String(phone || '').replace(/\\D/g, '');
   var phone10 = digits.length >= 10 ? digits.slice(-10) : digits;
-  var safeName = String(name || 'Customer').replace(/[\\\\/:*?"<>|#%]+/g, ' ').trim().replace(/\\s+/g, '_').slice(0, 40) || 'Customer';
+  var safeCust = String(custName || 'Customer').replace(/[\\\\/:*?"<>|#%]+/g, ' ').trim().replace(/\\s+/g, '_').slice(0, 40) || 'Customer';
+  var cleanEmp = sanitizeAgentFolderName(agentName);
+  var targetEmpFolder = getOrCreateEmployeeFolder(root, cleanEmp);
 
   if (phone10) {
     var suffix = '_' + phone10;
-    var folders = leadsRoot.getFolders();
-    while (folders.hasNext()) {
-      var f = folders.next();
-      var fname = f.getName();
-      if (fname.slice(-suffix.length) === suffix) {
-        // Rename folder if previously created with a generic numeric/placeholder name
-        if (safeName && safeName !== 'Customer' && !/^\\d+$/.test(safeName) && fname !== safeName + suffix) {
-          if (/^(Customer|\\d+|New_Inquirer|Unknown)_/.test(fname)) {
-            f.setName(safeName + suffix);
-          }
-        }
-        return f;
+    var found = findExistingCustomerFolderInRoot(root, phone10);
+    if (found) {
+      var cf = found.folder;
+      // Move customer folder automatically if reassigned to a new employee owner
+      if (cleanEmp !== 'Unassigned' && found.parent.getId() !== targetEmpFolder.getId()) {
+        cf.moveTo(targetEmpFolder);
       }
+      var fname = cf.getName();
+      if (safeCust && safeCust !== 'Customer' && !/^\\d+$/.test(safeCust) && fname !== safeCust + suffix) {
+        if (/^(Customer|\\d+|New_Inquirer|Unknown)_/.test(fname)) {
+          cf.setName(safeCust + suffix);
+        }
+      }
+      return cf;
     }
-    return leadsRoot.createFolder(safeName + suffix);
+    return targetEmpFolder.createFolder(safeCust + suffix);
   }
-  return getOrCreateSubfolder(leadsRoot, safeName || 'General_Unmatched');
+  return getOrCreateSubfolder(targetEmpFolder, safeCust || 'General_Unmatched');
 }
 
-function writeLeadSummaryFile(leadsRoot, lead) {
-  var folder = getOrCreateLeadFolder(leadsRoot, lead.name, lead.phone);
+function writeLeadSummaryFile(root, lead) {
+  var folder = getOrCreateLeadFolder(root, lead.assignedAgent, lead.name, lead.phone);
   var summary = JSON.stringify({
     id: lead.id,
     name: lead.name,
@@ -1004,9 +1081,14 @@ function writeLeadSummaryFile(leadsRoot, lead) {
   replaceOrCreateFile(folder, 'Lead_Summary.json', summary, MimeType.PLAIN_TEXT);
 }
 
-function saveMediaIntoLeadFolder(leadsRoot, media) {
+function saveMediaIntoLeadFolder(root, media) {
   try {
-    var leadFolder = getOrCreateLeadFolder(leadsRoot, media.customerName, media.customerPhone);
+    var leadFolder = getOrCreateLeadFolder(
+      root,
+      media.agentName || 'Unassigned',
+      media.customerName,
+      media.customerPhone
+    );
     var targetFolder = media.kind === 'recording' ? getOrCreateSubfolder(leadFolder, 'Recordings') : leadFolder;
 
     var existing = targetFolder.getFilesByName(media.fileName);

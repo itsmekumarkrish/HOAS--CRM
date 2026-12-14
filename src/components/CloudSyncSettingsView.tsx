@@ -168,7 +168,7 @@ export default function CloudSyncSettingsView() {
               </h2>
             </div>
             <p className="text-[11px] text-blue-200 mt-0.5">
-              Per-Lead Folders (<code className="text-white">Leads/&lt;Name&gt;_&lt;Phone&gt;/</code>) + Live Sheet
+              Employee Folders (<code className="text-white">&lt;Employee&gt;/&lt;Customer&gt;_&lt;Phone&gt;/</code>) + Live Sheet
             </p>
           </div>
           <span
@@ -393,7 +393,7 @@ export default function CloudSyncSettingsView() {
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">2. Google Apps Script (Copy Once)</h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Creates <strong>HOAS CRM Live Data</strong> Sheet, <strong>Leads/&lt;Name&gt;_&lt;Phone&gt;/</strong> folders &amp; <strong>Snapshots/</strong>.
+              Creates <strong>HOAS CRM Live Data</strong> Sheet, <strong>&lt;Employee&gt;/&lt;Customer&gt;_&lt;Phone&gt;/</strong> folders &amp; <strong>Snapshots/</strong>.
             </p>
           </div>
           <button

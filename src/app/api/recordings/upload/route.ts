@@ -68,8 +68,8 @@ export async function POST(request: Request) {
       `) as Record<string, unknown>[];
       if (rows[0]) {
         const mappedCall = mapCallRow(rows[0]);
-        await syncLeadAndCallLink(sql, mappedCall);
-        scheduleLiveDriveSync(async () => [await prepareCallDriveEvent(mappedCall)]);
+        const linked = await syncLeadAndCallLink(sql, mappedCall);
+        scheduleLiveDriveSync(async () => [await prepareCallDriveEvent(mappedCall, linked?.lead)]);
       }
       await touchDataSyncVersion(sql);
     }
