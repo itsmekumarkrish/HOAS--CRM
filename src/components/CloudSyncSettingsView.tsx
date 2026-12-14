@@ -156,23 +156,23 @@ export default function CloudSyncSettingsView() {
   const isHealthy = isConfigured && config.lastBackupStatus !== 'error';
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-4 pb-8">
-      {/* Navy Status Hero Card */}
-      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-3xl p-4 sm:p-5 text-white shadow-md border border-blue-900/40 space-y-3.5">
-        <div className="flex items-start justify-between gap-3">
+    <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-5 pb-8">
+      {/* Full-Width Navy Status Hero Card */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-3xl p-5 sm:p-6 text-white shadow-md border border-blue-900/40 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-blue-300 shrink-0" />
-              <h2 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+              <HardDrive className="w-5 h-5 text-blue-300 shrink-0" />
+              <h2 className="text-lg sm:text-xl font-extrabold leading-tight truncate">
                 Google Drive Live Backup
               </h2>
             </div>
-            <p className="text-[11px] text-blue-200 mt-0.5">
+            <p className="text-xs text-blue-200 mt-0.5">
               Employee Folders (<code className="text-white">&lt;Employee&gt;/&lt;Customer&gt;_&lt;Phone&gt;/</code>) + Live Sheet
             </p>
           </div>
           <span
-            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border shrink-0 ${
               isHealthy && config.liveSyncEnabled
                 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
                 : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
@@ -187,65 +187,64 @@ export default function CloudSyncSettingsView() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch text-xs">
+          <div className="md:col-span-4 bg-white/10 border border-white/10 rounded-2xl p-3">
             <div className="text-[10px] text-blue-200 font-semibold uppercase">Last Synced</div>
-            <div className="font-bold text-white mt-0.5 truncate">
+            <div className="font-bold text-white text-sm mt-0.5 truncate">
               {loading ? 'Loading...' : fmtBackupTime(config.lastBackupAt)}
             </div>
             {config.lastBackupMessage && (
-              <div className="text-[10px] text-blue-200 truncate mt-0.5">
+              <div className="text-[11px] text-blue-200 truncate mt-0.5">
                 {config.lastBackupMessage}
               </div>
             )}
           </div>
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-2.5">
+          <div className="md:col-span-3 bg-white/10 border border-white/10 rounded-2xl p-3">
             <div className="text-[10px] text-blue-200 font-semibold uppercase">Files in Drive</div>
-            <div className="font-extrabold text-white text-sm mt-0.5 tabular-nums">
-              {syncedMediaCount} <span className="text-[11px] font-semibold text-blue-200">Media</span>
+            <div className="font-extrabold text-white text-base mt-0.5 tabular-nums">
+              {syncedMediaCount} <span className="text-xs font-semibold text-blue-200">Media</span>
             </div>
-            <div className="text-[10px] text-blue-200 truncate mt-0.5">
+            <div className="text-[11px] text-blue-200 truncate mt-0.5">
               Recordings · Proofs · Invoices
             </div>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!isConfigured || isBackingUp || isTesting}
-            onClick={() => handleAction('backup_now')}
-            className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-            <span>{isBackingUp ? 'Backing Up to Drive...' : 'Backup Now (Full + Media)'}</span>
-          </button>
-
-          {config.folderUrl && (
-            <a
-              href={config.folderUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+          <div className="md:col-span-5 flex flex-wrap items-center gap-2 md:justify-end">
+            <button
+              type="button"
+              disabled={!isConfigured || isBackingUp || isTesting}
+              onClick={() => handleAction('backup_now')}
+              className="flex-1 md:flex-initial min-w-[180px] py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer transition-colors"
             >
-              <FolderOpen className="w-3.5 h-3.5 text-blue-200" />
-              <span>Drive Folder</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </a>
-          )}
+              <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
+              <span>{isBackingUp ? 'Backing Up to Drive...' : 'Backup Now (Full + Media)'}</span>
+            </button>
 
-          {config.spreadsheetUrl && (
-            <a
-              href={config.spreadsheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Live Sheet</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </a>
-          )}
+            {config.folderUrl && (
+              <a
+                href={config.folderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-blue-200" />
+                <span>Drive Folder</span>
+                <ExternalLink className="w-3 h-3 opacity-80" />
+              </a>
+            )}
+
+            {config.spreadsheetUrl && (
+              <a
+                href={config.spreadsheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Live Sheet</span>
+                <ExternalLink className="w-3 h-3 opacity-80" />
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
@@ -266,8 +265,10 @@ export default function CloudSyncSettingsView() {
         </div>
       )}
 
+      {/* Standard 2-Column Full-Page Body on Desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
       {/* Connection Form Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+      <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-sm font-extrabold text-slate-900">1. Drive Folder &amp; Script Connection</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -388,7 +389,7 @@ export default function CloudSyncSettingsView() {
       </div>
 
       {/* 2-Minute Setup Guide + Copyable Script */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
+      <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">2. Google Apps Script (Copy Once)</h3>
@@ -446,6 +447,7 @@ export default function CloudSyncSettingsView() {
             </pre>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

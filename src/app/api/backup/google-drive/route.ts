@@ -10,6 +10,7 @@ import {
 } from '@/lib/googleDriveBackup';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 function extractDriveFolderId(raw?: string | null): string {
   const trimmed = String(raw || '').trim();
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
     }
 
     if (action === 'backup_now') {
-      const backupRes = await runFullGoogleDriveBackup({ maxMediaPerRun: 15 });
+      const backupRes = await runFullGoogleDriveBackup({ maxMediaPerRun: 8 });
       const refreshed = await getCloudBackupConfig();
       return NextResponse.json(
         {
