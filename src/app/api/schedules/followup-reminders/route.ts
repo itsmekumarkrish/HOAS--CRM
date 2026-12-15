@@ -16,6 +16,7 @@ import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { findManagersForEmployee } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
 import { getCloudBackupConfig, runFullGoogleDriveBackup } from '@/lib/googleDriveBackup';
+import { getLiveSubscriptionState } from '@/lib/tenantConfig';
 
 /**
  * Scheduled every 15 minutes via Vercel Schedules to deliver mobile Web Push alerts
@@ -23,6 +24,8 @@ import { getCloudBackupConfig, runFullGoogleDriveBackup } from '@/lib/googleDriv
  */
 export const POST = handleSchedule(async () => {
   if (!hasDatabaseConfigured()) return;
+  const sub = await getLiveSubscriptionState();
+  if (!sub.active) return;
 
   await ensureDbReady();
   const sql = getSql();

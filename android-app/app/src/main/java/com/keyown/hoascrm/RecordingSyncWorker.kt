@@ -45,11 +45,12 @@ class RecordingSyncWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(300, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val httpClient = CrmHttpClient.attachCrmHeaders(
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(300, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+    ).build()
 
     private data class RawCallLogRow(
         val callLogId: String,

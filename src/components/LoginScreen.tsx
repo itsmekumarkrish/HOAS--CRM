@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Lock, User, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
 import { CRMUser } from '@/types/crm';
+import { BRAND } from '@/lib/tenantConfig';
 
 interface LoginScreenProps {
   users?: CRMUser[];
@@ -54,7 +55,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
         <div className="bg-[#0B1B3D] px-6 py-7 text-white relative overflow-hidden">
           <div className="absolute -top-8 -right-8 w-28 h-28 bg-blue-600/15 rounded-full" />
           <div className="relative z-10">
-            <div className="text-xl font-extrabold tracking-tight">HOAS- CRM</div>
+            <div className="text-xl font-extrabold tracking-tight">{BRAND.appName}</div>
             <p className="text-blue-300 text-xs font-medium mt-1">
               Sign in with your credentials
             </p>

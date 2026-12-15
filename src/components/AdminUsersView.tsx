@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { BRAND } from '@/lib/tenantConfig';
 import {
   UserPlus,
   Shield,
@@ -285,7 +286,7 @@ export default function AdminUsersView({
 
   const copyCredentials = (u: CRMUser) => {
     const pwdLine = u.password ? `\nPassword: ${u.password}` : '\nPassword: (Reset via CRM Key icon if needed)';
-    const text = `HOAS- CRM Login\nRole: ${getRoleLabel(u.role)}\nUsername: ${u.username}${pwdLine}`;
+    const text = `${BRAND.appName} Login\nRole: ${getRoleLabel(u.role)}\nUsername: ${u.username}${pwdLine}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(u.id);
     setTimeout(() => setCopiedId(null), 2000);

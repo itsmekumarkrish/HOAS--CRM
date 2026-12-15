@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   AlertTriangle,
   Check,
@@ -58,16 +59,7 @@ interface BulkLeadUploadModalProps {
 type InputTab = 'sheet_url' | 'paste' | 'csv_file';
 type AssignMode = 'round_robin' | 'single' | 'csv_column';
 
-const DEFAULT_SOURCES = [
-  'Google Sheet',
-  '99acres',
-  'MagicBricks',
-  'Housing',
-  'Meta Ads',
-  'Referral',
-  'Direct Call',
-  'Other',
-];
+const DEFAULT_SOURCES: readonly string[] = INDUSTRY_UI.bulkSources;
 
 export default function BulkLeadUploadModal({
   existingLeads,
@@ -197,7 +189,7 @@ export default function BulkLeadUploadModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'HOAS_Leads_GoogleSheet_Template.csv';
+    a.download = `${BRAND.exportPrefix}_Leads_GoogleSheet_Template.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -410,7 +402,7 @@ export default function BulkLeadUploadModal({
                 </div>
                 <textarea
                   rows={4}
-                  placeholder={`Select rows in Google Sheets and paste here (Ctrl+V / Cmd+V):\nName\tPhone\tSource\tProperty\tBudget\nRahul Sharma\t9845011223\t99acres\t3BHK Mysuru Rd\t85L`}
+                  placeholder={INDUSTRY_UI.bulkPastePlaceholder}
                   value={rawDelimitedText}
                   onChange={(e) => {
                     setRawDelimitedText(e.target.value);

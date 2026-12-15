@@ -22,7 +22,9 @@ import {
   AlertTriangle,
   History,
   Mic,
+  Camera,
 } from 'lucide-react';
+import { INDUSTRY_UI } from '@/lib/tenantConfig';
 import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import {
@@ -85,6 +87,7 @@ interface RunoDashboardProps {
   siteVisits?: SiteVisit[];
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onOpenReassignVisit?: (visit: SiteVisit) => void;
+  onOpenShopVisit?: () => void;
 }
 
 export default function RunoDashboard({
@@ -116,6 +119,7 @@ export default function RunoDashboard({
   siteVisits = [],
   onOpenUpdateVisit,
   onOpenReassignVisit,
+  onOpenShopVisit,
 }: RunoDashboardProps) {
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [followUpTab, setFollowUpTab] = useState<'all' | 'missed' | 'upcoming'>('all');
@@ -335,7 +339,7 @@ export default function RunoDashboard({
     { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-[#0B1B3D]', text: 'text-[#0B1B3D]', bg: 'bg-slate-100/80 border-slate-300' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
-    { key: 'site', label: 'Visits', count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50 border-violet-200' },
+    { key: 'site', label: INDUSTRY_UI.visitPlural, count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50 border-violet-200' },
     { key: 'closed', label: 'Paid', count: scopedLeads.filter((l) => l.disposition === 'closed_won').length, color: 'bg-emerald-700', text: 'text-emerald-800', bg: 'bg-emerald-100/70 border-emerald-300' },
   ];
 
@@ -446,7 +450,7 @@ export default function RunoDashboard({
       onClick: () => onNavigate('calls', 'connected'),
     },
     {
-      label: 'Visits',
+      label: INDUSTRY_UI.visitPlural,
       value: me.siteVisitsScheduled,
       icon: <MapPin className="w-4 h-4" />,
       iconBg: unifiedIconBg,
@@ -467,7 +471,7 @@ export default function RunoDashboard({
       sub:
         completedVisitsInRangeCount > 0
           ? `${completedVisitsInRangeCount} completed · ${activeDateOptionLabel}`
-          : 'Scheduled Visits',
+          : `Scheduled ${INDUSTRY_UI.visitPlural}`,
       onClick: () => onNavigate('leads', 'site_visit'),
     },
   ];
@@ -903,7 +907,7 @@ export default function RunoDashboard({
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{me.siteVisitsScheduled}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Visits</div>
+                  <div className="text-[10px] text-blue-300 font-semibold">{INDUSTRY_UI.visitPlural}</div>
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{me.dealsClosed}</div>
@@ -938,14 +942,27 @@ export default function RunoDashboard({
               </div>
             </div>
 
-            {/* Start Calling CTA */}
-            <button
-              onClick={() => onNavigate('leads')}
-              className="mt-2.5 w-full bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all relative z-10 shadow-lg cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              Start Calling
-            </button>
+            {/* Start Calling + Field Shop Visit Selfie CTA */}
+            <div className="mt-2.5 flex items-center gap-2 relative z-10">
+              <button
+                onClick={() => onNavigate('leads')}
+                className="flex-1 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Start Calling
+              </button>
+              {onOpenShopVisit && currentUser.role !== 'admin' && (
+                <button
+                  type="button"
+                  onClick={onOpenShopVisit}
+                  className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
+                  title="Log live camera shop / restaurant visit"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Shop Visit</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* ── 6 Stat Cards (Compact Bento Grid) ── */}
@@ -1212,7 +1229,7 @@ export default function RunoDashboard({
                           <span>{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} visits</span>
+                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} {INDUSTRY_UI.visitPluralLower}</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
@@ -1373,7 +1390,7 @@ export default function RunoDashboard({
                   <div className="text-base font-extrabold tabular-nums mt-0.5">{me.connectedCalls}</div>
                 </div>
                 <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">Visits</div>
+                  <div className="text-[10px] text-blue-200 font-medium">{INDUSTRY_UI.visitPlural}</div>
                   <div className="text-base font-extrabold tabular-nums mt-0.5">{me.siteVisitsScheduled}</div>
                 </div>
                 <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
@@ -1770,7 +1787,7 @@ export default function RunoDashboard({
                           <span className="font-semibold text-slate-700">{agent.connectedCalls} connected</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
-                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} visits</span>
+                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} {INDUSTRY_UI.visitPluralLower}</span>
                           )}
                           {agent.paidCount > 0 && (
                             <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>

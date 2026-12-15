@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { BRAND } from '@/lib/tenantConfig';
 import {
   Clock,
   Coffee,
@@ -310,7 +311,7 @@ export default function RunoAttendanceView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `HOAS_Attendance_${todayStr}.csv`;
+    a.download = `${BRAND.exportPrefix}_Attendance_${todayStr}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

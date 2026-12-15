@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   Calendar,
   Phone,
@@ -689,14 +690,13 @@ export default function RunoFollowUpView({
                   <div
                     key={f.id}
                     id={`followup-card-${f.id}`}
-                    className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-all ${
-                      isFocused
+                    className={`relative bg-white rounded-2xl border shadow-2xs overflow-hidden transition-all ${isFocused
                         ? 'border-blue-500 ring-2 ring-blue-500/35 shadow-md'
                         : isOverdue
-                        ? 'border-rose-200/90'
-                        : isDone
-                          ? 'border-emerald-200/90'
-                          : 'border-slate-200/90'
+                          ? 'border-rose-200/90'
+                          : isDone
+                            ? 'border-emerald-200/90'
+                            : 'border-slate-200/90'
                       }`}
                   >
                     {/* Status Accent Bar */}
@@ -807,7 +807,7 @@ export default function RunoFollowUpView({
                           type="button"
                           onClick={() => {
                             const msg = encodeURIComponent(
-                              `Hi ${f.leadName}, following up regarding your property enquiry at HOAS CRM.`
+                              `Hi ${f.leadName}, following up regarding your ${INDUSTRY_UI.inquiryNoun} at ${BRAND.crmLabel}.`
                             );
                             window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
                           }}

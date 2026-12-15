@@ -119,8 +119,12 @@ export function sanitizeRecordingObjectKey(rawPathname: string): string {
     .replace(/^\/+/, '')
     .replace(/\/{2,}/g, '/');
 
-  if (!cleaned.startsWith('recordings/') || cleaned.includes('..') || cleaned.includes('\\')) {
-    throw new Error('Invalid upload path for recording.');
+  if (
+    (!cleaned.startsWith('recordings/') && !cleaned.startsWith('shop-visits/')) ||
+    cleaned.includes('..') ||
+    cleaned.includes('\\')
+  ) {
+    throw new Error('Invalid upload path.');
   }
 
   return cleaned;
@@ -145,7 +149,7 @@ export function extractB2KeyFromUrl(rawUrl?: string | null): string | null {
     if (config && rest.startsWith(`${config.bucket}/`)) {
       return rest.slice(config.bucket.length + 1);
     }
-    return rest.startsWith('recordings/') ? rest : null;
+    return rest.startsWith('recordings/') || rest.startsWith('shop-visits/') ? rest : null;
   }
 
   if (!/^https?:\/\//i.test(trimmed)) {

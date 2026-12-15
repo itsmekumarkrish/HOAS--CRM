@@ -13,6 +13,7 @@ import {
   mapSiteVisitRow,
 } from '@/lib/db';
 import { AttendanceRecord, CallLog, InvoiceRequest, Lead, SiteVisit } from '@/types/crm';
+import { BRAND } from '@/lib/tenantConfig';
 
 export interface CloudBackupConfig {
   folderId: string;
@@ -1199,19 +1200,23 @@ export async function runGoogleDriveBackupStep(params: {
  * Folder ID and secret for Per-Lead Folders + HOAS CRM Live Data Google Sheet.
  */
 export function buildAppsScriptTemplate(folderId: string, secret: string): string {
-  const safeFolder = (folderId || 'PASTE_YOUR_HOAS_CRM_BACKUPS_FOLDER_ID').replace(/['"\\]/g, '');
-  const safeSecret = (secret || 'hoas_drive_sync').replace(/['"\\]/g, '');
+  const safeFolder = (folderId || 'PASTE_YOUR_CRM_BACKUPS_FOLDER_ID').replace(/['"\\]/g, '');
+  const safeSecret = (secret || 'crm_drive_sync').replace(/['"\\]/g, '');
+  const safeApp = BRAND.appName.replace(/['"\\]/g, '');
+  const safeFolderLabel = BRAND.driveBackupFolderName.replace(/['"\\]/g, '');
+  const safeSheetName = BRAND.driveSheetName.replace(/['"\\]/g, '');
+  const safeSnapPrefix = `${BRAND.exportPrefix}_CRM_Backup_`.replace(/['"\\]/g, '');
 
   return `// =========================================================================
-// HOAS- CRM -> Google Drive Live Backup (Option A: Employee -> Customer Lead)
-// Folder structure directly inside "HOAS CRM Backups":
+// ${safeApp} -> Google Drive Live Backup (Option A: Employee -> Customer Lead)
+// Folder structure directly inside "${safeFolderLabel}":
 //   - <EmployeeName>/<CustomerName>_<Phone10>/
 //       ├── Recordings/
 //       ├── Payment_Proof_*
 //       ├── Invoice_*
 //       └── Lead_Summary.json
 //   - Snapshots/ (CSV + Daily JSON backups)
-//   - HOAS CRM Live Data (Google Sheet: Leads, Calls, Attendance, SiteVisits, Invoices)
+//   - ${safeSheetName} (Google Sheet: Leads, Calls, Attendance, SiteVisits, Invoices)
 // =========================================================================
 
 var DEFAULT_FOLDER_ID = '${safeFolder}';
@@ -1358,7 +1363,7 @@ function doPost(e) {
       if (snap.attendanceCsv) replaceOrCreateFile(snapshotsFolder, 'Attendance_latest.csv', snap.attendanceCsv, MimeType.CSV);
       if (snap.visitsCsv) replaceOrCreateFile(snapshotsFolder, 'SiteVisits_latest.csv', snap.visitsCsv, MimeType.CSV);
       if (snap.invoicesCsv) replaceOrCreateFile(snapshotsFolder, 'Invoices_latest.csv', snap.invoicesCsv, MimeType.CSV);
-      if (snap.fullJson) replaceOrCreateFile(snapshotsFolder, 'HOAS_CRM_Backup_' + (snap.date || 'latest') + '.json', snap.fullJson, MimeType.PLAIN_TEXT);
+      if (snap.fullJson) replaceOrCreateFile(snapshotsFolder, '${safeSnapPrefix}' + (snap.date || 'latest') + '.json', snap.fullJson, MimeType.PLAIN_TEXT);
 
       return jsonOut({
         ok: true,
@@ -1527,7 +1532,7 @@ function replaceOrCreateFile(folder, fileName, content, mimeType) {
 }
 
 function getOrCreateLiveSpreadsheet(root) {
-  var name = 'HOAS CRM Live Data';
+  var name = '${safeSheetName}';
   var files = root.getFilesByName(name);
   var ss = files.hasNext() ? SpreadsheetApp.openById(files.next().getId()) : null;
   if (!ss) {

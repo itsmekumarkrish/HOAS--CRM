@@ -17,9 +17,9 @@ import { CRMUser } from '@/types/crm';
 import { BG_SYNC_BADGE, resolveEffectiveBgSync } from '@/lib/presence';
 import { getScopedUsersForActor, hasManagerPermission } from '@/lib/permissions';
 import UserAvatar from '@/components/UserAvatar';
+import { BRAND } from '@/lib/tenantConfig';
 
-const APK_BUILDS_URL =
-  'https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk';
+const APK_BUILDS_URL = BRAND.apkDownloadUrl;
 
 interface AndroidAppGuideViewProps {
   currentUser?: CRMUser | null;
@@ -150,7 +150,7 @@ export default function AndroidAppGuideView({
             </div>
             <div>
               <h2 className="font-extrabold text-base sm:text-lg leading-tight">
-                HOAS- CRM Android Companion App
+                {BRAND.appName} Android Companion App
               </h2>
               <p className="text-xs text-blue-200 mt-0.5">
                 Auto-sync SIM call logs, call recordings &amp; 24/7 background sync

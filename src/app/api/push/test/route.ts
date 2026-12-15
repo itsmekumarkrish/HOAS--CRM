@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady } from '@/lib/db';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { BRAND } from '@/lib/tenantConfig';
 
 export async function POST(request: Request) {
   try {
@@ -18,10 +19,10 @@ export async function POST(request: Request) {
     const result = await sendWebPushToTargets(
       { userId, userName },
       {
-        title: 'HOAS- CRM Phone Alerts Active',
+        title: `${BRAND.appName} Phone Alerts Active`,
         body: `Test notification for ${userName || 'your account'} — follow-up & invoice alerts will appear here.`,
         url: '/?tab=followups',
-        tag: `hoas-test-${userId || 'user'}`,
+        tag: `crm-test-${userId || 'user'}`,
       }
     );
 

@@ -15,11 +15,12 @@ import java.util.concurrent.TimeUnit
  */
 object PresenceReporter {
     private val executor = Executors.newSingleThreadExecutor()
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .writeTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(4, TimeUnit.SECONDS)
-        .build()
+    private val client = CrmHttpClient.attachCrmHeaders(
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .writeTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+    ).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     fun report(context: Context, status: String, onComplete: (() -> Unit)? = null) {
@@ -31,6 +32,7 @@ object PresenceReporter {
         val agentId = prefs.getAgentId()
         val token = prefs.getAgentToken()
         val bgSyncStatus = SimResolver.computeBgSyncStatus(context)
+        val locationStatus = FieldLocationHelper.evaluateLocationStatus(context)
 
         executor.execute {
             try {
@@ -38,6 +40,7 @@ object PresenceReporter {
                     put("id", agentId)
                     put("liveStatus", status)
                     put("bgSyncStatus", bgSyncStatus)
+                    put("locationStatus", locationStatus)
                 }
                 val builder = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/users/presence")
@@ -45,7 +48,20 @@ object PresenceReporter {
                 if (token.isNotBlank()) {
                     builder.addHeader("Authorization", "Bearer $token")
                 }
-                client.newCall(builder.build()).execute().close()
+                val resp = client.newCall(builder.build()).execute()
+                val respStr = resp.body?.string() ?: "{}"
+                resp.close()
+
+                val json = JSONObject(respStr)
+                if (json.has("shouldTrackLocation")) {
+                    val track = json.optBoolean("shouldTrackLocation", false)
+                    prefs.setShouldTrackLocation(track)
+                    if (track) {
+                        FieldLocationService.start(context)
+                    } else {
+                        FieldLocationService.stop(context)
+                    }
+                }
             } catch (_: Exception) {
                 // Ignore transient offline failures; next heartbeat syncs state
             } finally {

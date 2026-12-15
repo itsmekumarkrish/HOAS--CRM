@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import PwaRegister from "@/components/PwaRegister";
+import { BRAND } from "@/lib/tenantConfig";
 
 export const metadata: Metadata = {
-  title: "HOAS- CRM | Telecalling & Lead Management",
-  description: "Home Ownership Advisory Service — Call tracking, lead management, and attendance CRM",
+  title: `${BRAND.appName} | ${BRAND.tagline}`,
+  description: `${BRAND.crmLabel} — Call tracking, lead management, and attendance CRM`,
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "HOAS- CRM",
+    title: BRAND.appName,
   },
   icons: {
     icon: [

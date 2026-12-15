@@ -1,4 +1,5 @@
 import { CallLog, CRMUser, Lead, RunoDisposition, TelecallerStats } from '@/types/crm';
+import { INDUSTRY_UI } from '@/lib/tenantConfig';
 
 export const INITIAL_USERS: CRMUser[] = [
   {
@@ -19,62 +20,48 @@ export const RUNO_DISPOSITIONS: Record<
   { label: string; color: string; badge: string }
 > = {
   interested_hot: {
-    label: 'Interested / Hot',
+    label: INDUSTRY_UI.dispositions.interested_hot,
     color: 'bg-emerald-500 text-white',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   site_visit_scheduled: {
-    label: 'Site Visit',
+    label: INDUSTRY_UI.dispositions.site_visit_scheduled,
     color: 'bg-violet-600 text-white',
     badge: 'bg-violet-50 text-violet-700 border-violet-200',
   },
   follow_up: {
-    label: 'Call Back Later / Follow-up',
+    label: INDUSTRY_UI.dispositions.follow_up,
     color: 'bg-blue-600 text-white',
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
   },
   rnr: {
-    label: 'RNR (Ringing No Response)',
+    label: INDUSTRY_UI.dispositions.rnr,
     color: 'bg-amber-500 text-white',
     badge: 'bg-amber-50 text-amber-700 border-amber-200',
   },
   busy: {
-    label: 'Busy / Disconnected',
+    label: INDUSTRY_UI.dispositions.busy,
     color: 'bg-slate-700 text-white',
     badge: 'bg-slate-100 text-slate-700 border-slate-300',
   },
   budget_mismatch: {
-    label: 'Already Owns / Low Eligibility',
+    label: INDUSTRY_UI.dispositions.budget_mismatch,
     color: 'bg-amber-700 text-white',
     badge: 'bg-amber-50 text-amber-800 border-amber-300',
   },
   not_interested: {
-    label: 'Not Interested / Junk',
+    label: INDUSTRY_UI.dispositions.not_interested,
     color: 'bg-rose-500 text-white',
     badge: 'bg-rose-50 text-rose-700 border-rose-200',
   },
   closed_won: {
-    label: 'Deal Paid / Closed',
+    label: INDUSTRY_UI.dispositions.closed_won,
     color: 'bg-emerald-700 text-white',
     badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   },
 };
 
-export const INITIAL_TAGS: string[] = [
-  'Staying on Rent',
-  '₹20k+ Monthly Rent',
-  '3-Mo Docs Ready',
-  'Site Visit Scheduled',
-  'Bank Offer Comparison',
-  'Existing EMIs',
-  'Deal Paid',
-  'Early Loan Closure',
-  '99acres Lead',
-  'MagicBricks Lead',
-  'Housing.com',
-  'Meta FB Ads',
-  'Spam',
-];
+export const INITIAL_TAGS: string[] = [...INDUSTRY_UI.initialTags];
 
 export const INITIAL_TELECALLERS: TelecallerStats[] = [
   {

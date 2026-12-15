@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { INDUSTRY_UI } from "@/lib/tenantConfig";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -60,7 +61,7 @@ export function cleanPhoneForUrl(phone: string): string {
 export function getWhatsAppUrl(phone: string, text?: string): string {
   const clean = cleanPhoneForUrl(phone);
   const defaultMsg = encodeURIComponent(
-    text || "Hello! Reaching out from HOAS regarding your property inquiry. How may I assist you today?"
+    text || INDUSTRY_UI.defaultWhatsAppGreeting
   );
   return `https://wa.me/${clean}?text=${defaultMsg}`;
 }

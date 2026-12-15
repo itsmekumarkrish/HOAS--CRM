@@ -13,6 +13,7 @@ import { CallLog, CRMUser, Lead } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
 import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange } from '@/lib/dateFilter';
 import UserAvatar from '@/components/UserAvatar';
+import { INDUSTRY_UI } from '@/lib/tenantConfig';
 
 type SortKey = 'calls' | 'talktime' | 'sitevisits';
 
@@ -139,7 +140,7 @@ export default function RunoLeaderboard({
           const labels: Record<SortKey, string> = {
             calls: 'Calls',
             talktime: 'Talk Time',
-            sitevisits: 'Visits',
+            sitevisits: INDUSTRY_UI.visitPlural,
           };
           return (
             <button
@@ -238,7 +239,7 @@ export default function RunoLeaderboard({
                 </div>
                 <div className="text-center">
                   <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.assessmentsCount}</div>
-                  <div className="text-[10px] text-slate-500 font-medium">Visits</div>
+                  <div className="text-[10px] text-slate-500 font-medium">{INDUSTRY_UI.visitPlural}</div>
                 </div>
                 <div className="text-center">
                   <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.paidCount}</div>
@@ -273,7 +274,7 @@ export default function RunoLeaderboard({
             <div className="text-xl font-extrabold tabular-nums text-slate-900">
               {agents.reduce((s, a) => s + a.assessmentsCount, 0)}
             </div>
-            <div className="text-[10px] text-slate-500 font-semibold mt-0.5">Visits</div>
+            <div className="text-[10px] text-slate-500 font-semibold mt-0.5">{INDUSTRY_UI.visitPlural}</div>
           </div>
         </div>
       </div>

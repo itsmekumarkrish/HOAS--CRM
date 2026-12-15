@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   Phone,
   PhoneIncoming,
@@ -224,11 +225,11 @@ export default function AnalyticsView({
 
     const att = selectedStatementUser
       ? attendanceRecords.find(
-          (r) =>
-            r.date === dayIso &&
-            (r.userId === selectedStatementUser.id ||
-              r.userName.trim().toLowerCase() === selectedStatementUser.name.trim().toLowerCase())
-        )
+        (r) =>
+          r.date === dayIso &&
+          (r.userId === selectedStatementUser.id ||
+            r.userName.trim().toLowerCase() === selectedStatementUser.name.trim().toLowerCase())
+      )
       : undefined;
 
     return {
@@ -285,7 +286,7 @@ export default function AnalyticsView({
       'Talk Time (sec)',
       'Ring Time (sec)',
       'Interested',
-      'Visits',
+      INDUSTRY_UI.visitPlural,
       'Paid',
     ];
     const rows = agentStats.map((a) => [
@@ -312,19 +313,19 @@ export default function AnalyticsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hoas-employee-report-${dateRange}.csv`;
+    a.download = `${BRAND.exportPrefix.toLowerCase()}-employee-report-${dateRange}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handleShareSummary = async () => {
     const lines = [
-      `HOAS- CRM Employee Report (${activeRangeLabel})`,
+      `${BRAND.appName} Employee Report (${activeRangeLabel})`,
       `Total Calls: ${totalCalls} | Connected: ${connectedCalls.length} (${connectRatePct}%) | Talk Time: ${formatDuration(totalDuration)}`,
       '',
       ...agentStats.map(
         (a) =>
-          `• ${a.name}: ${a.totalCalls}/${a.targetCalls} calls · ${a.connectedCalls} connected · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} visits · ${a.paidCount} paid`
+          `• ${a.name}: ${a.totalCalls}/${a.targetCalls} calls · ${a.connectedCalls} connected · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} ${INDUSTRY_UI.visitPluralLower} · ${a.paidCount} paid`
       ),
     ].join('\n');
     try {
@@ -460,9 +461,8 @@ export default function AnalyticsView({
             <button
               type="button"
               onClick={() => setActiveSubTab('employees')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeSubTab === 'employees' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-              }`}
+              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'employees' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
+                }`}
             >
               <Users className="w-3.5 h-3.5" />
               <span>Employee Report ({agentStats.length})</span>
@@ -474,9 +474,8 @@ export default function AnalyticsView({
             <button
               type="button"
               onClick={() => setActiveSubTab('statement')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeSubTab === 'statement' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-              }`}
+              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'statement' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
+                }`}
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Statement</span>
@@ -488,9 +487,8 @@ export default function AnalyticsView({
             <button
               type="button"
               onClick={() => setActiveSubTab('summary')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeSubTab === 'summary' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-              }`}
+              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'summary' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
+                }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
               <span>Call Summary</span>
@@ -502,9 +500,8 @@ export default function AnalyticsView({
             <button
               type="button"
               onClick={() => setActiveSubTab('recordings')}
-              className={`pb-2.5 relative transition-colors cursor-pointer ${
-                activeSubTab === 'recordings' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-              }`}
+              className={`pb-2.5 relative transition-colors cursor-pointer ${activeSubTab === 'recordings' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
+                }`}
             >
               <span>Audio ({recordedCalls.length})</span>
               {activeSubTab === 'recordings' && (
@@ -556,13 +553,12 @@ export default function AnalyticsView({
                 {/* Progress bar */}
                 <div className="w-full bg-slate-200 rounded-full h-1.5">
                   <div
-                    className={`h-1.5 rounded-full transition-all ${
-                      agent.targetPct >= 80
-                        ? 'bg-emerald-500'
-                        : agent.targetPct >= 40
+                    className={`h-1.5 rounded-full transition-all ${agent.targetPct >= 80
+                      ? 'bg-emerald-500'
+                      : agent.targetPct >= 40
                         ? 'bg-blue-600'
                         : 'bg-amber-500'
-                    }`}
+                      }`}
                     style={{ width: `${agent.targetPct}%` }}
                   />
                 </div>
@@ -584,7 +580,7 @@ export default function AnalyticsView({
                     </div>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2">
-                    <div className="text-[10px] font-semibold text-slate-500">Visits</div>
+                    <div className="text-[10px] font-semibold text-slate-500">{INDUSTRY_UI.visitPlural}</div>
                     <div className="text-sm font-extrabold text-violet-700 tabular-nums">{agent.assessmentsCount}</div>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200/70 px-2.5 py-2 col-span-2 sm:col-span-1">
@@ -719,11 +715,10 @@ export default function AnalyticsView({
                     {statementRows.map((row, idx) => {
                       const hasOutcome = row.visits > 0 || row.paid > 0;
                       const shiftText = row.attendance
-                        ? `${fmtShiftCompact(row.attendance.checkInTime)}–${
-                            row.attendance.checkOutTime
-                              ? fmtShiftCompact(row.attendance.checkOutTime)
-                              : 'On'
-                          }`
+                        ? `${fmtShiftCompact(row.attendance.checkInTime)}–${row.attendance.checkOutTime
+                          ? fmtShiftCompact(row.attendance.checkOutTime)
+                          : 'On'
+                        }`
                         : 'Absent';
                       return (
                         <tr
@@ -732,8 +727,8 @@ export default function AnalyticsView({
                             idx === 0
                               ? 'bg-blue-50/40'
                               : idx % 2 === 1
-                              ? 'bg-white'
-                              : 'bg-slate-50/70'
+                                ? 'bg-white'
+                                : 'bg-slate-50/70'
                           }
                         >
                           <td className="py-2 pr-2 font-sans align-top">
@@ -782,9 +777,8 @@ export default function AnalyticsView({
                             </span>
                           </td>
                           <td
-                            className={`py-2 text-right tabular-nums align-top whitespace-nowrap ${
-                              row.talkSeconds === 0 ? 'text-slate-400' : 'text-slate-700'
-                            }`}
+                            className={`py-2 text-right tabular-nums align-top whitespace-nowrap ${row.talkSeconds === 0 ? 'text-slate-400' : 'text-slate-700'
+                              }`}
                           >
                             {formatDuration(row.talkSeconds)}
                           </td>
@@ -828,8 +822,8 @@ export default function AnalyticsView({
                           idx === 0
                             ? 'bg-blue-50/40'
                             : idx % 2 === 1
-                            ? 'bg-white'
-                            : 'bg-slate-50/70'
+                              ? 'bg-white'
+                              : 'bg-slate-50/70'
                         }
                       >
                         <td className="py-2 font-sans font-bold text-slate-900 whitespace-nowrap">

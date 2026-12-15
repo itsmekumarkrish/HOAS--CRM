@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { BRAND } from '@/lib/tenantConfig';
 import {
   Home,
   Users,
@@ -15,6 +16,7 @@ import {
   Clock,
   ChevronDown,
   RefreshCw,
+  MapPin,
 } from 'lucide-react';
 import { CRMUser, PresenceStatus } from '@/types/crm';
 import { hasManagerPermission } from '@/lib/permissions';
@@ -28,6 +30,7 @@ export type TabId =
   | 'attendance'
   | 'team'
   | 'analytics'
+  | 'field'
   | 'missed'
   | 'users'
   | 'cloud'
@@ -99,6 +102,12 @@ const ADMIN_DROPDOWN_NAV: {
     icon: <BarChart2 className="w-4 h-4 text-emerald-400" />,
   },
   {
+    id: 'field',
+    label: 'Live Field Map',
+    sublabel: 'GPS tracking toggles & shop visit selfies',
+    icon: <MapPin className="w-4 h-4 text-violet-400" />,
+  },
+  {
     id: 'users',
     label: 'Users & Roles',
     sublabel: 'Manage staff, roles & credentials',
@@ -127,6 +136,10 @@ export default function Navbar({
   const isAdmin = currentUser.role === 'admin';
   const isManager = currentUser.role === 'manager';
   const managerHasAnalytics = isManager && hasManagerPermission(currentUser, 'viewAnalyticsLeaderboard');
+  const managerHasField =
+    isManager &&
+    (hasManagerPermission(currentUser, 'viewTeamAttendance') ||
+      hasManagerPermission(currentUser, 'manageTeamVisits'));
   const managerHasMissed = isManager && hasManagerPermission(currentUser, 'viewTeamCalls');
 
   const managerPrimaryNav = [
@@ -135,13 +148,15 @@ export default function Navbar({
       ? [{ id: 'missed' as TabId, label: 'Never Attended', icon: <PhoneMissed className="w-3.5 h-3.5" /> }]
       : []),
   ];
-  const managerDropdownNav = managerHasAnalytics
-    ? ADMIN_DROPDOWN_NAV.filter((item) => item.id === 'team' || item.id === 'analytics')
-    : [];
+  const managerDropdownNav = ADMIN_DROPDOWN_NAV.filter(
+    (item) =>
+      ((item.id === 'team' || item.id === 'analytics') && managerHasAnalytics) ||
+      (item.id === 'field' && managerHasField)
+  );
 
   const bottomNav: { id: TabId | 'manager_menu'; label: string; icon: React.ReactNode }[] = isAdmin
     ? ADMIN_BOTTOM_NAV
-    : isManager && (managerHasAnalytics || managerHasMissed)
+    : isManager && (managerHasAnalytics || managerHasMissed || managerHasField)
     ? [
         { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
         { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
@@ -191,7 +206,7 @@ export default function Navbar({
               className="flex items-center gap-2 shrink-0 cursor-pointer group"
             >
               <span className="font-extrabold text-white tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-blue-200 transition-colors">
-                HOAS- CRM
+                {BRAND.appName}
               </span>
             </button>
 
@@ -326,7 +341,7 @@ export default function Navbar({
                       <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-blue-300/70 border-b border-white/5 mb-1 flex items-center justify-between">
                         <span>{isAdmin ? 'Admin Management' : 'Manager Team Tools'}</span>
                         <span className="text-[9px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">
-                          HOAS
+                          {BRAND.shortName}
                         </span>
                       </div>
 

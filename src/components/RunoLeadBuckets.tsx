@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   Phone,
   MessageCircle,
@@ -100,13 +101,13 @@ const BUCKETS: BucketConfig[] = [
   },
   {
     key: 'site_visit',
-    label: 'Visits',
+    label: INDUSTRY_UI.visitPlural,
     dotClass: 'bg-violet-600',
     activeClass: UNIFIED_ACTIVE_CLASS,
     inactiveClass: UNIFIED_INACTIVE_CLASS,
     activeBadge: UNIFIED_ACTIVE_BADGE,
     inactiveBadge: UNIFIED_INACTIVE_BADGE,
-    emptyMsg: 'No site visits scheduled yet.',
+    emptyMsg: INDUSTRY_UI.visitEmptyBucket,
   },
   {
     key: 'hot',
@@ -333,7 +334,7 @@ function LeadCard({
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
-      `Hi ${lead.name}, this is HOAS CRM team. Following up on your property enquiry.`
+      `Hi ${lead.name}, this is ${BRAND.crmLabel} team. Following up on your ${INDUSTRY_UI.inquiryNoun}.`
     );
     window.open(`https://wa.me/${lead.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
   };
@@ -442,14 +443,14 @@ function LeadCard({
           </div>
         )}
 
-        {/* Row 2: HOAS Stay/Rent + Income or latest call note */}
+        {/* Row 2: Requirement + Budget or latest call note */}
         {(Boolean(lead.propertyInterest) || Boolean(lead.budget)) ? (
           <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-200/70 rounded-xl px-2.5 py-2">
             <span className="text-slate-600 font-medium truncate">
-              {lead.propertyInterest || 'Stay: Unspecified'}
+              {lead.propertyInterest || `${INDUSTRY_UI.leadInterestCardPrefix} Unspecified`}
             </span>
             <span className="text-slate-900 font-bold shrink-0">
-              {lead.budget || 'Income: Unspecified'}
+              {lead.budget || `${INDUSTRY_UI.leadBudgetCardPrefix} Unspecified`}
             </span>
           </div>
         ) : latestCallNote ? (
@@ -1876,7 +1877,7 @@ export default function RunoLeadBuckets({
                                 type="button"
                                 onClick={() => {
                                   const msg = encodeURIComponent(
-                                    `Hi ${lead.name}, this is HOAS CRM team. Following up on your property enquiry.`
+                                    `Hi ${lead.name}, this is ${BRAND.crmLabel} team. Following up on your ${INDUSTRY_UI.inquiryNoun}.`
                                   );
                                   window.open(
                                     `https://wa.me/${lead.phone.replace(/\D/g, '')}?text=${msg}`,

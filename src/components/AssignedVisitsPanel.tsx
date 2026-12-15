@@ -22,6 +22,7 @@ import {
   matchesScopedUser,
 } from '@/lib/permissions';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { INDUSTRY_UI } from '@/lib/tenantConfig';
 
 interface AssignedVisitsPanelProps {
   visits: SiteVisit[];
@@ -104,7 +105,7 @@ export default function AssignedVisitsPanel({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h3 className="font-bold text-slate-900 text-sm">
-                {canManageTeamVisits ? 'Assigned Site Visits' : 'My Assigned Site Visits'}
+                {canManageTeamVisits ? INDUSTRY_UI.visitHeading : INDUSTRY_UI.visitMyHeading}
               </h3>
               <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-violet-600 text-white text-[10px] font-extrabold tabular-nums">
                 {pendingVisits.length}
@@ -118,8 +119,8 @@ export default function AssignedVisitsPanel({
             </div>
             <p className="text-[11px] text-slate-500">
               {canManageTeamVisits
-                ? 'Track field visit assignments and post-visit completion feedback across the team'
-                : 'Update status and customer feedback right after completing your assigned site visit'}
+                ? INDUSTRY_UI.visitTeamSubtitle
+                : INDUSTRY_UI.visitMySubtitle}
             </p>
           </div>
         </div>
@@ -153,8 +154,8 @@ export default function AssignedVisitsPanel({
       {list.length === 0 ? (
         <div className="text-center py-5 text-xs text-slate-400 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
           {filterTab === 'pending'
-            ? 'No pending site visits scheduled.'
-            : 'No completed visit reports yet.'}
+            ? INDUSTRY_UI.visitEmptyPending
+            : INDUSTRY_UI.visitEmptyCompleted}
         </div>
       ) : (
         <div className={`grid grid-cols-1 ${compact ? '' : 'lg:grid-cols-2'} gap-2.5`}>
@@ -244,7 +245,7 @@ export default function AssignedVisitsPanel({
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-900 min-w-0 truncate">
                         <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
                         <span className="truncate">
-                          {visit.locationAddress || 'Google Maps Location'}
+                          {visit.locationAddress || INDUSTRY_UI.visitDefaultLinkLabel}
                         </span>
                       </span>
                       {mapHref && (
@@ -255,7 +256,7 @@ export default function AssignedVisitsPanel({
                           className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-white bg-blue-600 hover:bg-blue-500 px-2 py-0.5 rounded-lg"
                         >
                           <Navigation className="w-2.5 h-2.5" />
-                          Open Map
+                          {INDUSTRY_UI.visitOpenLinkLabel}
                         </a>
                       )}
                     </div>

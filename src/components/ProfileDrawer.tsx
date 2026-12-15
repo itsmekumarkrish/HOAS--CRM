@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   X,
   Camera,
@@ -494,8 +495,8 @@ export default function ProfileDrawer({
                     type="button"
                     onClick={() => onChangeStatus(st)}
                     className={`flex items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${active
-                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                   >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${cfg.dotClass}`} />
@@ -567,8 +568,8 @@ export default function ProfileDrawer({
                   }}
                   placeholder="e.g. rahul@hoas.in"
                   className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${emailError
-                      ? 'border-rose-400 bg-rose-50/30'
-                      : 'border-slate-200 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                    ? 'border-rose-400 bg-rose-50/30'
+                    : 'border-slate-200 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                     }`}
                 />
                 {emailError && (
@@ -610,7 +611,7 @@ export default function ProfileDrawer({
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Visits</div>
+                <div className="text-[10px] font-semibold text-slate-500">{INDUSTRY_UI.visitPlural}</div>
                 <div className="text-base font-extrabold text-violet-700 tabular-nums mt-0.5">
                   {assessmentsCount}
                 </div>
@@ -655,12 +656,12 @@ export default function ProfileDrawer({
                 {autoMatchedSimSlot
                   ? `Auto: SIM ${autoMatchedSimSlot}`
                   : currentUser.workSimSlot === 1
-                  ? 'SIM 1 Only'
-                  : currentUser.workSimSlot === 2
-                  ? 'SIM 2 Only'
-                  : currentUser.phone
-                  ? 'Auto by Number'
-                  : 'Default'}
+                    ? 'SIM 1 Only'
+                    : currentUser.workSimSlot === 2
+                      ? 'SIM 2 Only'
+                      : currentUser.phone
+                        ? 'Auto by Number'
+                        : 'Default'}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 leading-snug">
@@ -674,8 +675,8 @@ export default function ProfileDrawer({
                   {!androidHasPhonePerm
                     ? 'Missing Phone / SIM permission'
                     : !androidHasAudioPerm
-                    ? 'Missing Music & Audio recording permission'
-                    : 'Enable All Files Access to read Vivo/OEM recording folders'}
+                      ? 'Missing Music & Audio recording permission'
+                      : 'Enable All Files Access to read Vivo/OEM recording folders'}
                 </span>
                 <button
                   type="button"
@@ -694,19 +695,17 @@ export default function ProfileDrawer({
             )}
             {pushStatus === 'android_app' && (
               <div
-                className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
-                  androidBatteryUnrestricted && androidBgSyncRunning
-                    ? 'bg-emerald-50/70 border-emerald-200'
-                    : 'bg-amber-50 border-amber-200'
-                }`}
+                className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${androidBatteryUnrestricted && androidBgSyncRunning
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-amber-50 border-amber-200'
+                  }`}
               >
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
                   <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      androidBatteryUnrestricted && androidBgSyncRunning
-                        ? 'bg-emerald-500'
-                        : 'bg-amber-500'
-                    }`}
+                    className={`w-2 h-2 rounded-full shrink-0 ${androidBatteryUnrestricted && androidBgSyncRunning
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500'
+                      }`}
                   />
                   {androidBatteryUnrestricted && androidBgSyncRunning
                     ? '24/7 Background Sync Active'
@@ -738,11 +737,10 @@ export default function ProfileDrawer({
                         key={sim.slot}
                         type="button"
                         onClick={() => onUpdateProfile({ workSimSlot: sim.slot })}
-                        className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
+                        className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all cursor-pointer ${active
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
                       >
                         <div>SIM {sim.slot} · {sim.label}</div>
                         {sim.number && (
@@ -772,16 +770,16 @@ export default function ProfileDrawer({
                 </span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${pushStatus === 'android_app'
-                      ? androidNeedsUpdate
-                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : !androidHasNotifyPerm
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : pushStatus === 'enabled'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : pushStatus === 'denied'
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                    ? androidNeedsUpdate
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : !androidHasNotifyPerm
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : pushStatus === 'enabled'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : pushStatus === 'denied'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
                     }`}
                 >
                   {pushStatus === 'android_app'
@@ -817,7 +815,7 @@ export default function ProfileDrawer({
               <div className="flex items-center gap-2 flex-wrap">
                 {pushStatus === 'android_app' && androidNeedsUpdate && (
                   <a
-                    href="https://github.com/itsmekumarkrish/HOAS--CRM/releases/download/latest/hoas-crm-app.apk"
+                    href={BRAND.apkDownloadUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 text-center py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors"
@@ -872,8 +870,8 @@ export default function ProfileDrawer({
                       }
                     }}
                     className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${pushStatus === 'enabled'
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                        : 'bg-[#0B1B3D] hover:bg-[#163168] text-white border-transparent'
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                      : 'bg-[#0B1B3D] hover:bg-[#163168] text-white border-transparent'
                       }`}
                   >
                     {isUpdatingPush

@@ -49,7 +49,8 @@ export async function GET(request: Request) {
 
     if (!dataChanged) {
       const presenceRows = (await sql`
-        SELECT id, live_status, last_seen_at, is_active, bg_sync_status, bg_sync_updated_at
+        SELECT id, live_status, last_seen_at, is_active, bg_sync_status, bg_sync_updated_at,
+               field_tracking_mode, field_track_now, location_status, location_updated_at
         FROM crm_users
         ORDER BY created_at ASC
       `) as Record<string, unknown>[];
@@ -72,6 +73,22 @@ export async function GET(request: Request) {
             : 'unknown',
         bgSyncUpdatedAt: row.bg_sync_updated_at
           ? new Date(String(row.bg_sync_updated_at)).toISOString()
+          : undefined,
+        fieldTrackingMode:
+          row.field_tracking_mode === 'always' || row.field_tracking_mode === 'on_demand'
+            ? row.field_tracking_mode
+            : 'off',
+        fieldTrackNow: Boolean(row.field_track_now),
+        locationStatus:
+          row.location_status === 'ok' ||
+          row.location_status === 'gps_off' ||
+          row.location_status === 'permission_denied' ||
+          row.location_status === 'foreground_only' ||
+          row.location_status === 'mock_gps'
+            ? row.location_status
+            : 'unknown',
+        locationUpdatedAt: row.location_updated_at
+          ? new Date(String(row.location_updated_at)).toISOString()
           : undefined,
       }));
 

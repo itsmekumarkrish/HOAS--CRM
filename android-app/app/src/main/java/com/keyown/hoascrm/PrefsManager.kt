@@ -170,6 +170,12 @@ class PrefsManager(context: Context) {
 
     fun isAppForeground(): Boolean = prefs.getBoolean("app_foreground", false)
 
+    fun setShouldTrackLocation(enabled: Boolean) {
+        prefs.edit().putBoolean("should_track_location", enabled).apply()
+    }
+
+    fun shouldTrackLocation(): Boolean = prefs.getBoolean("should_track_location", false)
+
     fun clearAgentSession() {
         prefs.edit()
             .remove("agent_id")
@@ -178,6 +184,7 @@ class PrefsManager(context: Context) {
             .remove("company_phone")
             .remove("work_sim_slot")
             .remove("pending_post_call_json")
+            .remove("should_track_location")
             .apply()
     }
 

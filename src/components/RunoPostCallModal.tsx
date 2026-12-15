@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   X,
   Calendar,
@@ -121,22 +122,12 @@ const DISPOSITION_STYLES: Record<RunoDisposition, { dot: string; active: string 
   closed_won: { dot: 'bg-emerald-700', active: 'bg-emerald-700 text-white' },
 };
 
-const LEAD_TYPE_CHIPS = [
-  'Direct Call',
-  '99acres',
-  'MagicBricks',
-  'Housing.com',
-  'Meta / FB Ads',
-  'Google Ads',
-  'Justdial',
-  'Referral',
-  'Other',
-];
+const LEAD_TYPE_CHIPS: readonly string[] = INDUSTRY_UI.postCallSources;
 
 const WHATSAPP_TEMPLATES = [
-  { id: 'brochure', label: 'Brochure', text: 'Hi, please find the HOAS project brochure here: [link]' },
-  { id: 'location', label: 'Location', text: 'Hi, here is our project location: https://maps.google.com/?q=HOAS+Habitat' },
-  { id: 'plan', label: 'Payment Plan', text: 'Hi, please find our flexible payment plan details here: [link]' },
+  { id: 'brochure', label: 'Brochure', text: INDUSTRY_UI.brochureTemplateText },
+  { id: 'location', label: INDUSTRY_UI.locationTemplateLabel, text: INDUSTRY_UI.locationTemplateText },
+  { id: 'plan', label: INDUSTRY_UI.planTemplateLabel, text: INDUSTRY_UI.planTemplateText },
 ] as const;
 
 export default function RunoPostCallModal({
@@ -222,9 +213,9 @@ export default function RunoPostCallModal({
     setFollowUpTime(
       prefill?.nextFollowUpTime
         ? (() => {
-            const { hours, minutes } = parseTimeTo24h(prefill.nextFollowUpTime);
-            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-          })()
+          const { hours, minutes } = parseTimeTo24h(prefill.nextFollowUpTime);
+          return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+        })()
         : ''
     );
     setVisitAssignedToId(agentId || users.find((u) => u.isActive)?.id || '');
@@ -544,8 +535,8 @@ export default function RunoPostCallModal({
                 {prefill?.attemptNumber && prefill.attemptNumber > 0 && (
                   <span
                     className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border ${prefill.attemptNumber >= 2
-                        ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
-                        : 'bg-white/10 text-blue-200 border-white/15'
+                      ? 'bg-amber-400/20 text-amber-200 border-amber-300/30'
+                      : 'bg-white/10 text-blue-200 border-white/15'
                       }`}
                   >
                     {getOrdinalLabel(prefill.attemptNumber)} Call
@@ -641,8 +632,8 @@ export default function RunoPostCallModal({
                       onChange={(e) => setCallerNumber(e.target.value)}
                       readOnly={Boolean(prefill?.callerNumber)}
                       className={`w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono outline-none transition-all ${prefill?.callerNumber
-                          ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
-                          : 'bg-slate-50/70 focus:bg-white text-slate-900 focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500'
+                        ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                        : 'bg-slate-50/70 focus:bg-white text-slate-900 focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500'
                         }`}
                     />
                   </div>
@@ -663,8 +654,8 @@ export default function RunoPostCallModal({
                           type="button"
                           onClick={() => setLeadSource(src)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${selected
-                              ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
-                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
                             }`}
                         >
                           {src}
@@ -717,8 +708,8 @@ export default function RunoPostCallModal({
                           }}
                           onBlur={() => validateEmail(email)}
                           className={`w-full border rounded-xl px-3 py-2 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none ${emailError
-                              ? 'border-rose-400 bg-rose-50/30'
-                              : 'border-slate-200 focus:border-blue-500'
+                            ? 'border-rose-400 bg-rose-50/30'
+                            : 'border-slate-200 focus:border-blue-500'
                             }`}
                         />
                         {emailError && (
@@ -728,11 +719,11 @@ export default function RunoPostCallModal({
                       <div className="grid grid-cols-2 gap-2">
                         <div className="min-w-0">
                           <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                            Current Stay &amp; Rent
+                            {INDUSTRY_UI.leadInterestLabel}
                           </label>
                           <input
                             type="text"
-                            placeholder="e.g. Rented · ₹20k/mo"
+                            placeholder={INDUSTRY_UI.leadInterestPlaceholder}
                             value={propertyInterest}
                             onChange={(e) => setPropertyInterest(e.target.value)}
                             className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
@@ -740,11 +731,11 @@ export default function RunoPostCallModal({
                         </div>
                         <div className="min-w-0">
                           <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                            Family Income / Mo
+                            {INDUSTRY_UI.leadBudgetLabel}
                           </label>
                           <input
                             type="text"
-                            placeholder="e.g. ₹85,000/mo"
+                            placeholder={INDUSTRY_UI.leadBudgetPlaceholder}
                             value={budget}
                             onChange={(e) => setBudget(e.target.value)}
                             className="w-full min-w-0 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-slate-50/70 focus:bg-white outline-none focus:border-blue-500"
@@ -761,18 +752,18 @@ export default function RunoPostCallModal({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span
                     className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${hasRealAudio
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : isUnansweredPrefill || isNotConnected
-                          ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : isUnansweredPrefill || isNotConnected
+                        ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${hasRealAudio
-                          ? 'bg-emerald-500 animate-pulse'
-                          : isUnansweredPrefill || isNotConnected
-                            ? 'bg-slate-400'
-                            : 'bg-amber-500'
+                        ? 'bg-emerald-500 animate-pulse'
+                        : isUnansweredPrefill || isNotConnected
+                          ? 'bg-slate-400'
+                          : 'bg-amber-500'
                         }`}
                     />
                     {hasRealAudio
@@ -802,8 +793,8 @@ export default function RunoPostCallModal({
                       type="button"
                       onClick={toggleMicRecording}
                       className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${isRecordingMic
-                          ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                         }`}
                     >
                       {isRecordingMic ? (
@@ -878,18 +869,11 @@ export default function RunoPostCallModal({
                   </button>
                   {showScriptGuide && (
                     <div className="mt-2 p-3 bg-slate-50/80 rounded-xl text-[11px] text-slate-600 space-y-2 border border-slate-200/70 leading-relaxed">
-                      <p>
-                        <strong className="text-slate-900">1. Requirement:</strong> Understand preferred locality, configuration (plot / villa / flat), purpose, and timeline.
-                      </p>
-                      <p>
-                        <strong className="text-slate-900">2. Budget &amp; Eligibility:</strong> Confirm budget range, down-payment readiness, and home-loan / CIBIL / income requirements if applicable.
-                      </p>
-                      <p>
-                        <strong className="text-slate-900">3. Next Step:</strong> Lock a clear <strong>Site Visit</strong> slot or <strong>Follow-up</strong> date &amp; time before disconnecting.
-                      </p>
-                      <p>
-                        <strong className="text-slate-900">4. Closure:</strong> Capture payment/booking proof and reference number to request an accounts invoice.
-                      </p>
+                      {INDUSTRY_UI.checklist.map((step) => (
+                        <p key={step.title}>
+                          <strong className="text-slate-900">{step.title}</strong> {step.text}
+                        </p>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -930,8 +914,8 @@ export default function RunoPostCallModal({
                           }
                         }}
                         className={`relative flex items-center gap-2 px-2.5 py-2.5 min-h-[46px] rounded-xl text-[11px] font-bold text-left border transition-all cursor-pointer ${isActive
-                            ? `${style.active} border-transparent shadow-sm`
-                            : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
+                          ? `${style.active} border-transparent shadow-sm`
+                          : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100/80'
                           }`}
                       >
                         <span
@@ -949,7 +933,7 @@ export default function RunoPostCallModal({
                     <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5" />
                       {selectedDisp === 'site_visit_scheduled'
-                        ? 'Schedule & Assign Site Visit'
+                        ? INDUSTRY_UI.visitModalCreate
                         : 'Schedule Follow-up'}
                     </p>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -985,28 +969,28 @@ export default function RunoPostCallModal({
                           users={users}
                           value={visitAssignedToId}
                           onChange={setVisitAssignedToId}
-                          label="Assign Visit To Employee"
+                          label={INDUSTRY_UI.visitModalAssignLabel}
                           accent="purple"
                         />
                         <input
                           type="text"
                           value={visitLocationAddress}
                           onChange={(e) => setVisitLocationAddress(e.target.value)}
-                          placeholder="Visit site address / landmark..."
+                          placeholder={INDUSTRY_UI.visitLocationPlaceholder}
                           className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                         <input
                           type="url"
                           value={visitLocationUrl}
                           onChange={(e) => setVisitLocationUrl(e.target.value)}
-                          placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
+                          placeholder={INDUSTRY_UI.visitUrlPlaceholder}
                           className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                         <input
                           type="text"
                           value={visitLocationNotes}
                           onChange={(e) => setVisitLocationNotes(e.target.value)}
-                          placeholder="Pickup / gate instructions..."
+                          placeholder={INDUSTRY_UI.visitNotesPlaceholder}
                           className="w-full h-10 border border-slate-200 rounded-xl px-3 text-xs text-slate-800 bg-white outline-none focus:border-violet-500"
                         />
                       </div>
@@ -1102,8 +1086,8 @@ export default function RunoPostCallModal({
                           if (trustError) setTrustError('');
                         }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${isSelected
-                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                           }`}
                       >
                         {val}%
@@ -1143,12 +1127,32 @@ export default function RunoPostCallModal({
                 )}
               </div>
 
-              {/* Card 4: Call Notes */}
+              {/* Card 4: Call Notes + 1-Tap Quick Notes */}
               <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs space-y-2">
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
                   Call Notes
                 </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {INDUSTRY_UI.quickNotes.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        setNote((prev) =>
+                          prev.trim()
+                            ? prev.includes(preset)
+                              ? prev
+                              : `${prev.trim()} · ${preset}`
+                            : preset
+                        )
+                      }
+                      className="text-[10px] font-semibold px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors cursor-pointer"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
                 <textarea
                   rows={3}
                   value={note}

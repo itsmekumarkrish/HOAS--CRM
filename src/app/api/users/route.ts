@@ -240,6 +240,14 @@ export async function PATCH(request: Request) {
     if (body.photoUrl !== undefined) {
       await sql`UPDATE crm_users SET photo_url = ${body.photoUrl ? String(body.photoUrl) : null} WHERE id = ${id}`;
     }
+    if (isAdmin && body.fieldTrackingMode !== undefined) {
+      const modeRaw = String(body.fieldTrackingMode);
+      const nextMode = modeRaw === 'always' || modeRaw === 'on_demand' ? modeRaw : 'off';
+      await sql`UPDATE crm_users SET field_tracking_mode = ${nextMode} WHERE id = ${id}`;
+    }
+    if (isAdmin && body.fieldTrackNow !== undefined) {
+      await sql`UPDATE crm_users SET field_track_now = ${Boolean(body.fieldTrackNow)} WHERE id = ${id}`;
+    }
 
     await touchDataSyncVersion(sql);
     const rows = (await sql`SELECT * FROM crm_users WHERE id = ${id}`) as Record<

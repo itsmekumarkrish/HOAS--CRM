@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next';
+import { BRAND } from '@/lib/tenantConfig';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'HOAS- CRM',
-    short_name: 'HOAS- CRM',
-    description: 'Home Ownership Advisory Service Telecalling & Lead Management CRM',
+    name: BRAND.appName,
+    short_name: BRAND.appName,
+    description: `${BRAND.crmLabel} — ${BRAND.tagline}`,
     start_url: '/',
     display: 'standalone',
     background_color: '#0B1B3D',

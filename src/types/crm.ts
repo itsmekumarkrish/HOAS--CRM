@@ -122,6 +122,16 @@ export type PresenceStatus = 'online' | 'calling' | 'idle' | 'offline';
 
 export type BgSyncStatus = 'active' | 'restricted' | 'stopped' | 'unknown';
 
+export type FieldTrackingMode = 'off' | 'on_demand' | 'always';
+
+export type LocationStatus =
+  | 'ok'
+  | 'gps_off'
+  | 'permission_denied'
+  | 'foreground_only'
+  | 'mock_gps'
+  | 'unknown';
+
 export interface CRMUser {
   id: string;
   name: string;
@@ -143,6 +153,15 @@ export interface CRMUser {
   photoUrl?: string;
   permissions?: ManagerPermissions;
   managedAgentIds?: string[];
+  fieldTrackingMode?: FieldTrackingMode;
+  fieldTrackNow?: boolean;
+  locationStatus?: LocationStatus;
+  locationUpdatedAt?: string;
+  lastLat?: number;
+  lastLng?: number;
+  lastAccuracyM?: number;
+  lastAddress?: string;
+  lastBatteryPct?: number;
 }
 
 export type BreakType = 'morning_break' | 'lunch' | 'evening_break';
@@ -194,6 +213,43 @@ export interface InvoiceRequest {
   updatedAt: string;
 }
 
+export interface ShopVisitProof {
+  id: string;
+  userId: string;
+  userName: string;
+  leadId?: string;
+  siteVisitId?: string;
+  shopName: string;
+  contactNumber?: string;
+  outcome?: RunoDisposition;
+  notes?: string;
+  photoUrl: string;
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+  addressText?: string;
+  distanceFromTargetM?: number;
+  verificationStatus: 'verified' | 'nearby' | 'mismatch' | 'mock_flagged';
+  isMockLocation: boolean;
+  captureSource: 'android_camera' | 'web_camera';
+  capturedAtClient?: string;
+  serverVerifiedAt: string;
+  createdAt: string;
+}
+
+export interface LocationPingEntry {
+  id: number;
+  userId: string;
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+  addressText?: string;
+  batteryPct?: number;
+  eventType: 'ping' | 'gps_off' | 'gps_on' | 'mock_detected' | 'checkin_pin' | 'shop_visit';
+  isMock: boolean;
+  recordedAt: string;
+}
+
 export type SiteVisitStatus = 'scheduled' | 'completed' | 'rescheduled' | 'no_show' | 'cancelled';
 
 export interface SiteVisit {
@@ -218,4 +274,41 @@ export interface SiteVisit {
   completedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ShopVisitProof {
+  id: string;
+  userId: string;
+  userName: string;
+  leadId?: string;
+  siteVisitId?: string;
+  shopName: string;
+  contactNumber?: string;
+  outcome?: RunoDisposition;
+  notes?: string;
+  photoUrl: string;
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+  addressText?: string;
+  distanceFromTargetM?: number;
+  verificationStatus: 'verified' | 'nearby' | 'mismatch' | 'mock_flagged';
+  isMockLocation: boolean;
+  captureSource: 'android_camera' | 'web_camera';
+  capturedAtClient?: string;
+  serverVerifiedAt: string;
+  createdAt: string;
+}
+
+export interface LocationPingEntry {
+  id: number;
+  userId: string;
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+  addressText?: string;
+  batteryPct?: number;
+  eventType: 'ping' | 'gps_off' | 'gps_on' | 'mock_detected' | 'checkin_pin' | 'shop_visit';
+  isMock: boolean;
+  recordedAt: string;
 }

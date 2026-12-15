@@ -18,6 +18,9 @@ import RunoPostCallModal, { PostCallPrefill, PostCallSaveData } from '@/componen
 import CustomerHistoryModal, { CustomerHistoryTarget } from '@/components/CustomerHistoryModal';
 import ProfileDrawer from '@/components/ProfileDrawer';
 import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '@/components/SiteVisitModal';
+import LiveFieldTeamView from '@/components/LiveFieldTeamView';
+import ShopVisitCameraModal from '@/components/ShopVisitCameraModal';
+import { resolveEffectiveFieldTracking } from '@/lib/fieldTracking';
 import { BulkImportSummary, BulkUploadLeadPayload } from '@/components/BulkLeadUploadModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 import { computeRangeTargetDays, DATE_OPTIONS, DateRangeKey, filterCallsByDateRange, getIstNowParts, toIstIsoDate } from '@/lib/dateFilter';
@@ -98,6 +101,7 @@ export default function HomePage() {
     lead?: Lead | null;
     visit?: SiteVisit | null;
   } | null>(null);
+  const [isShopVisitModalOpen, setIsShopVisitModalOpen] = useState(false);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
@@ -294,6 +298,10 @@ export default function HomePage() {
           isActive: boolean;
           bgSyncStatus?: CRMUser['bgSyncStatus'];
           bgSyncUpdatedAt?: string;
+          fieldTrackingMode?: CRMUser['fieldTrackingMode'];
+          fieldTrackNow?: boolean;
+          locationStatus?: CRMUser['locationStatus'];
+          locationUpdatedAt?: string;
         }
       >();
       for (const p of data.userPresence as {
@@ -303,6 +311,10 @@ export default function HomePage() {
         isActive: boolean;
         bgSyncStatus?: CRMUser['bgSyncStatus'];
         bgSyncUpdatedAt?: string;
+        fieldTrackingMode?: CRMUser['fieldTrackingMode'];
+        fieldTrackNow?: boolean;
+        locationStatus?: CRMUser['locationStatus'];
+        locationUpdatedAt?: string;
       }[]) {
         if (p?.id) presenceMap.set(p.id, p);
       }
@@ -317,6 +329,10 @@ export default function HomePage() {
                 isActive: p.isActive,
                 bgSyncStatus: p.bgSyncStatus ?? u.bgSyncStatus,
                 bgSyncUpdatedAt: p.bgSyncUpdatedAt ?? u.bgSyncUpdatedAt,
+                fieldTrackingMode: p.fieldTrackingMode ?? u.fieldTrackingMode,
+                fieldTrackNow: p.fieldTrackNow ?? u.fieldTrackNow,
+                locationStatus: p.locationStatus ?? u.locationStatus,
+                locationUpdatedAt: p.locationUpdatedAt ?? u.locationUpdatedAt,
               }
             : u;
         });
@@ -329,12 +345,28 @@ export default function HomePage() {
       });
       if (activeSessionId) {
         const mePresence = presenceMap.get(activeSessionId);
-        if (mePresence && !mePresence.isActive) {
-          setCurrentUser(null);
-          try {
-            localStorage.removeItem(SESSION_STORAGE_KEY);
-          } catch {
-            // ignore
+        if (mePresence) {
+          if (!mePresence.isActive) {
+            setCurrentUser(null);
+            try {
+              localStorage.removeItem(SESSION_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+          } else {
+            setCurrentUser((prev) =>
+              prev && prev.id === activeSessionId
+                ? {
+                    ...prev,
+                    liveStatus: mePresence.liveStatus,
+                    lastSeenAt: mePresence.lastSeenAt ?? prev.lastSeenAt,
+                    fieldTrackingMode: mePresence.fieldTrackingMode ?? prev.fieldTrackingMode,
+                    fieldTrackNow: mePresence.fieldTrackNow ?? prev.fieldTrackNow,
+                    locationStatus: mePresence.locationStatus ?? prev.locationStatus,
+                    locationUpdatedAt: mePresence.locationUpdatedAt ?? prev.locationUpdatedAt,
+                  }
+                : prev
+            );
           }
         }
       }
@@ -1247,6 +1279,18 @@ export default function HomePage() {
   const canViewTeamCalls = hasManagerPermission(currentUser, 'viewTeamCalls');
   const canManageTeamLeads = hasManagerPermission(currentUser, 'manageTeamLeads');
   const canManageInvoices = hasManagerPermission(currentUser, 'manageInvoices');
+  const canViewFieldTeam =
+    isAdmin ||
+    hasManagerPermission(currentUser, 'viewTeamAttendance') ||
+    hasManagerPermission(currentUser, 'manageTeamVisits');
+  const myTrackingState = resolveEffectiveFieldTracking(currentUser, siteVisits);
+  const isAndroidGpsLocked =
+    typeof window !== 'undefined' &&
+    isAndroidCompanionWrapper() &&
+    myTrackingState.shouldTrack &&
+    (currentUser.locationStatus === 'gps_off' ||
+      currentUser.locationStatus === 'permission_denied' ||
+      currentUser.locationStatus === 'mock_gps');
 
   const dashboardTeamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamDashboard');
   const analyticsTeamUsers = isAdmin
@@ -2894,6 +2938,7 @@ export default function HomePage() {
               const matchedLead = leads.find((l) => l.id === visit.leadId);
               setSiteVisitModalState({ mode: 'assign', lead: matchedLead, visit });
             }}
+            onOpenShopVisit={() => setIsShopVisitModalOpen(true)}
           />
         )}
         {activeTab === 'leads' && (
@@ -3019,12 +3064,21 @@ export default function HomePage() {
           />
         )}
         {isAdmin && activeTab === 'cloud' && <CloudSyncSettingsView />}
+        {canViewFieldTeam && activeTab === 'field' && (
+          <LiveFieldTeamView
+            currentUser={currentUser}
+            onUserUpdated={(updated) =>
+              setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)))
+            }
+          />
+        )}
         {activeTab === 'mobile_guide' && (
           <AndroidAppGuideView currentUser={currentUser} users={users} />
         )}
         {/* Fallback dashboard if user hits an unpermitted tab URL */}
         {((!canViewAnalytics && (activeTab === 'team' || activeTab === 'analytics')) ||
           (!canViewTeamCalls && activeTab === 'missed') ||
+          (!canViewFieldTeam && activeTab === 'field') ||
           (!isAdmin && (activeTab === 'users' || activeTab === 'cloud'))) && (
             <RunoDashboard
               currentUser={currentUser}
@@ -3145,6 +3199,73 @@ export default function HomePage() {
           onAssignVisit={handleAssignSiteVisit}
           onUpdateVisit={handleUpdateSiteVisit}
         />
+      )}
+
+      <ShopVisitCameraModal
+        isOpen={isShopVisitModalOpen}
+        onClose={() => setIsShopVisitModalOpen(false)}
+        onSubmitted={() => {
+          showToast('Verified shop visit selfie uploaded with GPS & timestamp!');
+          handleRefreshApp();
+        }}
+      />
+
+      {isAndroidGpsLocked && (
+        <div className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-5">
+          <div className="w-full max-w-sm bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200">
+            <div className="bg-rose-600 px-5 py-4 text-white">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-100">
+                Field Duty Location Lock
+              </div>
+              <h3 className="text-lg font-extrabold mt-0.5">
+                {currentUser.locationStatus === 'mock_gps'
+                  ? 'Fake / Mock GPS Detected'
+                  : currentUser.locationStatus === 'permission_denied'
+                    ? 'Location Permission Required'
+                    : 'Phone Location is Turned OFF'}
+              </h3>
+            </div>
+            <div className="p-5 space-y-4 text-xs text-slate-600 leading-relaxed">
+              <p>
+                {currentUser.locationStatus === 'mock_gps'
+                  ? 'Please disable any Fake GPS / Mock Location app in Developer Options to continue field work.'
+                  : 'Your Manager/Admin has enabled Field Tracking for your shift. Please turn on phone GPS (and grant "Allow all the time" location access) to continue.'}
+              </p>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = (
+                      window as unknown as {
+                        HoasAndroidBridge?: {
+                          openLocationSettings?: () => void;
+                          openAppSettings?: () => void;
+                        };
+                      }
+                    ).HoasAndroidBridge;
+                    if (currentUser.locationStatus === 'permission_denied' && b?.openAppSettings) {
+                      b.openAppSettings();
+                    } else {
+                      b?.openLocationSettings?.();
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs cursor-pointer"
+                >
+                  {currentUser.locationStatus === 'permission_denied'
+                    ? 'Allow Location Permission'
+                    : 'Turn On GPS Location'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRefreshApp()}
+                  className="w-full py-2 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  I Turned It On — Recheck
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

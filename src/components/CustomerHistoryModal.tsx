@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   ArrowLeft,
   Phone,
@@ -171,10 +172,10 @@ export default function CustomerHistoryModal({
     (c) =>
       Boolean(
         c.hasRecording &&
-          c.recordingUrl &&
-          (c.recordingUrl.startsWith('blob:') ||
-            c.recordingUrl.startsWith('data:') ||
-            (c.recordingUrl.startsWith('http') && !c.recordingUrl.includes('cdn.keyown.com')))
+        c.recordingUrl &&
+        (c.recordingUrl.startsWith('blob:') ||
+          c.recordingUrl.startsWith('data:') ||
+          (c.recordingUrl.startsWith('http') && !c.recordingUrl.includes('cdn.keyown.com')))
       )
   ).length;
 
@@ -193,9 +194,9 @@ export default function CustomerHistoryModal({
       : undefined;
   const hasLeadDetails = Boolean(
     matchedLead?.email ||
-      matchedLead?.propertyInterest ||
-      matchedLead?.budget ||
-      (followUpDateLabel && matchedLead?.nextFollowUp)
+    matchedLead?.propertyInterest ||
+    matchedLead?.budget ||
+    (followUpDateLabel && matchedLead?.nextFollowUp)
   );
 
   const handleCallNow = () => {
@@ -208,7 +209,7 @@ export default function CustomerHistoryModal({
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
-      `Hi ${displayName}, this is ${assignedAgent} from HOAS CRM.`
+      `Hi ${displayName}, this is ${assignedAgent} from ${BRAND.crmLabel}.`
     );
     window.open(`https://wa.me/${displayPhone.replace(/\D/g, '')}?text=${msg}`, '_blank');
   };
@@ -419,10 +420,10 @@ export default function CustomerHistoryModal({
                     isPaid && (!rawTrust || rawTrust === 0) ? 100 : rawTrust;
                   const matchedInvoice = matchedLead
                     ? invoiceRequests.find(
-                        (r) =>
-                          r.leadId === matchedLead.id ||
-                          normalizePhone10(r.customerPhone) === normalizePhone10(matchedLead.phone)
-                      )
+                      (r) =>
+                        r.leadId === matchedLead.id ||
+                        normalizePhone10(r.customerPhone) === normalizePhone10(matchedLead.phone)
+                    )
                     : undefined;
                   return (
                     <>
@@ -444,11 +445,10 @@ export default function CustomerHistoryModal({
                                   key={val}
                                   type="button"
                                   onClick={() => onTrustScoreChange(matchedLead.id, val)}
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                                    active
-                                      ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
-                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                                  }`}
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${active
+                                    ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
                                 >
                                   {val}%
                                 </button>
@@ -525,7 +525,7 @@ export default function CustomerHistoryModal({
                         <span className="inline-flex items-center gap-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700 font-medium">
                           <Home className="w-3 h-3 text-slate-400 shrink-0" />
                           <span>
-                            Stay: <strong>{matchedLead.propertyInterest}</strong>
+                            {INDUSTRY_UI.leadInterestCardPrefix} <strong>{matchedLead.propertyInterest}</strong>
                           </span>
                         </span>
                       )}
@@ -533,7 +533,7 @@ export default function CustomerHistoryModal({
                         <span className="inline-flex items-center gap-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700 font-medium">
                           <Wallet className="w-3 h-3 text-slate-400 shrink-0" />
                           <span>
-                            Income: <strong>{matchedLead.budget}</strong>
+                            {INDUSTRY_UI.leadBudgetCardPrefix} <strong>{matchedLead.budget}</strong>
                           </span>
                         </span>
                       )}
@@ -617,20 +617,19 @@ export default function CustomerHistoryModal({
                         call.trustScore !== undefined && call.trustScore !== null
                           ? call.trustScore
                           : call.disposition === 'closed_won'
-                          ? 100
-                          : undefined;
+                            ? 100
+                            : undefined;
 
                       return (
                         <div key={call.id} className="relative">
                           {displayedCalls.length > 1 && (
                             <div
-                              className={`absolute -left-8 top-4 w-6 h-6 rounded-full border-2 border-white shadow-xs flex items-center justify-center text-[10px] font-extrabold text-white ${
-                                isConnected
-                                  ? 'bg-emerald-600'
-                                  : call.callType === 'missed'
+                              className={`absolute -left-8 top-4 w-6 h-6 rounded-full border-2 border-white shadow-xs flex items-center justify-center text-[10px] font-extrabold text-white ${isConnected
+                                ? 'bg-emerald-600'
+                                : call.callType === 'missed'
                                   ? 'bg-rose-500'
                                   : 'bg-amber-500'
-                              }`}
+                                }`}
                             >
                               {attemptNumber}
                             </div>
@@ -688,33 +687,33 @@ export default function CustomerHistoryModal({
                             {(callDisp ||
                               callTrust !== undefined ||
                               (call.tags && call.tags.length > 0)) && (
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  {callDisp ? (
-                                    <span
-                                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border ${callDisp.badge}`}
-                                    >
-                                      {callDisp.label}
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80">
-                                      Outcome pending
-                                    </span>
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    {callDisp ? (
+                                      <span
+                                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border ${callDisp.badge}`}
+                                      >
+                                        {callDisp.label}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80">
+                                        Outcome pending
+                                      </span>
+                                    )}
+                                    {call.tags?.map((t) => (
+                                      <span
+                                        key={t}
+                                        className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg"
+                                      >
+                                        {t}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  {callTrust !== undefined && (
+                                    <TrustScoreBar score={callTrust} compact />
                                   )}
-                                  {call.tags?.map((t) => (
-                                    <span
-                                      key={t}
-                                      className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg"
-                                    >
-                                      {t}
-                                    </span>
-                                  ))}
                                 </div>
-                                {callTrust !== undefined && (
-                                  <TrustScoreBar score={callTrust} compact />
-                                )}
-                              </div>
-                            )}
+                              )}
 
                             {/* Call Recording Player */}
                             {call.hasRecording && call.recordingUrl ? (

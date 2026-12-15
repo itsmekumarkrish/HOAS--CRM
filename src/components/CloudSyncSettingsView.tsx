@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { BRAND } from '@/lib/tenantConfig';
 import {
   HardDrive,
   RefreshCw,
@@ -334,7 +335,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
       } else if (action === 'test') {
         setBanner({
           type: 'ok',
-          text: `Connected! "${data?.result?.folderName || 'HOAS CRM Backups'}" & Live Google Sheet are ready.`,
+          text: `Connected! "${data?.result?.folderName || BRAND.driveBackupFolderName}" & Live Google Sheet are ready.`,
         });
       }
     } catch {
@@ -568,7 +569,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-sm font-extrabold text-slate-900">1. Drive Folder &amp; Script Connection</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Paste your <strong>HOAS CRM Backups</strong> Folder Link (or ID) and deployed Apps Script Web App URL.
+            Paste your <strong>{BRAND.driveBackupFolderName}</strong> Folder Link (or ID) and deployed Apps Script Web App URL.
           </p>
         </div>
 
@@ -690,7 +691,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">2. Google Apps Script (Copy Once)</h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Creates <strong>HOAS CRM Live Data</strong> Sheet, <strong>&lt;Employee&gt;/&lt;Customer&gt;_&lt;Phone&gt;/</strong> folders &amp; <strong>Snapshots/</strong>.
+              Creates <strong>{BRAND.driveSheetName}</strong> Sheet, <strong>&lt;Employee&gt;/&lt;Customer&gt;_&lt;Phone&gt;/</strong> folders &amp; <strong>Snapshots/</strong>.
             </p>
           </div>
           <button
@@ -705,7 +706,7 @@ const BACKUP_RESUME_KEY = 'hoas_gdrive_backup_resume_v1';
 
         <ol className="text-xs text-slate-700 space-y-1.5 list-decimal pl-4">
           <li>
-            Create a folder named <strong>HOAS CRM Backups</strong> in your 5 TB Google Drive and paste its link/ID above.
+            Create a folder named <strong>{BRAND.driveBackupFolderName}</strong> in your Google Drive and paste its link/ID above.
           </li>
           <li>
             Open{' '}

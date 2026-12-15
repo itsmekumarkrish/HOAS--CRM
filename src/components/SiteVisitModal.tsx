@@ -22,6 +22,7 @@ import { buildVisitMapHref, sanitizeMapUrl } from '@/lib/visitLocation';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import EmployeeSelectDropdown from '@/components/EmployeeSelectDropdown';
 import UserAvatar from '@/components/UserAvatar';
+import { INDUSTRY_UI } from '@/lib/tenantConfig';
 
 export interface SiteVisitAssignPayload {
   existingVisitId?: string;
@@ -273,13 +274,13 @@ export default function SiteVisitModal({
               <h3 className="font-bold text-sm truncate">
                 {mode === 'assign'
                   ? visit
-                    ? 'Reassign / Edit Site Visit'
-                    : 'Schedule & Assign Site Visit'
-                  : 'Update Site Visit Status'}
+                    ? INDUSTRY_UI.visitModalEdit
+                    : INDUSTRY_UI.visitModalCreate
+                  : INDUSTRY_UI.visitModalUpdate}
               </h3>
               <p className="text-[11px] text-blue-200/90 truncate">
                 {mode === 'assign'
-                  ? 'Assignee gets an instant phone alert & visit alarm'
+                  ? INDUSTRY_UI.visitModalCreateSub
                   : 'Log client feedback & notify Admin immediately'}
               </p>
             </div>
@@ -436,23 +437,23 @@ export default function SiteVisitModal({
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 mb-1.5">
                     <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Project / Property</span>
+                    <span>{INDUSTRY_UI.visitProductLabel}</span>
                   </label>
                   <input
                     type="text"
                     value={propertyInterest}
                     onChange={(e) => setPropertyInterest(e.target.value)}
-                    placeholder="e.g. Keyown Habitat - 3 BHK / Plot"
+                    placeholder={INDUSTRY_UI.visitProductPlaceholder}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                 </div>
 
-                {/* Visit Location: Address + Google Maps Share Link */}
+                {/* Visit Location: Address + Link */}
                 <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                      <span>Visit Location (Visible to Employee)</span>
+                      <span>{INDUSTRY_UI.visitLocationLabel}</span>
                     </label>
                     <a
                       href={
@@ -473,27 +474,27 @@ export default function SiteVisitModal({
                     type="text"
                     value={locationAddress}
                     onChange={(e) => setLocationAddress(e.target.value)}
-                    placeholder="Site address or landmark (e.g. Keyown Greens Main Gate)"
+                    placeholder={INDUSTRY_UI.visitLocationPlaceholder}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                   <input
                     type="url"
                     value={locationUrl}
                     onChange={(e) => setLocationUrl(e.target.value)}
-                    placeholder="Paste Google Maps share link (https://maps.app.goo.gl/...)"
+                    placeholder={INDUSTRY_UI.visitUrlPlaceholder}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
                   />
                 </div>
 
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
-                    Pickup / Location Instructions
+                    {INDUSTRY_UI.visitNotesLabel}
                   </label>
                   <textarea
                     rows={2}
                     value={locationNotes}
                     onChange={(e) => setLocationNotes(e.target.value)}
-                    placeholder="Meeting point, gate details, customer preferences..."
+                    placeholder={INDUSTRY_UI.visitNotesPlaceholder}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 bg-slate-50/70 focus:bg-white outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 resize-none"
                   />
                 </div>
@@ -502,7 +503,7 @@ export default function SiteVisitModal({
               <>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
-                    Visit Result *
+                    {INDUSTRY_UI.visitModalResultLabel}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     <button
@@ -701,9 +702,9 @@ export default function SiteVisitModal({
                 ? 'Saving...'
                 : mode === 'assign'
                 ? visit
-                  ? 'Save Visit Update'
-                  : 'Assign Site Visit'
-                : 'Save Visit Report'}
+                  ? 'Save Update'
+                  : INDUSTRY_UI.visitModalSaveBtn
+                : INDUSTRY_UI.visitModalUpdateBtn}
             </button>
           </div>
         </form>

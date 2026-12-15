@@ -6,11 +6,15 @@ import {
   BreakEntry,
   CallLog,
   CRMUser,
+  FieldTrackingMode,
   InvoiceRequest,
   InvoiceRequestStatus,
   Lead,
+  LocationPingEntry,
+  LocationStatus,
   PresenceStatus,
   RunoDisposition,
+  ShopVisitProof,
   SiteVisit,
   SiteVisitStatus,
   UserRole,
@@ -225,6 +229,56 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS managed_agent_ids JSONB NOT NULL DEFAULT '[]'::jsonb`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS bg_sync_status TEXT NOT NULL DEFAULT 'unknown'`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS bg_sync_updated_at TIMESTAMPTZ`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS field_tracking_mode TEXT NOT NULL DEFAULT 'off'`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS field_track_now BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS location_status TEXT NOT NULL DEFAULT 'unknown'`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS location_updated_at TIMESTAMPTZ`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_lat DOUBLE PRECISION`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_lng DOUBLE PRECISION`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_accuracy_m INTEGER`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_address TEXT`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_battery_pct SMALLINT`;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_location_pings (
+        id BIGSERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        lat DOUBLE PRECISION NOT NULL,
+        lng DOUBLE PRECISION NOT NULL,
+        accuracy_m INTEGER,
+        address_text TEXT,
+        battery_pct SMALLINT,
+        event_type TEXT NOT NULL DEFAULT 'ping',
+        is_mock BOOLEAN NOT NULL DEFAULT FALSE,
+        recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_shop_visits (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        lead_id TEXT,
+        site_visit_id TEXT,
+        shop_name TEXT NOT NULL,
+        contact_number TEXT,
+        outcome TEXT,
+        notes TEXT,
+        photo_url TEXT NOT NULL,
+        lat DOUBLE PRECISION NOT NULL,
+        lng DOUBLE PRECISION NOT NULL,
+        accuracy_m INTEGER,
+        address_text TEXT,
+        distance_from_target_m INTEGER,
+        verification_status TEXT NOT NULL DEFAULT 'verified',
+        is_mock_location BOOLEAN NOT NULL DEFAULT FALSE,
+        capture_source TEXT NOT NULL DEFAULT 'android_camera',
+        captured_at_client TIMESTAMPTZ,
+        server_verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
 
     await sql`
       ALTER TABLE crm_calls
@@ -418,6 +472,8 @@ export async function ensureDbReady(): Promise<void> {
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_invoices_lead_id ON crm_invoice_requests (lead_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_visits_assigned_to ON crm_site_visits (assigned_to_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_visits_lead_id ON crm_site_visits (lead_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_loc_pings_user_time ON crm_location_pings (user_id, recorded_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_shop_visits_user_time ON crm_shop_visits (user_id, server_verified_at DESC)`;
 
     // Upgrade any legacy plaintext passwords in Postgres to salted scrypt hashes
     const legacyUsers = (await sql`
@@ -434,18 +490,52 @@ export async function ensureDbReady(): Promise<void> {
       `;
     }
 
-    // Seed initial Admin user once if crm_users is completely empty
+    // Seed initial Admin user once if crm_users is completely empty.
+    // New SaaS deployments can provide SEED_ADMIN_USERNAME & SEED_ADMIN_PASSWORD
+    // (plus optional SEED_ADMIN_NAME) so internal defaults are never created.
     const userCountRows = (await sql`SELECT COUNT(*)::int AS count FROM crm_users`) as {
       count: number;
     }[];
 
     if ((userCountRows[0]?.count ?? 0) === 0) {
-      for (const u of INITIAL_USERS.filter((usr) => usr.role === 'admin')) {
+      const envAdminUser = String(process.env.SEED_ADMIN_USERNAME || '')
+        .trim()
+        .toLowerCase();
+      const envAdminPass = String(process.env.SEED_ADMIN_PASSWORD || '').trim();
+      const envAdminName = String(process.env.SEED_ADMIN_NAME || 'Workspace Admin').trim();
+
+      if (envAdminUser && envAdminPass) {
+        const avatar = envAdminName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('') || 'WA';
+        const nowIso = new Date().toISOString();
         await sql`
-          INSERT INTO crm_users (id, name, username, password, role, avatar, target_calls, is_active, created_at)
-          VALUES (${u.id}, ${u.name}, ${u.username}, ${hashPassword(u.password)}, ${u.role}, ${u.avatar}, ${u.targetCalls}, ${u.isActive}, ${u.createdAt})
+          INSERT INTO crm_users (id, name, username, password, admin_enc_password, role, avatar, target_calls, is_active, created_at)
+          VALUES (
+            ${`admin-${Date.now()}`},
+            ${envAdminName},
+            ${envAdminUser},
+            ${hashPassword(envAdminPass)},
+            ${encryptPasswordForAdmin(envAdminPass)},
+            'admin',
+            ${avatar},
+            0,
+            TRUE,
+            ${nowIso}
+          )
           ON CONFLICT (id) DO NOTHING
         `;
+      } else {
+        for (const u of INITIAL_USERS.filter((usr) => usr.role === 'admin')) {
+          await sql`
+            INSERT INTO crm_users (id, name, username, password, role, avatar, target_calls, is_active, created_at)
+            VALUES (${u.id}, ${u.name}, ${u.username}, ${hashPassword(u.password)}, ${u.role}, ${u.avatar}, ${u.targetCalls}, ${u.isActive}, ${u.createdAt})
+            ON CONFLICT (id) DO NOTHING
+          `;
+        }
       }
     }
   })().catch((err) => {
@@ -479,6 +569,18 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     rawBgSync === 'active' || rawBgSync === 'restricted' || rawBgSync === 'stopped'
       ? rawBgSync
       : 'unknown';
+  const rawTrackMode = String(row.field_tracking_mode || 'off');
+  const fieldTrackingMode: FieldTrackingMode =
+    rawTrackMode === 'always' || rawTrackMode === 'on_demand' ? rawTrackMode : 'off';
+  const rawLocStatus = String(row.location_status || 'unknown');
+  const locationStatus: LocationStatus =
+    rawLocStatus === 'ok' ||
+    rawLocStatus === 'gps_off' ||
+    rawLocStatus === 'permission_denied' ||
+    rawLocStatus === 'foreground_only' ||
+    rawLocStatus === 'mock_gps'
+      ? rawLocStatus
+      : 'unknown';
   const role: UserRole =
     row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee';
   const baseUser: CRMUser = {
@@ -505,6 +607,33 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
     email: row.email ? String(row.email) : undefined,
     designation: row.designation ? String(row.designation) : undefined,
     photoUrl: row.photo_url ? String(row.photo_url) : undefined,
+    fieldTrackingMode,
+    fieldTrackNow: Boolean(row.field_track_now),
+    locationStatus,
+    locationUpdatedAt: row.location_updated_at
+      ? new Date(String(row.location_updated_at)).toISOString()
+      : undefined,
+    lastLat:
+      row.last_lat !== undefined && row.last_lat !== null && Number.isFinite(Number(row.last_lat))
+        ? Number(row.last_lat)
+        : undefined,
+    lastLng:
+      row.last_lng !== undefined && row.last_lng !== null && Number.isFinite(Number(row.last_lng))
+        ? Number(row.last_lng)
+        : undefined,
+    lastAccuracyM:
+      row.last_accuracy_m !== undefined &&
+      row.last_accuracy_m !== null &&
+      Number.isFinite(Number(row.last_accuracy_m))
+        ? Number(row.last_accuracy_m)
+        : undefined,
+    lastAddress: row.last_address ? String(row.last_address) : undefined,
+    lastBatteryPct:
+      row.last_battery_pct !== undefined &&
+      row.last_battery_pct !== null &&
+      Number.isFinite(Number(row.last_battery_pct))
+        ? Number(row.last_battery_pct)
+        : undefined,
   };
   if (role === 'manager') {
     baseUser.permissions = resolveManagerPermissions({
@@ -788,9 +917,82 @@ export async function touchDataSyncVersion(sql: ReturnType<typeof getSql>): Prom
   return versionMs;
 }
 
-export async function getDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
-  const rows = (await sql`
+export function getDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
+  return sql`
     SELECT version_ms FROM crm_sync_meta WHERE key = 'data' LIMIT 1
-  `) as Record<string, unknown>[];
-  return Number(rows[0]?.version_ms ?? Date.now());
+  `.then((rows) => Number((rows as Record<string, unknown>[])[0]?.version_ms ?? Date.now()));
+}
+
+export function mapLocationPingRow(row: Record<string, unknown>): LocationPingEntry {
+  const rawEvent = String(row.event_type || 'ping');
+  const eventType: LocationPingEntry['eventType'] =
+    rawEvent === 'gps_off' ||
+    rawEvent === 'gps_on' ||
+    rawEvent === 'mock_detected' ||
+    rawEvent === 'checkin_pin' ||
+    rawEvent === 'shop_visit'
+      ? rawEvent
+      : 'ping';
+
+  return {
+    id: Number(row.id),
+    userId: String(row.user_id),
+    lat: Number(row.lat),
+    lng: Number(row.lng),
+    accuracyM:
+      row.accuracy_m !== undefined && row.accuracy_m !== null
+        ? Number(row.accuracy_m)
+        : undefined,
+    addressText: row.address_text ? String(row.address_text) : undefined,
+    batteryPct:
+      row.battery_pct !== undefined && row.battery_pct !== null
+        ? Number(row.battery_pct)
+        : undefined,
+    eventType,
+    isMock: Boolean(row.is_mock),
+    recordedAt: new Date(String(row.recorded_at)).toISOString(),
+  };
+}
+
+export function mapShopVisitRow(row: Record<string, unknown>): ShopVisitProof {
+  const rawVer = String(row.verification_status || 'verified');
+  const verificationStatus: ShopVisitProof['verificationStatus'] =
+    rawVer === 'nearby' || rawVer === 'mismatch' || rawVer === 'mock_flagged'
+      ? rawVer
+      : 'verified';
+  const rawSrc = String(row.capture_source || 'android_camera');
+  const captureSource: ShopVisitProof['captureSource'] =
+    rawSrc === 'web_camera' ? 'web_camera' : 'android_camera';
+
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    userName: String(row.user_name),
+    leadId: row.lead_id ? String(row.lead_id) : undefined,
+    siteVisitId: row.site_visit_id ? String(row.site_visit_id) : undefined,
+    shopName: String(row.shop_name),
+    contactNumber: row.contact_number ? String(row.contact_number) : undefined,
+    outcome: row.outcome ? (String(row.outcome) as RunoDisposition) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    photoUrl: String(row.photo_url),
+    lat: Number(row.lat),
+    lng: Number(row.lng),
+    accuracyM:
+      row.accuracy_m !== undefined && row.accuracy_m !== null
+        ? Number(row.accuracy_m)
+        : undefined,
+    addressText: row.address_text ? String(row.address_text) : undefined,
+    distanceFromTargetM:
+      row.distance_from_target_m !== undefined && row.distance_from_target_m !== null
+        ? Number(row.distance_from_target_m)
+        : undefined,
+    verificationStatus,
+    isMockLocation: Boolean(row.is_mock_location),
+    captureSource,
+    capturedAtClient: row.captured_at_client
+      ? new Date(String(row.captured_at_client)).toISOString()
+      : undefined,
+    serverVerifiedAt: new Date(String(row.server_verified_at)).toISOString(),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+  };
 }

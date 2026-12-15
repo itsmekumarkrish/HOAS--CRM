@@ -1,4 +1,5 @@
 import { normalizePhone10 } from '@/lib/followUps';
+import { IS_SOFTWARE_SALES } from '@/lib/tenantConfig';
 
 export interface ParsedBulkLeadCandidate {
   rowNumber: number;
@@ -68,6 +69,12 @@ const HEADER_ALIASES: Record<string, MappedField> = {
   property: 'propertyInterest',
   propertyinterest: 'propertyInterest',
   project: 'propertyInterest',
+  product: 'propertyInterest',
+  productname: 'propertyInterest',
+  software: 'propertyInterest',
+  plan: 'propertyInterest',
+  package: 'propertyInterest',
+  service: 'propertyInterest',
   requirement: 'propertyInterest',
   configuration: 'propertyInterest',
   unit: 'propertyInterest',
@@ -78,6 +85,11 @@ const HEADER_ALIASES: Record<string, MappedField> = {
   remark: 'propertyInterest',
   remarks: 'propertyInterest',
   budget: 'budget',
+  dealvalue: 'budget',
+  value: 'budget',
+  ticket: 'budget',
+  mrr: 'budget',
+  arr: 'budget',
   price: 'budget',
   amount: 'budget',
   income: 'budget',
@@ -315,9 +327,16 @@ export function buildBulkLeadPreview(
   };
 }
 
-export const SAMPLE_BULK_LEADS_CSV = [
-  'Name,Phone,Email,Source,Property,Budget,Assigned Agent',
-  'Rahul Sharma,+91 98450 11223,rahul@example.com,99acres,3BHK Mysuru Road,85 Lakhs - 1.2 Cr,',
-  'Priya Nair,98801 44556,,MagicBricks,2BHK Whitefield,65 Lakhs,',
-  'Karthik Gowda,97410 77889,karthik@example.com,Google Sheet,Villa Plot Sarjapur,1.1 Cr,',
-].join('\n');
+export const SAMPLE_BULK_LEADS_CSV = IS_SOFTWARE_SALES
+  ? [
+      'Name,Phone,Email,Source,Product,Deal Value,Assigned Agent',
+      'Rahul Verma,+91 98450 11223,rahul@techcorp.in,Website,CRM Pro (15 Users),₹45,000/yr,',
+      'Priya Nair,98801 44556,priya@cloudops.io,LinkedIn,ERP Suite Basic,₹30,000/yr,',
+      'Karthik Gowda,97410 77889,karthik@retailx.in,Google Sheet,POS Billing Pro,₹18,000/yr,',
+    ].join('\n')
+  : [
+      'Name,Phone,Email,Source,Property,Budget,Assigned Agent',
+      'Rahul Sharma,+91 98450 11223,rahul@example.com,99acres,3BHK Mysuru Road,85 Lakhs - 1.2 Cr,',
+      'Priya Nair,98801 44556,,MagicBricks,2BHK Whitefield,65 Lakhs,',
+      'Karthik Gowda,97410 77889,karthik@example.com,Google Sheet,Villa Plot Sarjapur,1.1 Cr,',
+    ].join('\n');

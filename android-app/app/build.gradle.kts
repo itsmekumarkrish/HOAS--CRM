@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun quoteBuildConfig(value: String): String {
+    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
+}
+
+fun gradleProp(name: String, fallback: String = ""): String {
+    return (project.findProperty(name) as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+}
+
 android {
     namespace = "com.keyown.hoascrm"
     compileSdk = 34
@@ -11,10 +20,37 @@ android {
         applicationId = "com.keyown.hoascrm"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.8.0"
+        versionCode = 14
+        versionName = "1.8.1"
 
-        buildConfigField("String", "CRM_BASE_URL", "\"https://hoas-crm-three.vercel.app\"")
+        buildConfigField("String", "CRM_CLIENT_KEY", quoteBuildConfig(gradleProp("CRM_CLIENT_KEY", "")))
+    }
+
+    flavorDimensions += "client"
+    productFlavors {
+        // Primary HOAS deployment
+        create("hoas") {
+            dimension = "client"
+            applicationId = "com.keyown.hoascrm"
+            resValue("string", "app_name", "HOAS- CRM")
+            buildConfigField(
+                "String",
+                "CRM_BASE_URL",
+                quoteBuildConfig(gradleProp("CRM_BASE_URL", "https://hoas-crm-three.vercel.app"))
+            )
+        }
+
+        // Dynamic white-label flavor configured via -PCRM_APP_NAME=... -PCRM_APP_ID=... -PCRM_BASE_URL=... -PCRM_CLIENT_KEY=...
+        create("clientCustom") {
+            dimension = "client"
+            applicationId = gradleProp("CRM_APP_ID", "com.keyown.crm.client")
+            resValue("string", "app_name", gradleProp("CRM_APP_NAME", "Sales CRM"))
+            buildConfigField(
+                "String",
+                "CRM_BASE_URL",
+                quoteBuildConfig(gradleProp("CRM_BASE_URL", "https://example.vercel.app"))
+            )
+        }
     }
 
     buildTypes {

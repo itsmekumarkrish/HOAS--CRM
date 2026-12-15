@@ -1,7 +1,28 @@
-name: Build HOAS- CRM Android APK
+name: Build CRM Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      client_slug:
+        description: 'Client identifier for branded APK (leave "hoas" for main release)'
+        required: true
+        default: 'hoas'
+      app_name:
+        description: 'App display name on phone home screen (for client_slug != hoas)'
+        required: false
+        default: 'Sales CRM'
+      app_id:
+        description: 'Unique Android package ID, e.g. com.acme.crm (for client_slug != hoas)'
+        required: false
+        default: 'com.keyown.crm.client'
+      crm_base_url:
+        description: 'Client Vercel URL without trailing slash (for client_slug != hoas)'
+        required: false
+        default: 'https://hoas-crm-three.vercel.app'
+      crm_client_key:
+        description: 'Optional CRM_APP_CLIENT_KEY matching Vercel env var'
+        required: false
+        default: ''
   push:
     paths:
       - 'android-app/**'
@@ -34,21 +55,46 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build HOAS APK (default)
+        if: ${{ github.event_name == 'push' || inputs.client_slug == 'hoas' }}
         working-directory: android-app
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleHoasDebug --no-daemon
 
-      - name: Upload Downloadable APK
+      - name: Build Branded Client APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.client_slug != 'hoas' }}
+        working-directory: android-app
+        env:
+          CFG_NAME: ${{ inputs.app_name }}
+          CFG_ID: ${{ inputs.app_id }}
+          CFG_URL: ${{ inputs.crm_base_url }}
+          CFG_KEY: ${{ inputs.crm_client_key }}
+        run: |
+          gradle assembleClientCustomDebug --no-daemon \
+            -PCRM_APP_NAME="$CFG_NAME" \
+            -PCRM_APP_ID="$CFG_ID" \
+            -PCRM_BASE_URL="$CFG_URL" \
+            -PCRM_CLIENT_KEY="$CFG_KEY"
+
+      - name: Upload HOAS APK Artifact
+        if: ${{ github.event_name == 'push' || inputs.client_slug == 'hoas' }}
         uses: actions/upload-artifact@v4
         with:
           name: hoas-crm-android-debug-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          path: android-app/app/build/outputs/apk/hoas/debug/app-hoas-debug.apk
 
-      - name: Publish Direct Download APK Release
+      - name: Upload Branded Client APK Artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.client_slug != 'hoas' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.client_slug }}-crm-android-apk
+          path: android-app/app/build/outputs/apk/clientCustom/debug/app-clientCustom-debug.apk
+
+      - name: Publish Direct Download HOAS APK Release
+        if: ${{ github.event_name == 'push' || inputs.client_slug == 'hoas' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk /tmp/hoas-crm-app.apk
+          cp android-app/app/build/outputs/apk/hoas/debug/app-hoas-debug.apk /tmp/hoas-crm-app.apk
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest /tmp/hoas-crm-app.apk --clobber
           else

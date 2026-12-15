@@ -11,6 +11,7 @@ import {
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { DriveSyncEvent, prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { CallLog, Lead, RunoDisposition } from '@/types/crm';
+import { BRAND } from '@/lib/tenantConfig';
 
 interface SyncCallItem {
   id?: string;
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
         callerNumber: item.callerNumber || item.number || 'Unknown',
         callerName: item.callerName || item.cachedName || undefined,
         calleeNumber: item.calleeNumber || '+91 99999 00001',
-        calleeName: item.calleeName || agentName || 'HOAS Relationship Manager',
+        calleeName: item.calleeName || agentName || `${BRAND.shortName} Relationship Manager`,
         callType,
         durationSeconds,
         ringDurationSeconds,

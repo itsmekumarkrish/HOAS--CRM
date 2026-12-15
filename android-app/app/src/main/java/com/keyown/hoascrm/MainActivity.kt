@@ -7,10 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -21,12 +24,44 @@ import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var isPageLoaded = false
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingShopPhotoFile: File? = null
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchNativeShopCamera()
+        } else {
+            deliverShopCameraError("Camera permission is required to capture shop visit selfie.")
+        }
+    }
+
+    private val shopCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        val capturedFile = pendingShopPhotoFile
+        pendingShopPhotoFile = null
+        if (!saved || capturedFile == null || !capturedFile.exists()) {
+            deliverShopCameraError("Camera capture cancelled.")
+            return@registerForActivityResult
+        }
+        processCapturedShopSelfie(capturedFile)
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -200,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             BuildConfig.CRM_BASE_URL
         }
-        webView.loadUrl(startUrl)
+        webView.loadUrl(startUrl, CrmHttpClient.webViewExtraHeaders())
     }
 
     override fun onStart() {
@@ -249,7 +284,10 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         val requestedTab = intent.getStringExtra("tab")?.takeIf { it.isNotBlank() }
         if (requestedTab != null) {
-            webView.loadUrl("${BuildConfig.CRM_BASE_URL}/?tab=$requestedTab")
+            webView.loadUrl(
+                "${BuildConfig.CRM_BASE_URL}/?tab=$requestedTab",
+                CrmHttpClient.webViewExtraHeaders()
+            )
         }
         deliverPendingPostCallIfReady()
     }
@@ -288,7 +326,10 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.READ_PHONE_NUMBERS,
             Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.CALL_PHONE
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.CAMERA
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             needed.add(Manifest.permission.READ_MEDIA_AUDIO)
@@ -389,6 +430,34 @@ class MainActivity : AppCompatActivity() {
         fun clearAgentSession() {
             PrefsManager(context).clearAgentSession()
             CallSyncService.stop(context)
+            FieldLocationService.stop(context)
+        }
+
+        @JavascriptInterface
+        fun captureShopVisitPhoto() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    return@runOnUiThread
+                }
+                launchNativeShopCamera()
+            }
+        }
+
+        @JavascriptInterface
+        fun openLocationSettings() {
+            val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                openAppSettings()
+            }
         }
 
         @JavascriptInterface
@@ -503,6 +572,94 @@ class MainActivity : AppCompatActivity() {
                 context.startActivity(intent)
             } catch (_: Exception) {
                 // Ignore when no dialer app exists
+            }
+        }
+    }
+
+    private fun launchNativeShopCamera() {
+        try {
+            val dir = File(cacheDir, "shop_selfies").apply { mkdirs() }
+            val outFile = File(dir, "selfie_${System.currentTimeMillis()}.jpg")
+            pendingShopPhotoFile = outFile
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${BuildConfig.APPLICATION_ID}.fileprovider",
+                outFile
+            )
+            shopCameraLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingShopPhotoFile = null
+            deliverShopCameraError("Unable to open device camera.")
+        }
+    }
+
+    private fun processCapturedShopSelfie(file: File) {
+        mediaExecutor.execute {
+            try {
+                val decoded = BitmapFactory.decodeFile(file.absolutePath)
+                if (decoded == null) {
+                    deliverShopCameraError("Failed to read camera image.")
+                    return@execute
+                }
+                val maxDim = 1080
+                val scale = minOf(1.0, maxDim.toDouble() / maxOf(decoded.width, decoded.height).toDouble())
+                val targetW = maxOf(1, (decoded.width * scale).toInt())
+                val targetH = maxOf(1, (decoded.height * scale).toInt())
+                val scaled = if (scale < 1.0) {
+                    Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                } else {
+                    decoded
+                }
+                val baos = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+                if (scaled !== decoded) scaled.recycle()
+                decoded.recycle()
+                runCatching { file.delete() }
+
+                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                val loc = FieldLocationHelper.captureFreshLocation(this)
+                if (loc == null) {
+                    deliverShopCameraError("GPS location is OFF or unavailable. Turn on phone Location and retake.")
+                    return@execute
+                }
+                val isMock = FieldLocationHelper.isLocationMocked(loc)
+                val isoNow = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.format(Date())
+
+                val json = JSONObject().apply {
+                    put("ok", true)
+                    put("base64", b64)
+                    put("mimeType", "image/jpeg")
+                    put("lat", loc.latitude)
+                    put("lng", loc.longitude)
+                    if (loc.hasAccuracy()) put("accuracyM", loc.accuracy.toInt())
+                    put("isMock", isMock)
+                    put("capturedAt", isoNow)
+                }
+                deliverShopCameraResult(json)
+            } catch (_: Exception) {
+                deliverShopCameraError("Failed processing selfie photo.")
+            }
+        }
+    }
+
+    private fun deliverShopCameraError(message: String) {
+        val json = JSONObject().apply {
+            put("ok", false)
+            put("error", message)
+        }
+        deliverShopCameraResult(json)
+    }
+
+    private fun deliverShopCameraResult(json: JSONObject) {
+        val payload = json.toString()
+        runOnUiThread {
+            if (isPageLoaded) {
+                webView.evaluateJavascript(
+                    "window.hoasOnShopPhotoCaptured && window.hoasOnShopPhotoCaptured($payload);",
+                    null
+                )
             }
         }
     }
