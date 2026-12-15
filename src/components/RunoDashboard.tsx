@@ -943,36 +943,35 @@ export default function RunoDashboard({
             </div>
 
             {/* Start Calling + Field Live Map / Shop Selfie CTA */}
-            <div className="mt-2.5 flex items-center gap-2 relative z-10">
+            <div className="mt-2.5 flex items-center gap-2 relative z-10 flex-wrap">
               <button
                 onClick={() => onNavigate('leads')}
-                className="flex-1 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
+                className="flex-1 min-w-[120px] bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 Start Calling
               </button>
-              {currentUser.role === 'admin' ? (
+              {currentUser.role === 'admin' && (
                 <button
                   type="button"
                   onClick={() => onNavigate('field')}
-                  className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
+                  className="bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
                   title="Open Live Field Map & Verified Shop Selfies"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   <span>Field Map</span>
                 </button>
-              ) : (
-                onOpenShopVisit && (
-                  <button
-                    type="button"
-                    onClick={onOpenShopVisit}
-                    className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
-                    title="Log live camera shop / restaurant visit"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>Shop Visit</span>
-                  </button>
-                )
+              )}
+              {onOpenShopVisit && (
+                <button
+                  type="button"
+                  onClick={onOpenShopVisit}
+                  className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
+                  title="Log live camera shop / restaurant visit"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Shop Visit</span>
+                </button>
               )}
             </div>
           </div>
@@ -1448,14 +1447,25 @@ export default function RunoDashboard({
                   <Zap className="w-3.5 h-3.5" />
                   Start Calling
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('followups')}
-                  className="bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <TrendingUp className="w-3.5 h-3.5 text-amber-300" />
-                  Follow-ups ({todayFollowUps.length})
-                </button>
+                {onOpenShopVisit ? (
+                  <button
+                    type="button"
+                    onClick={onOpenShopVisit}
+                    className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    Shop Visit
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('followups')}
+                    className="bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <TrendingUp className="w-3.5 h-3.5 text-amber-300" />
+                    Follow-ups ({todayFollowUps.length})
+                  </button>
+                )}
               </div>
             </div>
           </div>
