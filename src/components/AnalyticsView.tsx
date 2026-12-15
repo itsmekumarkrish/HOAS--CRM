@@ -8,7 +8,6 @@ import {
   PhoneOutgoing,
   PhoneMissed,
   Clock,
-  Calendar,
   ChevronDown,
   BarChart3,
   FileSpreadsheet,
@@ -338,33 +337,47 @@ export default function AnalyticsView({
   };
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 box-border pb-6">
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 w-full box-border">
-        {/* Card Header: Title + Export Icons */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 gap-2">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-              Employee-Wise Report &amp; Analytics
+    <div className="w-full max-w-7xl mx-auto space-y-4 box-border pb-6">
+      {/* Full-Page App Hero Header */}
+      <div className="bg-gradient-to-br from-[#0B1B3D] via-[#122959] to-[#163168] text-white rounded-3xl p-4 sm:p-6 shadow-md border border-blue-900/40 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
+              Employee Report &amp; Analytics
             </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Live calling productivity, connect rate, talk time &amp; conversions per employee
+            <p className="text-xs text-blue-200 mt-0.5">
+              {activeRangeLabel} · {totalCalls} calls across {agentStats.length} active staff
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-slate-500 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="relative">
+              <select
+                value={dateRange}
+                onChange={(e) => onChangeDateRange(e.target.value as DateRangeKey)}
+                className="appearance-none bg-white/15 hover:bg-white/20 text-white font-bold text-xs h-9 pl-3 pr-7 rounded-xl border border-white/20 focus:outline-none cursor-pointer"
+              >
+                {DATE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="text-slate-900">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-blue-200 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
             <button
               type="button"
               title="Download Employee CSV Report"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors text-slate-700 text-[11px] font-bold cursor-pointer"
+              className="inline-flex items-center gap-1 h-9 px-2.5 bg-white/15 hover:bg-white/25 rounded-xl transition-colors text-white text-xs font-bold cursor-pointer"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
               <span className="hidden sm:inline">CSV</span>
             </button>
             <button
               type="button"
               title="Copy Summary"
               onClick={handleShareSummary}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-colors text-emerald-700 text-[11px] font-bold cursor-pointer"
+              className="inline-flex items-center gap-1 h-9 px-2.5 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors text-white text-xs font-bold cursor-pointer"
             >
               {shareCopied ? <CheckCircle className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{shareCopied ? 'Copied' : 'Share'}</span>
@@ -372,31 +385,94 @@ export default function AnalyticsView({
           </div>
         </div>
 
-        {/* Date Filter Bar */}
-        <div className="my-3.5 bg-slate-100/80 rounded-2xl p-2.5 flex items-center justify-between gap-2 border border-slate-200/70">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 min-w-0">
-            <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
-            <span className="truncate">{activeRangeLabel} ({totalCalls} calls)</span>
+        {/* 4-Column Full-Width KPI Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="bg-white/10 border border-white/10 rounded-2xl px-3 py-2.5">
+            <div className="text-[10px] font-bold uppercase text-blue-200">Total Calls</div>
+            <div className="text-xl font-extrabold tabular-nums mt-0.5">{totalCalls}</div>
           </div>
-
-          <div className="relative shrink-0">
-            <select
-              value={dateRange}
-              onChange={(e) => onChangeDateRange(e.target.value as DateRangeKey)}
-              className="appearance-none bg-white font-bold text-xs text-slate-800 py-1.5 pl-3 pr-7 rounded-xl border border-slate-200 shadow-2xs focus:outline-none cursor-pointer"
-            >
-              {DATE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="bg-white/10 border border-white/10 rounded-2xl px-3 py-2.5">
+            <div className="text-[10px] font-bold uppercase text-blue-200">Connected</div>
+            <div className="text-xl font-extrabold tabular-nums text-emerald-300 mt-0.5">
+              {connectedCalls.length}{' '}
+              <span className="text-xs font-semibold text-blue-200">({connectRatePct}%)</span>
+            </div>
+          </div>
+          <div className="bg-white/10 border border-white/10 rounded-2xl px-3 py-2.5">
+            <div className="text-[10px] font-bold uppercase text-blue-200">Talk Time</div>
+            <div className="text-xl font-extrabold tabular-nums mt-0.5">{formatDuration(totalDuration)}</div>
+          </div>
+          <div className="bg-white/10 border border-white/10 rounded-2xl px-3 py-2.5">
+            <div className="text-[10px] font-bold uppercase text-blue-200">
+              {INDUSTRY_UI.visitPlural} / Paid
+            </div>
+            <div className="text-xl font-extrabold tabular-nums mt-0.5">
+              {agentStats.reduce((s, a) => s + a.assessmentsCount, 0)}{' '}
+              <span className="text-xs font-semibold text-emerald-300">
+                / {agentStats.reduce((s, a) => s + a.paidCount, 0)}
+              </span>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Graph View Accordion Pill */}
-        <div className="mb-4">
+      {/* App Segmented Tab Bar */}
+      <div className="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('employees')}
+          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'employees'
+              ? 'bg-[#0B1B3D] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Staff ({agentStats.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('statement')}
+          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'statement'
+              ? 'bg-[#0B1B3D] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Statement</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('summary')}
+          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'summary'
+              ? 'bg-[#0B1B3D] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Summary</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('recordings')}
+          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'recordings'
+              ? 'bg-[#0B1B3D] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <span className="truncate">Audio ({recordedCalls.length})</span>
+        </button>
+      </div>
+
+      {/* Collapsible Graph Bar */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-5 w-full box-border space-y-4">
+        <div>
           <button
             type="button"
             onClick={() => setIsGraphViewOpen(!isGraphViewOpen)}
@@ -453,62 +529,6 @@ export default function AnalyticsView({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Sub-Tabs */}
-        <div className="flex justify-start sm:justify-center border-b border-slate-100 mb-4 overflow-x-auto">
-          <div className="flex gap-4 sm:gap-6 text-xs font-semibold whitespace-nowrap px-1">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('employees')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'employees' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-                }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Employee Report ({agentStats.length})</span>
-              {activeSubTab === 'employees' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('statement')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'statement' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-                }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Statement</span>
-              {activeSubTab === 'statement' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('summary')}
-              className={`pb-2.5 relative transition-colors flex items-center gap-1.5 cursor-pointer ${activeSubTab === 'summary' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-                }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Call Summary</span>
-              {activeSubTab === 'summary' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('recordings')}
-              className={`pb-2.5 relative transition-colors cursor-pointer ${activeSubTab === 'recordings' ? 'text-slate-900 font-bold' : 'text-slate-400 hover:text-slate-600'
-                }`}
-            >
-              <span>Audio ({recordedCalls.length})</span>
-              {activeSubTab === 'recordings' && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#0B1B3D] rounded-full" />
-              )}
-            </button>
-          </div>
         </div>
 
         {/* Tab 1: Employee-Wise Detailed Report */}

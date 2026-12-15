@@ -942,34 +942,26 @@ export default function RunoDashboard({
               </div>
             </div>
 
-            {/* Start Calling + Field Live Map / Shop Selfie CTA */}
-            <div className="mt-2.5 flex items-center gap-2 relative z-10 flex-wrap">
+            {/* Start Calling + Shop Visit Equal 2-Column CTA */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5 relative z-10">
               <button
+                type="button"
                 onClick={() => onNavigate('leads')}
-                className="flex-1 min-w-[120px] bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
+                className={`h-10 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white font-bold px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer ${
+                  !onOpenShopVisit ? 'col-span-2' : ''
+                }`}
               >
-                <Zap className="w-3.5 h-3.5" />
-                Start Calling
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>Start Calling</span>
               </button>
-              {currentUser.role === 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('field')}
-                  className="bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
-                  title="Open Live Field Map & Verified Shop Selfies"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Field Map</span>
-                </button>
-              )}
               {onOpenShopVisit && (
                 <button
                   type="button"
                   onClick={onOpenShopVisit}
-                  className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
+                  className="h-10 bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
                   title="Log live camera shop / restaurant visit"
                 >
-                  <Camera className="w-3.5 h-3.5" />
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
                   <span>Shop Visit</span>
                 </button>
               )}
@@ -1023,8 +1015,8 @@ export default function RunoDashboard({
           </div>
         </div>
 
-        {/* ── Bottom Row: 2-col for Employee, 3-col for Admin ── */}
-        <div className={`grid grid-cols-1 ${canViewTeamDashboard ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-stretch`}>
+        {/* ── Bottom Row: Lead Buckets & Today's Follow-ups ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           {/* ── Lead Buckets Quick Access ── */}
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
             <div className="flex items-center justify-between mb-3 gap-2">
@@ -1164,106 +1156,6 @@ export default function RunoDashboard({
               )}
             </div>
           </div>
-
-          {/* ── Employee-Wise Report (Admin & Permitted Manager) ── */}
-          {canViewTeamDashboard && (
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 h-full flex flex-col">
-              <div className="flex items-center justify-between mb-3 gap-2">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 whitespace-nowrap">
-                  <Users className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Employee Report
-                </h3>
-                {canViewAnalytics && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('analytics')}
-                    className="text-xs text-blue-600 font-semibold flex items-center gap-0.5 cursor-pointer hover:underline whitespace-nowrap shrink-0"
-                  >
-                    Full Report <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <div className="space-y-2 flex-1">
-                {employeeReports.map((agent) => {
-                  const isSelected = selectedAgent.toLowerCase() === agent.name.toLowerCase();
-                  const empUser = users.find(
-                    (u) => u.id === agent.id || u.name.toLowerCase() === agent.name.toLowerCase()
-                  );
-                  const presence: PresenceStatus =
-                    empUser?.id === currentUser.id
-                      ? isOnline
-                        ? agentStatus
-                        : 'offline'
-                      : resolveEffectivePresence(empUser, nowMs);
-                  const presenceMeta = PRESENCE_BADGE[presence];
-                  const talkFmt =
-                    agent.talkDurationSeconds >= 3600
-                      ? `${Math.floor(agent.talkDurationSeconds / 3600)}h ${Math.floor((agent.talkDurationSeconds % 3600) / 60)}m`
-                      : `${Math.floor(agent.talkDurationSeconds / 60)}m ${agent.talkDurationSeconds % 60}s`;
-                  return (
-                    <button
-                      key={agent.id}
-                      type="button"
-                      onClick={() => setSelectedAgent(isSelected ? 'all' : agent.name)}
-                      className={`w-full text-left flex items-center gap-3 p-2.5 rounded-2xl border transition-all cursor-pointer ${isSelected
-                        ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-300'
-                        : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100/80'
-                        }`}
-                    >
-                      {/* Avatar */}
-                      <div className="relative shrink-0">
-                        <UserAvatar
-                          name={agent.name}
-                          avatar={agent.avatar}
-                          photoUrl={empUser?.photoUrl || agent.photoUrl}
-                          sizeClass="w-9 h-9 text-xs"
-                        />
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceMeta.dotClass}`}
-                        />
-                      </div>
-                      {/* Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-900 text-xs truncate">{agent.name}</span>
-                          {agent.role === 'admin' && (
-                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
-                              Admin
-                            </span>
-                          )}
-                          <span className={`text-[9px] font-bold ${presenceMeta.textClass}`}>
-                            · {presence === 'offline' ? formatLastSeen(empUser?.lastSeenAt, nowMs) : presenceMeta.label}
-                          </span>
-                          {renderBgSyncBadge(empUser)}
-                        </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
-                          <span>{agent.connectedCalls} connected</span>
-                          <span>· {talkFmt}</span>
-                          {agent.assessmentsCount > 0 && (
-                            <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} {INDUSTRY_UI.visitPluralLower}</span>
-                          )}
-                          {agent.paidCount > 0 && (
-                            <span className="text-emerald-700 font-semibold">· {agent.paidCount} paid</span>
-                          )}
-                        </div>
-                        <div className="w-full bg-slate-200 rounded-full h-1 mt-1.5">
-                          <div
-                            className="bg-blue-600 h-1 rounded-full transition-all"
-                            style={{ width: `${agent.targetPct}%` }}
-                          />
-                        </div>
-                      </div>
-                      {/* Call count */}
-                      <div className="shrink-0 text-right">
-                        <div className="text-sm font-extrabold tabular-nums text-slate-900">{agent.totalCalls}</div>
-                        <div className="text-[10px] text-slate-500 font-medium">/{agent.targetCalls}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* ── Assigned Site Visits (Mobile) ── */}
