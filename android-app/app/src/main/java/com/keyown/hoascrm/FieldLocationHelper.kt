@@ -107,7 +107,7 @@ object FieldLocationHelper {
                         result = loc
                         latch.countDown()
                     }
-                    latch.await(4500, TimeUnit.MILLISECONDS)
+                    latch.await(2500, TimeUnit.MILLISECONDS)
                     signal.cancel()
                     if (result != null) return result
                 } catch (_: Exception) {

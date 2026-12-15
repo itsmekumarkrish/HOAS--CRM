@@ -19,6 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.util.concurrent.Executors
@@ -70,7 +71,18 @@ class FieldLocationService : Service() {
                 return
             }
             networkExecutor.execute {
-                FieldLocationHelper.sendLocationPingSync(applicationContext, "ping")
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val wl = runCatching {
+                    pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hoascrm:FieldLocationPing")?.apply {
+                        setReferenceCounted(false)
+                        acquire(15_000L)
+                    }
+                }.getOrNull()
+                try {
+                    FieldLocationHelper.sendLocationPingSync(applicationContext, "ping")
+                } finally {
+                    runCatching { if (wl?.isHeld == true) wl.release() }
+                }
             }
             handler.postDelayed(this, PING_INTERVAL_MS)
         }
@@ -141,7 +153,7 @@ class FieldLocationService : Service() {
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     PING_INTERVAL_MS,
-                    150f,
+                    MIN_DISTANCE_M,
                     locationListener,
                     Looper.getMainLooper()
                 )
@@ -150,7 +162,7 @@ class FieldLocationService : Service() {
                 lm.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
                     PING_INTERVAL_MS,
-                    150f,
+                    MIN_DISTANCE_M,
                     locationListener,
                     Looper.getMainLooper()
                 )
@@ -222,7 +234,8 @@ class FieldLocationService : Service() {
     companion object {
         private const val CHANNEL_ID = "crm_field_location_channel"
         private const val NOTIFICATION_ID = 4402
-        private const val PING_INTERVAL_MS = 150_000L // 2.5 minutes
+        private const val PING_INTERVAL_MS = 60_000L // 1 minute
+        private const val MIN_DISTANCE_M = 50f
         private const val ACTION_STOP = "com.keyown.hoascrm.STOP_FIELD_LOCATION"
 
         fun start(context: Context) {

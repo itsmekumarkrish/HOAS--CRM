@@ -6,6 +6,8 @@ import {
   Battery,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   MapPin,
@@ -246,10 +248,14 @@ export default function LiveFieldTeamView({
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [lightboxProof, setLightboxProof] = useState<ShopVisitProof | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showRouteTimeline, setShowRouteTimeline] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const qs = new URLSearchParams({ date: dateIst });
       if (selectedUserId) qs.set('userId', selectedUserId);
@@ -265,11 +271,13 @@ export default function LiveFieldTeamView({
         setUsers(nextUsers);
         setPings((locJson.pings || []) as LocationPingEntry[]);
         setTamperEvents((locJson.tamperEvents || []) as LocationPingEntry[]);
+        setNowMs(Date.now());
+        setErrorMsg(null);
         if (!selectedUserId && nextUsers.length > 0) {
           const withPin = nextUsers.find((u) => typeof u.lastLat === 'number') || nextUsers[0];
           setSelectedUserId(withPin.id);
         }
-      } else {
+      } else if (!silent) {
         setErrorMsg(locJson?.error || 'Could not load field locations.');
       }
 
@@ -277,14 +285,33 @@ export default function LiveFieldTeamView({
         setProofs((proofJson.data || []) as ShopVisitProof[]);
       }
     } catch {
-      setErrorMsg('Network error loading live field tracking.');
+      if (!silent) {
+        setErrorMsg('Network error loading live field tracking.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [dateIst, selectedUserId]);
 
   useEffect(() => {
-    loadData();
+    loadData(false);
+    const intervalId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadData(true);
+      }
+    }, 15000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [loadData]);
 
   const handleUpdateTracking = async (
@@ -331,11 +358,15 @@ export default function LiveFieldTeamView({
       <div className="bg-gradient-to-br from-[#0B1B3D] via-[#122959] to-[#163168] text-white rounded-3xl p-4 sm:p-6 shadow-md border border-blue-900/40">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Navigation className="w-5 h-5 text-emerald-300" />
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
                 Live Field Tracking &amp; Shop Visit Proofs
               </h2>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Auto 15s
+              </span>
             </div>
             <p className="text-xs text-blue-200 mt-1">
               Toggle GPS per employee (Always Field / Smart Auto / OFF) &amp; verify camera-only restaurant/shop selfies
@@ -350,7 +381,7 @@ export default function LiveFieldTeamView({
             />
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => loadData(false)}
               disabled={loading}
               className="h-9 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -454,32 +485,93 @@ export default function LiveFieldTeamView({
           />
 
           {selectedUser && (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <div className="font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>{selectedUser.name}</span>
-                  <span className="text-[10px] font-semibold text-slate-500">
-                    ({pings.length} route pings on {dateIst})
-                  </span>
+            <div className="space-y-2">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-extrabold text-slate-900 flex items-center gap-2">
+                    <span>{selectedUser.name}</span>
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      ({pings.length} route pings on {dateIst})
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                    {selectedUser.lastAddress || 'No street address recorded yet'}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                  {selectedUser.lastAddress || 'No street address recorded yet'}
-                </p>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  {typeof selectedUser.lastBatteryPct === 'number' && (
+                    <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
+                      <Battery className="w-3 h-3 text-emerald-600" />
+                      {selectedUser.lastBatteryPct}%
+                    </span>
+                  )}
+                  {selectedUser.locationUpdatedAt && (
+                    <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
+                      <Clock className="w-3 h-3 text-blue-600" />
+                      {formatLastSeen(selectedUser.locationUpdatedAt, nowMs)}
+                    </span>
+                  )}
+                  {pings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRouteTimeline((prev) => !prev)}
+                      className="inline-flex items-center gap-1 bg-white hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 cursor-pointer"
+                    >
+                      <span>{showRouteTimeline ? 'Hide Log' : 'Route Log'}</span>
+                      {showRouteTimeline ? (
+                        <ChevronUp className="w-3 h-3" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                {typeof selectedUser.lastBatteryPct === 'number' && (
-                  <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
-                    <Battery className="w-3 h-3 text-emerald-600" />
-                    {selectedUser.lastBatteryPct}%
-                  </span>
-                )}
-                {selectedUser.locationUpdatedAt && (
-                  <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
-                    <Clock className="w-3 h-3 text-blue-600" />
-                    {formatLastSeen(selectedUser.locationUpdatedAt, Date.now())}
-                  </span>
-                )}
-              </div>
+
+              {showRouteTimeline && pings.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-2.5 max-h-56 overflow-y-auto divide-y divide-slate-200/70">
+                  {[...pings].reverse().map((p) => {
+                    const timeStr = new Date(p.recordedAt).toLocaleTimeString('en-IN', {
+                      timeZone: 'Asia/Kolkata',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    });
+                    const hasCoords = typeof p.lat === 'number' && typeof p.lng === 'number';
+                    return (
+                      <div key={p.id} className="py-1.5 px-1 flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                            <span>{timeStr}</span>
+                            <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700">
+                              {p.eventType.replace('_', ' ')}
+                            </span>
+                            {typeof p.accuracyM === 'number' && (
+                              <span className="text-[10px] font-medium text-slate-500">±{p.accuracyM}m</span>
+                            )}
+                            {typeof p.batteryPct === 'number' && (
+                              <span className="text-[10px] font-medium text-emerald-700">{p.batteryPct}%</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-600 truncate">
+                            {p.addressText || (hasCoords ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : 'No coordinates')}
+                          </p>
+                        </div>
+                        {hasCoords && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 text-[10px] font-bold text-blue-600 hover:underline"
+                          >
+                            Map
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
