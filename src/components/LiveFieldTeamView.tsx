@@ -544,7 +544,7 @@ export default function LiveFieldTeamView({
                           <div className="flex items-center gap-1.5 font-bold text-slate-800">
                             <span>{timeStr}</span>
                             <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700">
-                              {p.eventType.replace('_', ' ')}
+                              {(p.eventType || 'ping').replace('_', ' ')}
                             </span>
                             {typeof p.accuracyM === 'number' && (
                               <span className="text-[10px] font-medium text-slate-500">±{p.accuracyM}m</span>

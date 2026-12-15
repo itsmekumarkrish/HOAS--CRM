@@ -15,8 +15,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -160,6 +162,35 @@ class MainActivity : AppCompatActivity() {
                 isPageLoaded = true
                 deliverPendingPostCallIfReady()
             }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame != true || view == null) return
+                val retryUrl = BuildConfig.CRM_BASE_URL
+                val safeHtml = """
+                    <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
+                    <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f1f5f9;font-family:-apple-system,sans-serif;padding:20px}
+                    .card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:24px;max-width:340px;text-align:center;box-shadow:0 12px 30px rgba(15,23,42,.08)}
+                    h2{margin:0 0 8px;font-size:17px;color:#0f172a}p{margin:0 0 18px;font-size:13px;color:#475569;line-height:1.5}
+                    button{background:#2563eb;color:#fff;border:0;border-radius:12px;padding:11px 20px;font-size:13px;font-weight:700}</style></head>
+                    <body><div class="card"><h2>Connection Interrupted</h2>
+                    <p>Could not load the CRM page cleanly. Check mobile data/Wi-Fi and tap Retry.</p>
+                    <button onclick="window.location.replace('$retryUrl')">Retry CRM</button></div></body></html>
+                """.trimIndent()
+                view.loadDataWithBaseURL(retryUrl, safeHtml, "text/html", "UTF-8", null)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                recreate()
+                return true
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -251,7 +282,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        webView.clearCache(true)
         if (PrefsManager(this).hasValidAgentSession()) {
             CallSyncService.start(this)
             RecordingSyncWorker.ensurePeriodicSync(this)

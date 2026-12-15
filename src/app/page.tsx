@@ -573,6 +573,7 @@ export default function HomePage() {
         'missed',
         'users',
         'cloud',
+        'field',
         'mobile_guide',
       ];
       if (tabParam && validTabs.includes(tabParam)) {
@@ -1266,7 +1267,14 @@ export default function HomePage() {
   };
 
   if (!hydrated) {
-    return <div className="min-h-screen bg-slate-100" />;
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-8 h-8 rounded-full border-3 border-blue-600 border-t-transparent animate-spin" />
+          <p className="text-xs font-bold text-slate-600">Loading CRM...</p>
+        </div>
+      </div>
+    );
   }
 
   if (!currentUser) {
