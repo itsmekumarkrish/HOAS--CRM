@@ -58,12 +58,12 @@ const EMPLOYEE_BOTTOM_NAV: { id: TabId; label: string; icon: React.ReactNode }[]
   { id: 'attendance', label: 'Attendance', icon: <Clock className="w-5 h-5" /> },
 ];
 
-const ADMIN_BOTTOM_NAV: { id: TabId; label: string; icon: React.ReactNode }[] = [
+const ADMIN_BOTTOM_NAV: { id: TabId | 'admin_menu'; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
   { id: 'calls', label: 'Calls', icon: <Phone className="w-5 h-5" /> },
-  { id: 'attendance', label: 'Attendance', icon: <Clock className="w-5 h-5" /> },
-  { id: 'users', label: 'Users', icon: <ShieldCheck className="w-5 h-5" /> },
+  { id: 'field', label: 'Field Map', icon: <MapPin className="w-5 h-5" /> },
+  { id: 'admin_menu', label: 'Menu', icon: <ShieldCheck className="w-5 h-5" /> },
 ];
 
 const EMPLOYEE_DESKTOP_NAV: { id: TabId; label: string; icon: React.ReactNode }[] = [
@@ -154,7 +154,7 @@ export default function Navbar({
       (item.id === 'field' && managerHasField)
   );
 
-  const bottomNav: { id: TabId | 'manager_menu'; label: string; icon: React.ReactNode }[] = isAdmin
+  const bottomNav: { id: TabId | 'manager_menu' | 'admin_menu'; label: string; icon: React.ReactNode }[] = isAdmin
     ? ADMIN_BOTTOM_NAV
     : isManager && (managerHasAnalytics || managerHasMissed || managerHasField)
     ? [
@@ -168,6 +168,7 @@ export default function Navbar({
 
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [isMobileManagerMenuOpen, setIsMobileManagerMenuOpen] = useState(false);
+  const [isMobileAdminMenuOpen, setIsMobileAdminMenuOpen] = useState(false);
   const adminMenuRef = useRef<HTMLDivElement>(null);
 
   const visibleDropdownItems = isAdmin ? ADMIN_DROPDOWN_NAV : managerDropdownNav;
@@ -450,6 +451,56 @@ export default function Navbar({
       </header>
 
       {/* ── Mobile Bottom Navigation Bar ── */}
+      {isAdmin && isMobileAdminMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/30"
+          onClick={() => setIsMobileAdminMenuOpen(false)}
+        >
+          <div
+            className="absolute bottom-16 right-3 w-60 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 space-y-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Admin Menu
+            </div>
+            {(
+              [
+                { id: 'field' as TabId, label: 'Live Field Map', icon: <MapPin className="w-4 h-4 text-violet-600" /> },
+                { id: 'attendance' as TabId, label: 'Attendance', icon: <Clock className="w-4 h-4 text-emerald-600" /> },
+                { id: 'users' as TabId, label: 'Users & Roles', icon: <ShieldCheck className="w-4 h-4 text-blue-600" /> },
+                { id: 'followups' as TabId, label: 'Follow-ups', icon: <Calendar className="w-4 h-4 text-blue-600" />, badge: overdueFollowUpsCount },
+                { id: 'missed' as TabId, label: 'Never Attended', icon: <PhoneMissed className="w-4 h-4 text-rose-600" />, badge: missedCallsCount },
+                { id: 'analytics' as TabId, label: 'Employee Report', icon: <BarChart2 className="w-4 h-4 text-emerald-600" /> },
+                { id: 'team' as TabId, label: 'Leaderboard', icon: <Trophy className="w-4 h-4 text-amber-500" /> },
+                { id: 'cloud' as TabId, label: 'Backup & Sheets', icon: <Cloud className="w-4 h-4 text-blue-600" /> },
+              ] as { id: TabId; label: string; icon: React.ReactNode; badge?: number }[]
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setIsMobileAdminMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeTab === item.id ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {item.icon}
+                  {item.label}
+                </span>
+                {item.badge && item.badge > 0 ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {isManager && isMobileManagerMenuOpen && (
         <div
           className="md:hidden fixed inset-0 z-40 bg-black/30"
@@ -462,6 +513,21 @@ export default function Navbar({
             <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Manager Tools
             </div>
+            {managerHasField && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('field');
+                  setIsMobileManagerMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeTab === 'field' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <MapPin className="w-4 h-4 text-violet-600" />
+                Live Field Map
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -542,20 +608,33 @@ export default function Navbar({
         <div className="flex items-center justify-around px-2 py-1 max-w-xl mx-auto">
           {bottomNav.map((tab) => {
             const isSelected =
-              tab.id === 'manager_menu'
-                ? isMobileManagerMenuOpen ||
+              tab.id === 'admin_menu'
+                ? isMobileAdminMenuOpen ||
+                  activeTab === 'attendance' ||
+                  activeTab === 'users' ||
+                  activeTab === 'followups' ||
+                  activeTab === 'missed' ||
                   activeTab === 'analytics' ||
                   activeTab === 'team' ||
-                  activeTab === 'missed' ||
-                  activeTab === 'followups'
-                : activeTab === tab.id;
+                  activeTab === 'cloud'
+                : tab.id === 'manager_menu'
+                  ? isMobileManagerMenuOpen ||
+                    activeTab === 'field' ||
+                    activeTab === 'analytics' ||
+                    activeTab === 'team' ||
+                    activeTab === 'missed' ||
+                    activeTab === 'followups'
+                  : activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => {
-                  if (tab.id === 'manager_menu') {
+                  if (tab.id === 'admin_menu') {
+                    setIsMobileAdminMenuOpen((prev) => !prev);
+                  } else if (tab.id === 'manager_menu') {
                     setIsMobileManagerMenuOpen((prev) => !prev);
                   } else {
+                    setIsMobileAdminMenuOpen(false);
                     setIsMobileManagerMenuOpen(false);
                     setActiveTab(tab.id);
                   }

@@ -942,7 +942,7 @@ export default function RunoDashboard({
               </div>
             </div>
 
-            {/* Start Calling + Field Shop Visit Selfie CTA */}
+            {/* Start Calling + Field Live Map / Shop Selfie CTA */}
             <div className="mt-2.5 flex items-center gap-2 relative z-10">
               <button
                 onClick={() => onNavigate('leads')}
@@ -951,16 +951,28 @@ export default function RunoDashboard({
                 <Zap className="w-3.5 h-3.5" />
                 Start Calling
               </button>
-              {onOpenShopVisit && currentUser.role !== 'admin' && (
+              {currentUser.role === 'admin' ? (
                 <button
                   type="button"
-                  onClick={onOpenShopVisit}
+                  onClick={() => onNavigate('field')}
                   className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
-                  title="Log live camera shop / restaurant visit"
+                  title="Open Live Field Map & Verified Shop Selfies"
                 >
-                  <Camera className="w-3.5 h-3.5" />
-                  <span>Shop Visit</span>
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Field Map</span>
                 </button>
+              ) : (
+                onOpenShopVisit && (
+                  <button
+                    type="button"
+                    onClick={onOpenShopVisit}
+                    className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer shrink-0"
+                    title="Log live camera shop / restaurant visit"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Shop Visit</span>
+                  </button>
+                )
               )}
             </div>
           </div>
