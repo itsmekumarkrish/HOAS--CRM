@@ -167,6 +167,9 @@ object FieldLocationHelper {
             resp.close()
 
             val json = JSONObject(bodyStr)
+            if (json.has("fieldTrackNow")) {
+                prefs.setTrackFastLive(json.optBoolean("fieldTrackNow", false))
+            }
             if (json.has("shouldTrackLocation")) {
                 val track = json.optBoolean("shouldTrackLocation", false)
                 prefs.setShouldTrackLocation(track)

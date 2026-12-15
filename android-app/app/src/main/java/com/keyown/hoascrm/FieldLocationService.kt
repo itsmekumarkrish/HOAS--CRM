@@ -1,6 +1,7 @@
 package com.keyown.hoascrm
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.util.concurrent.Executors
@@ -34,32 +36,72 @@ class FieldLocationService : Service() {
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private var locationManager: LocationManager? = null
     private var isGpsListening = false
+    private var currentFastMode: Boolean? = null
     private var gpsModeReceiverRegistered = false
+
+    @Volatile
+    private var lastPingAtMs: Long = 0L
+
+    private fun activeIntervalMs(fast: Boolean): Long =
+        if (fast) FAST_PING_INTERVAL_MS else NORMAL_PING_INTERVAL_MS
+
+    private fun activeMinDistanceM(fast: Boolean): Float =
+        if (fast) FAST_MIN_DISTANCE_M else NORMAL_MIN_DISTANCE_M
+
+    private fun executePingAsync(
+        explicitLoc: Location? = null,
+        eventType: String = "ping",
+        force: Boolean = false
+    ) {
+        val prefs = PrefsManager(applicationContext)
+        val fast = prefs.isTrackFastLive()
+        val cooldownMs = if (fast) 8_000L else 40_000L
+        val now = SystemClock.elapsedRealtime()
+        if (!force && explicitLoc == null && now - lastPingAtMs < cooldownMs) {
+            return
+        }
+        lastPingAtMs = now
+        networkExecutor.execute {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val wl = runCatching {
+                pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hoascrm:FieldLocationPing")?.apply {
+                    setReferenceCounted(false)
+                    acquire(15_000L)
+                }
+            }.getOrNull()
+            try {
+                FieldLocationHelper.sendLocationPingSync(applicationContext, eventType, explicitLoc)
+            } finally {
+                runCatching { if (wl?.isHeld == true) wl.release() }
+            }
+        }
+    }
+
+    private fun scheduleNextTick(fast: Boolean) {
+        val intervalMs = activeIntervalMs(fast)
+        handler.removeCallbacks(periodicPingRunnable)
+        handler.postDelayed(periodicPingRunnable, intervalMs)
+        scheduleAlarmWakeup(applicationContext, intervalMs)
+    }
 
     private val gpsModeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != LocationManager.MODE_CHANGED_ACTION) return
-            networkExecutor.execute {
-                val event = if (FieldLocationHelper.isGpsEnabled(applicationContext)) "gps_on" else "gps_off"
-                FieldLocationHelper.sendLocationPingSync(applicationContext, event)
-            }
+            val event = if (FieldLocationHelper.isGpsEnabled(applicationContext)) "gps_on" else "gps_off"
+            executePingAsync(eventType = event, force = true)
         }
     }
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            networkExecutor.execute {
-                FieldLocationHelper.sendLocationPingSync(applicationContext, "ping", location)
-            }
+            executePingAsync(explicitLoc = location, eventType = "ping", force = true)
         }
 
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {
-            networkExecutor.execute {
-                FieldLocationHelper.sendLocationPingSync(applicationContext, "gps_off")
-            }
+            executePingAsync(eventType = "gps_off", force = true)
         }
     }
 
@@ -70,21 +112,13 @@ class FieldLocationService : Service() {
                 stopSelf()
                 return
             }
-            networkExecutor.execute {
-                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-                val wl = runCatching {
-                    pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hoascrm:FieldLocationPing")?.apply {
-                        setReferenceCounted(false)
-                        acquire(15_000L)
-                    }
-                }.getOrNull()
-                try {
-                    FieldLocationHelper.sendLocationPingSync(applicationContext, "ping")
-                } finally {
-                    runCatching { if (wl?.isHeld == true) wl.release() }
-                }
+            val fast = prefs.isTrackFastLive()
+            if (currentFastMode != fast) {
+                startLocationUpdates(fast)
+                promoteToForeground(fast)
             }
-            handler.postDelayed(this, PING_INTERVAL_MS)
+            executePingAsync(eventType = "ping")
+            scheduleNextTick(fast)
         }
     }
 
@@ -94,10 +128,11 @@ class FieldLocationService : Service() {
             stopSelf()
             return
         }
-        promoteToForeground()
+        val fast = PrefsManager(applicationContext).isTrackFastLive()
+        promoteToForeground(fast)
         registerGpsModeWatcher()
-        startLocationUpdates()
-        handler.postDelayed(periodicPingRunnable, PING_INTERVAL_MS)
+        startLocationUpdates(fast)
+        scheduleNextTick(fast)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,16 +147,17 @@ class FieldLocationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        promoteToForeground()
-        startLocationUpdates()
-        networkExecutor.execute {
-            FieldLocationHelper.sendLocationPingSync(applicationContext, "ping")
-        }
+        val fast = prefs.isTrackFastLive()
+        promoteToForeground(fast)
+        startLocationUpdates(fast)
+        executePingAsync(eventType = "ping", force = intent?.action == ACTION_ALARM_PING)
+        scheduleNextTick(fast)
         return START_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicPingRunnable)
+        cancelAlarmWakeup(applicationContext)
         stopLocationUpdates()
         if (gpsModeReceiverRegistered) {
             runCatching { unregisterReceiver(gpsModeReceiver) }
@@ -144,16 +180,20 @@ class FieldLocationService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun startLocationUpdates() {
-        if (isGpsListening || !FieldLocationHelper.hasForegroundLocationPermission(this)) return
+    private fun startLocationUpdates(fast: Boolean) {
+        if (isGpsListening && currentFastMode == fast) return
+        if (!FieldLocationHelper.hasForegroundLocationPermission(this)) return
+        stopLocationUpdates()
         val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         locationManager = lm
+        val intervalMs = activeIntervalMs(fast)
+        val minDistanceM = activeMinDistanceM(fast)
         try {
             if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    PING_INTERVAL_MS,
-                    MIN_DISTANCE_M,
+                    intervalMs,
+                    minDistanceM,
                     locationListener,
                     Looper.getMainLooper()
                 )
@@ -161,13 +201,14 @@ class FieldLocationService : Service() {
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 lm.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
-                    PING_INTERVAL_MS,
-                    MIN_DISTANCE_M,
+                    intervalMs,
+                    minDistanceM,
                     locationListener,
                     Looper.getMainLooper()
                 )
             }
             isGpsListening = true
+            currentFastMode = fast
         } catch (_: Exception) {
             // Ignore if OS rejects background updates
         }
@@ -177,11 +218,12 @@ class FieldLocationService : Service() {
         if (!isGpsListening) return
         runCatching { locationManager?.removeUpdates(locationListener) }
         isGpsListening = false
+        currentFastMode = null
     }
 
-    private fun promoteToForeground() {
+    private fun promoteToForeground(fast: Boolean) {
         ensureNotificationChannel()
-        val notification = buildNotification()
+        val notification = buildNotification(fast)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -211,7 +253,7 @@ class FieldLocationService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(fast: Boolean): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -221,10 +263,15 @@ class FieldLocationService : Service() {
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val desc = if (fast) {
+            "Live Watch Mode (15s) is active for field tracking"
+        } else {
+            "Live GPS tracking is enabled for your field shift"
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("${getString(R.string.app_name)} · Field Sync Active")
-            .setContentText("Live GPS tracking is enabled for your field shift")
+            .setContentText(desc)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
@@ -234,9 +281,42 @@ class FieldLocationService : Service() {
     companion object {
         private const val CHANNEL_ID = "crm_field_location_channel"
         private const val NOTIFICATION_ID = 4402
-        private const val PING_INTERVAL_MS = 60_000L // 1 minute
-        private const val MIN_DISTANCE_M = 50f
+        private const val ALARM_REQUEST_CODE = 4403
+        private const val FAST_PING_INTERVAL_MS = 15_000L // 15 seconds when Track Now is ON
+        private const val FAST_MIN_DISTANCE_M = 15f
+        private const val NORMAL_PING_INTERVAL_MS = 60_000L // 1 minute on shift
+        private const val NORMAL_MIN_DISTANCE_M = 50f
         private const val ACTION_STOP = "com.keyown.hoascrm.STOP_FIELD_LOCATION"
+        private const val ACTION_ALARM_PING = "com.keyown.hoascrm.ALARM_FIELD_PING"
+
+        private fun alarmPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, FieldLocationService::class.java).apply {
+                action = ACTION_ALARM_PING
+            }
+            return PendingIntent.getForegroundService(
+                context,
+                ALARM_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun scheduleAlarmWakeup(context: Context, delayMs: Long) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val triggerAt = SystemClock.elapsedRealtime() + delayMs
+            runCatching {
+                am.setAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    triggerAt,
+                    alarmPendingIntent(context)
+                )
+            }
+        }
+
+        private fun cancelAlarmWakeup(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            runCatching { am.cancel(alarmPendingIntent(context)) }
+        }
 
         fun start(context: Context) {
             val prefs = PrefsManager(context)
@@ -255,6 +335,7 @@ class FieldLocationService : Service() {
         }
 
         fun stop(context: Context) {
+            cancelAlarmWakeup(context)
             try {
                 context.stopService(Intent(context, FieldLocationService::class.java))
             } catch (_: Exception) {

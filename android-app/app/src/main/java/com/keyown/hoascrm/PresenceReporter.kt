@@ -53,6 +53,9 @@ object PresenceReporter {
                 resp.close()
 
                 val json = JSONObject(respStr)
+                if (json.has("fieldTrackNow")) {
+                    prefs.setTrackFastLive(json.optBoolean("fieldTrackNow", false))
+                }
                 if (json.has("shouldTrackLocation")) {
                     val track = json.optBoolean("shouldTrackLocation", false)
                     prefs.setShouldTrackLocation(track)

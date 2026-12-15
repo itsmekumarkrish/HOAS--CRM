@@ -176,6 +176,12 @@ class PrefsManager(context: Context) {
 
     fun shouldTrackLocation(): Boolean = prefs.getBoolean("should_track_location", false)
 
+    fun setTrackFastLive(enabled: Boolean) {
+        prefs.edit().putBoolean("track_fast_live", enabled).apply()
+    }
+
+    fun isTrackFastLive(): Boolean = prefs.getBoolean("track_fast_live", false)
+
     fun clearAgentSession() {
         prefs.edit()
             .remove("agent_id")
@@ -185,6 +191,7 @@ class PrefsManager(context: Context) {
             .remove("work_sim_slot")
             .remove("pending_post_call_json")
             .remove("should_track_location")
+            .remove("track_fast_live")
             .apply()
     }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Battery,
@@ -10,6 +10,8 @@ import {
   ChevronUp,
   Clock,
   ExternalLink,
+  Layers,
+  LocateFixed,
   MapPin,
   Navigation,
   RefreshCw,
@@ -61,7 +63,23 @@ function OsmFieldMap({
   const selectedUser = geoUsers.find((u) => u.id === selectedUserId) || geoUsers[0];
   const centerLat = selectedUser?.lastLat ?? 12.9716;
   const centerLng = selectedUser?.lastLng ?? 77.5946;
-  const [zoom, setZoom] = useState(13);
+  const [zoom, setZoom] = useState(16);
+  const [mapLayer, setMapLayer] = useState<'street' | 'satellite'>('street');
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: number;
+  }>({ active: false, pointerId: -1, startX: 0, startY: 0, origPanX: 0, origPanY: 0, moved: 0 });
+
+  useEffect(() => {
+    setPanOffset({ x: 0, y: 0 });
+  }, [selectedUserId]);
 
   const width = 640;
   const height = 340;
@@ -75,7 +93,11 @@ function OsmFieldMap({
     return { x, y };
   };
 
-  const centerWorld = latLngToWorldPx(centerLat, centerLng);
+  const baseCenterWorld = latLngToWorldPx(centerLat, centerLng);
+  const centerWorld = {
+    x: baseCenterWorld.x - panOffset.x,
+    y: baseCenterWorld.y - panOffset.y,
+  };
   const topLeftWorld = { x: centerWorld.x - width / 2, y: centerWorld.y - height / 2 };
 
   const startTileX = Math.floor(topLeftWorld.x / 256);
@@ -108,22 +130,68 @@ function OsmFieldMap({
   const validRoutePings = routePings.filter(
     (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat !== 0
   );
-  const routePolyline = validRoutePings
-    .map((p) => {
-      const pt = projectPoint(p.lat, p.lng);
-      return `${pt.left.toFixed(1)},${pt.top.toFixed(1)}`;
-    })
+  const projectedPings = validRoutePings.map((p) => projectPoint(p.lat, p.lng));
+  const routePolyline = projectedPings
+    .map((pt) => `${pt.left.toFixed(1)},${pt.top.toFixed(1)}`)
     .join(' ');
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: panOffset.x,
+      origPanY: panOffset.y,
+      moved: 0,
+    };
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? width / rect.width : 1;
+    const scaleY = rect.height > 0 ? height / rect.height : 1;
+    const dx = (e.clientX - dragRef.current.startX) * scaleX;
+    const dy = (e.clientY - dragRef.current.startY) * scaleY;
+    dragRef.current.moved = Math.max(dragRef.current.moved, Math.hypot(dx, dy));
+    setPanOffset({
+      x: dragRef.current.origPanX + dx,
+      y: dragRef.current.origPanY + dy,
+    });
+  };
+
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current.active && dragRef.current.pointerId === e.pointerId) {
+      dragRef.current.active = false;
+      setIsDragging(false);
+    }
+  };
+
   return (
-    <div className="relative w-full h-[300px] sm:h-[340px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none">
-      {/* OSM Tile Grid */}
+    <div
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      className={`relative w-full h-[320px] sm:h-[370px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none touch-none ${
+        isDragging ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
+    >
+      {/* Street / Satellite Tile Grid */}
       <div className="absolute inset-0">
-        {tiles.map((t, i) => (
+        {tiles.map((t) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            key={`${zoom}-${t.tx}-${t.ty}-${i}`}
-            src={`https://tile.openstreetmap.org/${zoom}/${t.tx}/${t.ty}.png`}
+            key={`${mapLayer}-${zoom}-${t.tx}-${t.ty}`}
+            src={
+              mapLayer === 'satellite'
+                ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${t.ty}/${t.tx}`
+                : `https://tile.openstreetmap.org/${zoom}/${t.tx}/${t.ty}.png`
+            }
             alt=""
             draggable={false}
             style={{
@@ -137,8 +205,8 @@ function OsmFieldMap({
         ))}
       </div>
 
-      {/* Selected Employee Route Polyline */}
-      {validRoutePings.length >= 2 && (
+      {/* Selected Employee Route Polyline & Breadcrumbs */}
+      {projectedPings.length >= 2 && (
         <svg
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="none"
@@ -146,72 +214,163 @@ function OsmFieldMap({
         >
           <polyline
             fill="none"
+            stroke="rgba(255,255,255,0.85)"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={routePolyline}
+          />
+          <polyline
+            fill="none"
             stroke="#2563eb"
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray="6 4"
             points={routePolyline}
           />
+          {projectedPings.map((pt, idx) => (
+            <circle
+              key={idx}
+              cx={pt.left}
+              cy={pt.top}
+              r={idx === 0 ? 4.5 : 2.8}
+              fill={idx === 0 ? '#10b981' : '#2563eb'}
+              stroke="#ffffff"
+              strokeWidth="1.5"
+            />
+          ))}
         </svg>
       )}
 
-      {/* Employee Pins */}
+      {/* WhatsApp / Google Style Employee Pins */}
       {geoUsers.map((u) => {
         const pt = projectPoint(u.lastLat!, u.lastLng!);
         const pctX = (pt.left / width) * 100;
         const pctY = (pt.top / height) * 100;
-        if (pctX < -5 || pctX > 105 || pctY < -5 || pctY > 105) return null;
+        if (pctX < -10 || pctX > 110 || pctY < -10 || pctY > 110) return null;
         const isSel = u.id === selectedUser?.id;
         const isAlert =
           u.locationStatus === 'gps_off' ||
           u.locationStatus === 'mock_gps' ||
           u.locationStatus === 'permission_denied';
+        const isLiveTracking = Boolean(u.effectiveShouldTrack) && !isAlert;
 
         return (
           <button
             key={u.id}
             type="button"
-            onClick={() => onSelectUser(u.id)}
+            onClick={() => {
+              onSelectUser(u.id);
+              setPanOffset({ x: 0, y: 0 });
+            }}
             style={{ left: `${pctX}%`, top: `${pctY}%` }}
-            className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center group cursor-pointer z-10"
+            className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer ${
+              isDragging ? '' : 'transition-all duration-700 ease-out'
+            } ${isSel ? 'z-20' : 'z-10'}`}
             title={`${u.name} · ${u.lastAddress || 'GPS Pin'}`}
           >
             <div
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-md border whitespace-nowrap mb-0.5 transition-transform ${
+              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-md border whitespace-nowrap mb-1 transition-transform ${
                 isAlert
                   ? 'bg-rose-600 text-white border-white'
                   : isSel
-                    ? 'bg-[#0B1B3D] text-white border-blue-300 scale-110'
+                    ? 'bg-[#0B1B3D] text-white border-blue-300 scale-105'
                     : 'bg-white text-slate-900 border-slate-300 group-hover:scale-105'
               }`}
             >
               {u.name.split(' ')[0]}
             </div>
-            <div
-              className={`w-4 h-4 rounded-full border-2 border-white shadow ${
-                isAlert ? 'bg-rose-600' : isSel ? 'bg-blue-600' : 'bg-emerald-600'
-              }`}
-            />
+            <div className="relative flex items-center justify-center">
+              {isLiveTracking && (
+                <span
+                  className={`absolute w-11 h-11 rounded-full animate-ping ${
+                    isSel ? 'bg-blue-500/35' : 'bg-emerald-500/25'
+                  }`}
+                />
+              )}
+              <div
+                className={`relative rounded-full p-0.5 shadow-lg ${
+                  isAlert
+                    ? 'bg-rose-600 ring-2 ring-white'
+                    : isSel
+                      ? 'bg-blue-600 ring-2 ring-white scale-110'
+                      : 'bg-emerald-600 ring-2 ring-white'
+                }`}
+              >
+                <UserAvatar
+                  name={u.name}
+                  avatar={u.avatar}
+                  photoUrl={u.photoUrl}
+                  sizeClass="w-8 h-8 text-[11px]"
+                />
+              </div>
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                  isAlert ? 'bg-rose-500' : isLiveTracking ? 'bg-emerald-500' : 'bg-slate-400'
+                }`}
+              />
+            </div>
           </button>
         );
       })}
 
-      {/* Zoom + Google Maps Controls */}
+      {/* Top-Left Street / Satellite Switch */}
+      <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center bg-white/95 rounded-xl p-0.5 shadow border border-slate-200">
+        <button
+          type="button"
+          onClick={() => setMapLayer('street')}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+            mapLayer === 'street' ? 'bg-[#0B1B3D] text-white' : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <Layers className="w-3 h-3" />
+          <span>Street</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapLayer('satellite')}
+          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+            mapLayer === 'satellite' ? 'bg-[#0B1B3D] text-white' : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          Satellite
+        </button>
+      </div>
+
+      {/* Top-Right Zoom + Re-center Controls */}
       <div className="absolute top-2.5 right-2.5 flex flex-col gap-1 z-20">
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.min(18, z + 1))}
+          onClick={() => {
+            setPanOffset({ x: 0, y: 0 });
+            setZoom((z) => Math.min(18, z + 1));
+          }}
           className="w-8 h-8 rounded-xl bg-white/95 hover:bg-white text-slate-800 font-extrabold text-sm shadow border border-slate-200 cursor-pointer"
+          title="Zoom in"
         >
           +
         </button>
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.max(9, z - 1))}
+          onClick={() => {
+            setPanOffset({ x: 0, y: 0 });
+            setZoom((z) => Math.max(9, z - 1));
+          }}
           className="w-8 h-8 rounded-xl bg-white/95 hover:bg-white text-slate-800 font-extrabold text-sm shadow border border-slate-200 cursor-pointer"
+          title="Zoom out"
         >
           −
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPanOffset({ x: 0, y: 0 });
+            setZoom(16);
+          }}
+          className="w-8 h-8 rounded-xl bg-white/95 hover:bg-white text-blue-700 flex items-center justify-center shadow border border-slate-200 cursor-pointer"
+          title="Re-center on live pin"
+        >
+          <LocateFixed className="w-4 h-4" />
         </button>
       </div>
 
@@ -227,8 +386,8 @@ function OsmFieldMap({
         </div>
       )}
 
-      <div className="absolute bottom-1.5 left-2 text-[9px] font-medium bg-white/85 px-1.5 py-0.5 rounded text-slate-600">
-        © OpenStreetMap
+      <div className="absolute bottom-1.5 left-2 text-[9px] font-semibold bg-white/90 px-2 py-0.5 rounded-md text-slate-700 shadow-2xs">
+        {mapLayer === 'satellite' ? '© Esri Satellite' : '© OpenStreetMap'} · Drag to pan
       </div>
     </div>
   );
@@ -301,7 +460,7 @@ export default function LiveFieldTeamView({
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         loadData(true);
       }
-    }, 15000);
+    }, 10000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         loadData(true);
@@ -365,7 +524,7 @@ export default function LiveFieldTeamView({
               </h2>
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Auto 15s
+                Live · 10s
               </span>
             </div>
             <p className="text-xs text-blue-200 mt-1">
