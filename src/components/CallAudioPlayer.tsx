@@ -10,6 +10,30 @@ interface CallAudioPlayerProps {
   compact?: boolean;
 }
 
+function isPresignedB2UrlStillValid(rawUrl: string): boolean {
+  if (!rawUrl.includes('backblazeb2.com')) return true;
+  if (!rawUrl.includes('X-Amz-Signature=')) return false;
+  try {
+    const u = new URL(rawUrl);
+    const amzDate = u.searchParams.get('X-Amz-Date') || '';
+    const amzExpires = Number(u.searchParams.get('X-Amz-Expires') || '0');
+    const m = amzDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+    if (!m || !Number.isFinite(amzExpires) || amzExpires <= 0) return false;
+    const signedAtMs = Date.UTC(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6])
+    );
+    // Refresh if within 5 minutes of expiry
+    return Date.now() < signedAtMs + amzExpires * 1000 - 300_000;
+  } catch {
+    return false;
+  }
+}
+
 export default function CallAudioPlayer({
   recordingUrl,
   durationSeconds = 0,
@@ -32,6 +56,7 @@ export default function CallAudioPlayer({
       !audioError &&
       (activeUrl.startsWith('blob:') ||
         activeUrl.startsWith('data:') ||
+        activeUrl.startsWith('b2://') ||
         (activeUrl.startsWith('http') && !activeUrl.includes('cdn.keyown.com')))
   );
 
@@ -57,14 +82,36 @@ export default function CallAudioPlayer({
     }
   }, [playbackRate]);
 
+  const resolveFreshPlaybackUrl = async (currentUrl: string): Promise<string> => {
+    if (
+      !currentUrl.startsWith('b2://') &&
+      (!currentUrl.includes('backblazeb2.com') || isPresignedB2UrlStillValid(currentUrl))
+    ) {
+      return currentUrl;
+    }
+    const res = await fetch(
+      `/api/recordings/play?url=${encodeURIComponent(currentUrl)}&mode=json`,
+      { cache: 'no-store' }
+    );
+    if (!res.ok) throw new Error('Failed to sign recording URL');
+    const data = (await res.json()) as { url?: string };
+    if (!data?.url) throw new Error('Missing signed URL');
+    setActiveUrl(data.url);
+    return data.url;
+  };
+
   const togglePlay = async () => {
-    if (!isPlayableAudio || !audioRef.current) return;
+    if (!isPlayableAudio || !audioRef.current || !activeUrl) return;
     if (isPlaying) {
       audioRef.current.pause();
       setIsPlaying(false);
       return;
     }
     try {
+      const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
+      if (audioRef.current.src !== targetUrl) {
+        audioRef.current.src = targetUrl;
+      }
       await audioRef.current.play();
       setIsPlaying(true);
     } catch {
@@ -92,7 +139,8 @@ export default function CallAudioPlayer({
   const handleDownload = async () => {
     if (!isPlayableAudio || !activeUrl) return;
     try {
-      const res = await fetch(activeUrl);
+      const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
+      const res = await fetch(targetUrl);
       if (res.ok) {
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
@@ -108,7 +156,7 @@ export default function CallAudioPlayer({
     } catch {
       // fallback below
     }
-    if (activeUrl.includes('backblazeb2.com')) {
+    if (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')) {
       window.open(
         `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(fileName)}`,
         '_blank',
@@ -161,8 +209,8 @@ export default function CallAudioPlayer({
       {activeUrl && (
         <audio
           ref={audioRef}
-          src={activeUrl}
-          preload="metadata"
+          src={activeUrl.startsWith('b2://') ? undefined : activeUrl}
+          preload="none"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setTotalDuration(Math.round(d));

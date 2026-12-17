@@ -410,7 +410,9 @@ export default function LiveFieldTeamView({
   const [showRouteTimeline, setShowRouteTimeline] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadData = useCallback(async (silent = false) => {
+  const lastProofFetchAtRef = useRef<number>(0);
+
+  const loadData = useCallback(async (silent = false, includeProofs = !silent) => {
     if (!silent) {
       setLoading(true);
       setErrorMsg(null);
@@ -418,12 +420,15 @@ export default function LiveFieldTeamView({
     try {
       const qs = new URLSearchParams({ date: dateIst });
       if (selectedUserId) qs.set('userId', selectedUserId);
+      const shouldFetchProofs = includeProofs || Date.now() - lastProofFetchAtRef.current >= 90000;
       const [locRes, proofRes] = await Promise.all([
         fetch(`/api/location/ping?${qs.toString()}`, { cache: 'no-store' }),
-        fetch('/api/visits/shop-proof', { cache: 'no-store' }),
+        shouldFetchProofs
+          ? fetch('/api/visits/shop-proof', { cache: 'no-store' })
+          : Promise.resolve(null),
       ]);
       const locJson = await locRes.json().catch(() => null);
-      const proofJson = await proofRes.json().catch(() => null);
+      const proofJson = proofRes ? await proofRes.json().catch(() => null) : null;
 
       if (locRes.ok && locJson?.success) {
         const nextUsers = (locJson.users || []) as EnrichedFieldUser[];
@@ -440,7 +445,8 @@ export default function LiveFieldTeamView({
         setErrorMsg(locJson?.error || 'Could not load field locations.');
       }
 
-      if (proofRes.ok && proofJson?.success) {
+      if (proofRes?.ok && proofJson?.success) {
+        lastProofFetchAtRef.current = Date.now();
         setProofs((proofJson.data || []) as ShopVisitProof[]);
       }
     } catch {
@@ -455,15 +461,15 @@ export default function LiveFieldTeamView({
   }, [dateIst, selectedUserId]);
 
   useEffect(() => {
-    loadData(false);
+    loadData(false, true);
     const intervalId = window.setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        loadData(true);
+        loadData(true, false);
       }
-    }, 10000);
+    }, 25000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        loadData(true);
+        loadData(true, false);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);

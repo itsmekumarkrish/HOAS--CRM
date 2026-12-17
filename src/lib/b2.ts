@@ -229,6 +229,11 @@ export function normalizeRecordingUrlForStorage(rawUrl?: string | null): string 
   return trimmed;
 }
 
+// Quantize presigned GET signing timestamp to 4-hour UTC buckets when using default 12h expiry
+// so identical objects yield stable URLs (preventing browsers from re-downloading images/audio on polls).
+const PRESIGN_BUCKET_MS = 4 * 60 * 60 * 1000;
+const HYDRATE_RECENT_CALL_LIMIT = 30;
+
 export async function getPresignedDownloadUrl(
   key: string,
   options?: { expiresIn?: number; downloadFileName?: string }
@@ -239,6 +244,12 @@ export async function getPresignedDownloadUrl(
     ? options.downloadFileName.replace(/["\\\r\n]/g, '_')
     : undefined;
 
+  const expiresIn = options?.expiresIn ?? 43200; // 12 hours
+  const signingDate =
+    expiresIn >= 21600
+      ? new Date(Math.floor(Date.now() / PRESIGN_BUCKET_MS) * PRESIGN_BUCKET_MS)
+      : undefined;
+
   const command = new GetObjectCommand({
     Bucket: config.bucket,
     Key: cleanKey,
@@ -248,7 +259,8 @@ export async function getPresignedDownloadUrl(
   });
 
   return getSignedUrl(client, command, {
-    expiresIn: options?.expiresIn ?? 43200, // 12 hours
+    expiresIn,
+    ...(signingDate ? { signingDate } : {}),
   });
 }
 
@@ -277,11 +289,16 @@ export async function hydrateCallRecordingUrls(calls: CallLog[]): Promise<CallLo
     return calls;
   }
 
+  // Only pre-sign the most recent recorded calls to avoid AWS HMAC CPU overhead on thousands
+  // of historical calls during every bootstrap/sync-pulse; older calls resolve on demand via /api/recordings/play.
+  let remainingPresigns = HYDRATE_RECENT_CALL_LIMIT;
   return Promise.all(
     calls.map(async (call) => {
       if (!call.recordingUrl) return call;
       const b2Key = extractB2KeyFromUrl(call.recordingUrl);
       if (!b2Key) return call;
+      if (remainingPresigns <= 0) return call;
+      remainingPresigns -= 1;
       try {
         const signed = await getPresignedDownloadUrl(b2Key, { expiresIn: 43200 });
         return { ...call, recordingUrl: signed };

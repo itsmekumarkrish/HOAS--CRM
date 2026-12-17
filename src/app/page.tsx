@@ -445,7 +445,7 @@ export default function HomePage() {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!currentUserRef.current) return;
       if (!force && Date.now() - lastLocalMutationAtRef.current < 4000) return;
-      if (!force && Date.now() - lastPulseAtRef.current < 3000) return;
+      if (!force && Date.now() - lastPulseAtRef.current < 12000) return;
       lastPulseAtRef.current = Date.now();
       if (dataVersionRef.current <= 0) {
         await refreshFromCloud(currentUserRef.current?.id);
@@ -647,7 +647,7 @@ export default function HomePage() {
       if (document.visibilityState === 'visible') {
         syncPulseFromCloud();
       }
-    }, 5000);
+    }, 30000);
 
     const onResumeSync = () => {
       if (document.visibilityState === 'visible') {

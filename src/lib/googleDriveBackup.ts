@@ -647,36 +647,52 @@ export async function runFullGoogleDriveBackup(options?: {
     if (p10 && !leadsByPhone10.has(p10)) leadsByPhone10.set(p10, l);
   }
 
-  // Gather candidate media items (recordings, payment proofs, invoices) not yet mirrored
-  const candidateMedia: DriveMediaPayload[] = [];
+  // Gather candidate media items (recordings, payment proofs, invoices) without resolving B2 URLs yet
+  const callCandidates: { call: CallLog; sourceKey: string; leadName?: string; agentName?: string }[] = [];
+  const staticMediaCandidates: DriveMediaPayload[] = [];
   for (const c of calls) {
     if (!c.recordingUrl) continue;
     const matchedLead =
       (c.leadId ? leads.find((l) => l.id === c.leadId) : undefined) ||
       leadsByPhone10.get(normalizePhone10ForDrive(c.callerNumber));
-    const media = await buildRecordingMedia(
-      c,
-      matchedLead?.name,
-      matchedLead?.assignedAgent || c.agentName
-    );
-    if (media) candidateMedia.push(media);
+    callCandidates.push({
+      call: c,
+      sourceKey: `call:${c.id}:${c.recordingUrl}`,
+      leadName: matchedLead?.name,
+      agentName: matchedLead?.assignedAgent || c.agentName,
+    });
   }
   for (const l of leads) {
     const proof = buildPaymentProofMedia(l);
-    if (proof) candidateMedia.push(proof);
+    if (proof) staticMediaCandidates.push(proof);
   }
   for (const inv of invoices) {
     const matchedLead =
       (inv.leadId ? leads.find((l) => l.id === inv.leadId) : undefined) ||
       leadsByPhone10.get(normalizePhone10ForDrive(inv.customerPhone));
     const { proofMedia, invoiceMedia } = buildInvoiceMedia(inv, matchedLead?.assignedAgent);
-    if (proofMedia) candidateMedia.push(proofMedia);
-    if (invoiceMedia) candidateMedia.push(invoiceMedia);
+    if (proofMedia) staticMediaCandidates.push(proofMedia);
+    if (invoiceMedia) staticMediaCandidates.push(invoiceMedia);
   }
 
-  const syncedMap = await resolveSyncedMediaMap(candidateMedia.map((m) => m.sourceKey));
+  const allSourceKeys = [
+    ...callCandidates.map((c) => c.sourceKey),
+    ...staticMediaCandidates.map((m) => m.sourceKey),
+  ];
+  const syncedMap = await resolveSyncedMediaMap(allSourceKeys);
   const maxMedia = Math.max(1, Math.min(25, options?.maxMediaPerRun ?? 15));
-  const pendingMedia = candidateMedia.filter((m) => !syncedMap.has(m.sourceKey)).slice(0, maxMedia);
+
+  const pendingMedia: DriveMediaPayload[] = [];
+  for (const item of callCandidates) {
+    if (pendingMedia.length >= maxMedia) break;
+    if (syncedMap.has(item.sourceKey)) continue;
+    const media = await buildRecordingMedia(item.call, item.leadName, item.agentName);
+    if (media) pendingMedia.push(media);
+  }
+  for (const m of staticMediaCandidates) {
+    if (pendingMedia.length >= maxMedia) break;
+    if (!syncedMap.has(m.sourceKey)) pendingMedia.push(m);
+  }
 
   const todayIst = toIstIsoDate();
   const snapshots = {
