@@ -530,7 +530,7 @@ export default function LiveFieldTeamView({
               </h2>
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live · 10s
+                Live · 25s
               </span>
             </div>
             <p className="text-xs text-blue-200 mt-1">

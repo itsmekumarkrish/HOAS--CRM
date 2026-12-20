@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hoas-crm
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && NODE_OPTIONS=--max-old-space-size=440 npm run build
+    startCommand: NODE_OPTIONS=--max-old-space-size=440 npm run start
+    healthCheckPath: /api/auth/me
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: DATABASE_URL
+        sync: false
+      - key: B2_ENDPOINT
+        sync: false
+      - key: B2_BUCKET
+        sync: false
+      - key: B2_KEY_ID
+        sync: false
+      - key: B2_APP_KEY
+        sync: false
+      - key: NEXT_PUBLIC_VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false

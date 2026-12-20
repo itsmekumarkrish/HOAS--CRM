@@ -7,6 +7,13 @@ const APP_BUILD_ID =
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["pg"],
+  images: {
+    unoptimized: true,
+  },
+  experimental: {
+    webpackMemoryOptimizations: true,
+    optimizePackageImports: ["lucide-react"],
+  },
   env: {
     NEXT_PUBLIC_APP_BUILD: APP_BUILD_ID,
   },

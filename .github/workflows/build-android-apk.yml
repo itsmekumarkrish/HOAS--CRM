@@ -58,7 +58,15 @@ jobs:
       - name: Build HOAS APK (default)
         if: ${{ github.event_name == 'push' || inputs.client_slug == 'hoas' }}
         working-directory: android-app
-        run: gradle assembleHoasDebug --no-daemon
+        env:
+          CFG_URL: ${{ inputs.crm_base_url }}
+          CFG_KEY: ${{ inputs.crm_client_key }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$CFG_URL" ]; then
+            gradle assembleHoasDebug --no-daemon -PCRM_BASE_URL="$CFG_URL" -PCRM_CLIENT_KEY="$CFG_KEY"
+          else
+            gradle assembleHoasDebug --no-daemon
+          fi
 
       - name: Build Branded Client APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.client_slug != 'hoas' }}
