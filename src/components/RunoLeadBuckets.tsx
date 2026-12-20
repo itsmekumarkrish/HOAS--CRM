@@ -851,6 +851,14 @@ export default function RunoLeadBuckets({
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
   const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
+  const bucketTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const el = bucketTabRefs.current[activeBucket];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [activeBucket, navResetKey]);
 
   const openInvoiceModal = (lead: Lead) => {
     setInvoiceModalLead(lead);
@@ -1304,6 +1312,9 @@ export default function RunoLeadBuckets({
               return (
                 <button
                   key={b.key}
+                  ref={(el) => {
+                    bucketTabRefs.current[b.key] = el;
+                  }}
                   onClick={() => setActiveBucket(b.key)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     isActive ? b.activeClass : b.inactiveClass

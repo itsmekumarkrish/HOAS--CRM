@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PhoneIncoming,
   PhoneOutgoing,
@@ -70,6 +70,14 @@ export default function RunoCallLogs({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
+  const filterTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const el = filterTabRefs.current[filter];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [filter]);
 
   const attemptMap = useMemo(
     () => computeCallAttemptMap(allCustomerCalls ?? calls),
@@ -216,6 +224,9 @@ export default function RunoCallLogs({
             return (
               <button
                 key={f.key}
+                ref={(el) => {
+                  filterTabRefs.current[f.key] = el;
+                }}
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
