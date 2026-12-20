@@ -2356,32 +2356,6 @@ export default function HomePage() {
     showToast(`Follow-up rescheduled to ${nextFollowUp.date} at ${formatTimeDisplay(nextFollowUp.time)}.`);
   };
 
-  const handleBulkRescheduleFollowUps = (
-    updates: { leadId: string; nextFollowUp: { date: string; time: string; note: string } }[],
-    targetLabel: string
-  ) => {
-    if (!updates.length) return;
-    const byId = new Map(updates.map((u) => [u.leadId, u.nextFollowUp]));
-    setLeads((prev) => {
-      const next = prev.map((l) => {
-        const nextFollowUp = byId.get(l.id);
-        return nextFollowUp ? { ...l, nextFollowUp } : l;
-      });
-      try {
-        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-    void Promise.allSettled(
-      updates.map((u) =>
-        apiSyncJson('/api/leads', 'PATCH', { id: u.leadId, nextFollowUp: u.nextFollowUp })
-      )
-    );
-    showToast(`Moved ${updates.length} missed follow-up${updates.length === 1 ? '' : 's'} to ${targetLabel}.`);
-  };
-
   const handleUpdateFollowUpStage = (
     leadId: string,
     disposition?: RunoDisposition,
@@ -3126,7 +3100,6 @@ export default function HomePage() {
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
             onRescheduleFollowUp={handleRescheduleFollowUp}
-            onBulkRescheduleFollowUps={handleBulkRescheduleFollowUps}
             onUpdateLeadStage={handleUpdateFollowUpStage}
           />
         )}

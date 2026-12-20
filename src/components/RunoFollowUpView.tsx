@@ -21,8 +21,6 @@ import {
   User,
   Search,
   SlidersHorizontal,
-  ArrowRightCircle,
-  CheckCheck,
 } from 'lucide-react';
 import TrustScoreBar from '@/components/TrustScoreBar';
 import { CallLog, CRMUser, Lead, RunoDisposition } from '@/types/crm';
@@ -49,10 +47,6 @@ interface RunoFollowUpViewProps {
   onRescheduleFollowUp?: (
     leadId: string,
     nextFollowUp: { date: string; time: string; note: string }
-  ) => void;
-  onBulkRescheduleFollowUps?: (
-    updates: { leadId: string; nextFollowUp: { date: string; time: string; note: string } }[],
-    targetLabel: string
   ) => void;
   onUpdateLeadStage?: (
     leadId: string,
@@ -137,7 +131,6 @@ export default function RunoFollowUpView({
   onCallLead,
   onViewHistory,
   onRescheduleFollowUp,
-  onBulkRescheduleFollowUps,
   onUpdateLeadStage,
 }: RunoFollowUpViewProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -148,7 +141,6 @@ export default function RunoFollowUpView({
   const [statusFilter, setStatusFilter] = useState<'all' | 'overdue' | 'upcoming' | 'completed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
-  const [pendingBulkMode, setPendingBulkMode] = useState<'today2h' | 'tomorrow11' | null>(null);
   const [stageMenuId, setStageMenuId] = useState<string | null>(null);
   const [pendingClearOutcome, setPendingClearOutcome] = useState<QuickStageOption | null>(null);
   const [closingReason, setClosingReason] = useState('');
@@ -499,49 +491,10 @@ export default function RunoFollowUpView({
       });
   }, [scopedFollowUps, selectedDate, todayStr, isSearching]);
 
-  const overdueForDateItems = useMemo(
-    () => followUpsForDate.filter((f) => f.status === 'overdue'),
+  const overdueForDateCount = useMemo(
+    () => followUpsForDate.filter((f) => f.status === 'overdue').length,
     [followUpsForDate]
   );
-  const overdueForDateCount = overdueForDateItems.length;
-
-  const handleConfirmBulkReschedule = () => {
-    if (!pendingBulkMode || !onBulkRescheduleFollowUps || overdueForDateItems.length === 0) {
-      setPendingBulkMode(null);
-      return;
-    }
-    const target = new Date();
-    let targetDate = todayStr;
-    let targetTime = '11:00';
-    let targetLabel = 'Tomorrow 11:00 AM';
-
-    if (pendingBulkMode === 'today2h') {
-      target.setHours(target.getHours() + 2);
-      const mins = Math.ceil(target.getMinutes() / 15) * 15;
-      target.setMinutes(mins, 0, 0);
-      targetDate = toIsoDate(target);
-      targetTime = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
-      targetLabel = `Today at ${targetTime}`;
-    } else {
-      target.setDate(target.getDate() + 1);
-      targetDate = toIsoDate(target);
-      targetTime = '11:00';
-      targetLabel = `Tomorrow (${targetDate}) 11:00 AM`;
-    }
-
-    onBulkRescheduleFollowUps(
-      overdueForDateItems.map((item) => ({
-        leadId: item.id,
-        nextFollowUp: {
-          date: targetDate,
-          time: targetTime,
-          note: item.note || 'Follow-up call',
-        },
-      })),
-      targetLabel
-    );
-    setPendingBulkMode(null);
-  };
 
   const dateStatusCounts = useMemo(() => {
     let overdue = 0;
@@ -867,56 +820,6 @@ export default function RunoFollowUpView({
               })}
             </div>
           </div>
-
-          {/* ── Bulk Reschedule Missed Banner ── */}
-          {overdueForDateCount > 0 && onBulkRescheduleFollowUps && (
-            <div className="bg-rose-50/80 border border-rose-200/90 rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
-                <ArrowRightCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>
-                  {pendingBulkMode
-                    ? `Move ${overdueForDateCount} missed follow-up${overdueForDateCount === 1 ? '' : 's'} to ${pendingBulkMode === 'today2h' ? 'Today (+2h)' : 'Tomorrow 11 AM'}?`
-                    : `${overdueForDateCount} missed follow-up${overdueForDateCount === 1 ? '' : 's'} in this view`}
-                </span>
-              </div>
-              {pendingBulkMode ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleConfirmBulkReschedule}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    Confirm Move
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingBulkMode(null)}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setPendingBulkMode('today2h')}
-                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
-                  >
-                    Move All → Today (+2h)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingBulkMode('tomorrow11')}
-                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
-                  >
-                    Move All → Tomorrow 11 AM
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* ── Follow-up Cards ── */}
           {filteredFollowUps.length === 0 ? (
