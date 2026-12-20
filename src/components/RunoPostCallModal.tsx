@@ -49,6 +49,7 @@ export interface PostCallSaveData {
   disposition?: RunoDisposition;
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
+  clearFollowUpOnPool?: boolean;
   recordingUrl?: string;
   hasRecording?: boolean;
   email?: string;
@@ -68,6 +69,7 @@ export interface PostCallPrefill {
   isEdit?: boolean;
   attemptNumber?: number;
   previousDisposition?: RunoDisposition;
+  hasExistingFollowUp?: boolean;
   previousTrustScore?: number;
   callerName?: string;
   callerNumber?: string;
@@ -146,6 +148,7 @@ export default function RunoPostCallModal({
   const [trustError, setTrustError] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpTime, setFollowUpTime] = useState('');
+  const [rnrRetryMode, setRnrRetryMode] = useState<'retry' | 'pool'>('pool');
   const [visitAssignedToId, setVisitAssignedToId] = useState(agentId);
   const [visitLocationAddress, setVisitLocationAddress] = useState('');
   const [visitLocationUrl, setVisitLocationUrl] = useState('');
@@ -209,15 +212,34 @@ export default function RunoPostCallModal({
         : null
     );
     setTrustError('');
-    setFollowUpDate(prefill?.nextFollowUpDate ?? '');
-    setFollowUpTime(
-      prefill?.nextFollowUpTime
-        ? (() => {
-          const { hours, minutes } = parseTimeTo24h(prefill.nextFollowUpTime);
-          return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-        })()
-        : ''
+    const hadFollowUpContext = Boolean(
+      prefill?.nextFollowUpDate ||
+      prefill?.hasExistingFollowUp ||
+      prefill?.previousDisposition === 'follow_up' ||
+      prefill?.previousDisposition === 'site_visit_scheduled' ||
+      prefill?.previousDisposition === 'interested_hot'
     );
+    setRnrRetryMode(hadFollowUpContext ? 'retry' : 'pool');
+
+    if (prefill?.nextFollowUpDate) {
+      setFollowUpDate(prefill.nextFollowUpDate);
+      setFollowUpTime(
+        prefill.nextFollowUpTime
+          ? (() => {
+            const { hours, minutes } = parseTimeTo24h(prefill.nextFollowUpTime);
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+          })()
+          : '11:00'
+      );
+    } else if (hadFollowUpContext && (prefill?.disposition ?? (isZeroSecNative ? 'rnr' : null)) === 'rnr') {
+      const tmr = new Date();
+      tmr.setDate(tmr.getDate() + 1);
+      setFollowUpDate(toIstIsoDate(tmr));
+      setFollowUpTime('11:00');
+    } else {
+      setFollowUpDate('');
+      setFollowUpTime('');
+    }
     setVisitAssignedToId(agentId || users.find((u) => u.isActive)?.id || '');
     setVisitLocationAddress('');
     setVisitLocationUrl('');
@@ -328,8 +350,36 @@ export default function RunoPostCallModal({
     });
   };
 
+  const isRnrOrBusy = selectedDisp === 'rnr' || selectedDisp === 'busy';
   const needsFollowUpDate =
-    selectedDisp === 'follow_up' || selectedDisp === 'site_visit_scheduled';
+    selectedDisp === 'follow_up' ||
+    selectedDisp === 'site_visit_scheduled' ||
+    (isRnrOrBusy && rnrRetryMode === 'retry');
+
+  const applyFollowUpPreset = (preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days') => {
+    const base = new Date();
+    if (preset === 'plus2h') {
+      base.setHours(base.getHours() + 2);
+      const mins = Math.ceil(base.getMinutes() / 15) * 15;
+      base.setMinutes(mins, 0, 0);
+      setFollowUpDate(toIstIsoDate(base));
+      setFollowUpTime(
+        `${String(base.getHours()).padStart(2, '0')}:${String(base.getMinutes()).padStart(2, '0')}`
+      );
+    } else if (preset === 'today5pm') {
+      setFollowUpDate(toIstIsoDate(base));
+      setFollowUpTime('17:00');
+    } else if (preset === 'tomorrow11') {
+      base.setDate(base.getDate() + 1);
+      setFollowUpDate(toIstIsoDate(base));
+      setFollowUpTime('11:00');
+    } else {
+      base.setDate(base.getDate() + 3);
+      setFollowUpDate(toIstIsoDate(base));
+      setFollowUpTime('11:00');
+    }
+    if (isRnrOrBusy) setRnrRetryMode('retry');
+  };
 
   const effectiveDuration =
     recordedDuration > 0 ? recordedDuration : prefill?.durationSeconds ?? 0;
@@ -483,11 +533,16 @@ export default function RunoPostCallModal({
       note,
       tags: finalSource ? [finalSource] : [],
       disposition: selectedDisp ?? undefined,
+      clearFollowUpOnPool: isRnrOrBusy && rnrRetryMode === 'pool',
       nextFollowUpDate:
-        followUpDate ||
-        (selectedDisp === 'site_visit_scheduled' ? toIstIsoDate() : undefined),
+        isRnrOrBusy && rnrRetryMode === 'pool'
+          ? undefined
+          : followUpDate ||
+            (selectedDisp === 'site_visit_scheduled' ? toIstIsoDate() : undefined),
       nextFollowUpTime:
-        followUpTime || (selectedDisp === 'site_visit_scheduled' ? '11:00' : undefined),
+        isRnrOrBusy && rnrRetryMode === 'pool'
+          ? undefined
+          : followUpTime || (selectedDisp === 'site_visit_scheduled' ? '11:00' : undefined),
       recordingUrl: finalUrl,
       hasRecording: Boolean(finalUrl),
       email: email.trim() || undefined,
@@ -928,14 +983,100 @@ export default function RunoPostCallModal({
                   })}
                 </div>
 
+                {isRnrOrBusy && (
+                  <div className="mt-2 bg-amber-50/80 border border-amber-200/90 rounded-xl p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        Retry Follow-up Option
+                      </p>
+                      <span className="text-[10px] font-semibold text-amber-700">
+                        {rnrRetryMode === 'retry'
+                          ? 'Keeps lead in Follow-ups queue'
+                          : 'Moves lead to RNR pool'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => applyFollowUpPreset('plus2h')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+                      >
+                        Retry in 2 Hours
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyFollowUpPreset('tomorrow11')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+                      >
+                        Tomorrow 11 AM
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRnrRetryMode('retry');
+                          if (!followUpDate) applyFollowUpPreset('tomorrow11');
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${rnrRetryMode === 'retry'
+                          ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                      >
+                        Custom Date/Time
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRnrRetryMode('pool');
+                          setFollowUpDate('');
+                          setFollowUpTime('');
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${rnrRetryMode === 'pool'
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white hover:bg-amber-100/70 text-amber-800 border-amber-200'
+                          }`}
+                      >
+                        Move to RNR Pool (No Alarm)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {needsFollowUpDate && (
                   <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-xl p-3 space-y-2.5">
-                    <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5" />
-                      {selectedDisp === 'site_visit_scheduled'
-                        ? INDUSTRY_UI.visitModalCreate
-                        : 'Schedule Follow-up'}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {selectedDisp === 'site_visit_scheduled'
+                          ? INDUSTRY_UI.visitModalCreate
+                          : isRnrOrBusy
+                            ? 'Schedule RNR Retry Callback'
+                            : 'Schedule Follow-up'}
+                      </p>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => applyFollowUpPreset('plus2h')}
+                          className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[10px] font-bold text-blue-700 hover:bg-blue-100/50 cursor-pointer"
+                        >
+                          +2h
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyFollowUpPreset('tomorrow11')}
+                          className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[10px] font-bold text-blue-700 hover:bg-blue-100/50 cursor-pointer"
+                        >
+                          Tmr 11 AM
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyFollowUpPreset('plus3days')}
+                          className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[10px] font-bold text-blue-700 hover:bg-blue-100/50 cursor-pointer"
+                        >
+                          +3d
+                        </button>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="min-w-0">
                         <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">

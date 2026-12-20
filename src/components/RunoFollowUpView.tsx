@@ -66,6 +66,7 @@ interface QuickStageOption {
   label: string;
   disposition?: RunoDisposition;
   clearFollowUp?: boolean;
+  supportsRetry?: boolean;
   tone: string;
   quickReasons?: string[];
 }
@@ -82,9 +83,10 @@ const QUICK_STAGE_OPTIONS: QuickStageOption[] = [
     tone: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border-violet-200',
   },
   {
-    label: 'RNR / Busy (Stop Alerts)',
+    label: 'RNR / Busy',
     disposition: 'rnr',
     clearFollowUp: true,
+    supportsRetry: true,
     tone: 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
     quickReasons: [
       'Unreachable after multiple calls',
@@ -1081,9 +1083,81 @@ export default function RunoFollowUpView({
                           </div>
 
                           {pendingClearOutcome && (
-                            <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
+                            <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2.5">
+                              {pendingClearOutcome.supportsRetry && onRescheduleFollowUp && (
+                                <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-2.5 space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-extrabold text-blue-900">
+                                      1-Tap Retry Callback (Keeps in Follow-ups)
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const d = new Date();
+                                        d.setHours(d.getHours() + 2);
+                                        const mins = Math.ceil(d.getMinutes() / 15) * 15;
+                                        d.setMinutes(mins, 0, 0);
+                                        const targetDate = toIsoDate(d);
+                                        const targetTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                                        onRescheduleFollowUp(f.id, {
+                                          date: targetDate,
+                                          time: targetTime,
+                                          note: f.note?.includes('RNR') ? f.note : `RNR — retry scheduled (${f.note || 'callback'})`,
+                                        });
+                                        setPendingClearOutcome(null);
+                                        setClosingReason('');
+                                        setStageMenuId(null);
+                                      }}
+                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-blue-100/70 border border-blue-200 text-[10px] sm:text-[11px] font-bold text-blue-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                    >
+                                      Retry in 2h
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const d = new Date();
+                                        d.setDate(d.getDate() + 1);
+                                        const targetDate = toIsoDate(d);
+                                        onRescheduleFollowUp(f.id, {
+                                          date: targetDate,
+                                          time: '11:00',
+                                          note: f.note?.includes('RNR') ? f.note : `RNR — retry tomorrow (${f.note || 'callback'})`,
+                                        });
+                                        setPendingClearOutcome(null);
+                                        setClosingReason('');
+                                        setStageMenuId(null);
+                                      }}
+                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-blue-100/70 border border-blue-200 text-[10px] sm:text-[11px] font-bold text-blue-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                    >
+                                      Tomorrow 11 AM
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPendingClearOutcome(null);
+                                        setClosingReason('');
+                                        setStageMenuId(null);
+                                        openReschedule(f);
+                                      }}
+                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] sm:text-[11px] font-bold text-slate-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                    >
+                                      Custom Date
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                               <div className="text-[11px] font-bold text-slate-700">
-                                Closing as <span className="text-[#0B1B3D]">{pendingClearOutcome.label}</span> — enter a short reason:
+                                {pendingClearOutcome.supportsRetry ? (
+                                  <>
+                                    Or <span className="text-rose-700">Move to RNR Pool (No Alarm)</span> — enter reason:
+                                  </>
+                                ) : (
+                                  <>
+                                    Closing as <span className="text-[#0B1B3D]">{pendingClearOutcome.label}</span> — enter a short reason:
+                                  </>
+                                )}
                               </div>
                               {pendingClearOutcome.quickReasons && (
                                 <div className="flex flex-wrap gap-1">

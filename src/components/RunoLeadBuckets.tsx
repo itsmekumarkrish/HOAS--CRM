@@ -42,6 +42,7 @@ import {
   getFollowUpDisplayDate,
   LeadBucketKey,
   normalizePhone10,
+  parseTimeTo24h,
   resolveLeadBucket,
 } from '@/lib/followUps';
 import { toIstIsoDate } from '@/lib/dateFilter';
@@ -292,6 +293,7 @@ interface LeadCardProps {
   onOpenInvoiceModal?: (lead: Lead) => void;
   onOpenAssignVisit?: (lead: Lead, visit?: SiteVisit) => void;
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
+  onOpenScheduleFollowUp?: (lead: Lead) => void;
   canReassignVisit?: boolean;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
@@ -310,6 +312,7 @@ function LeadCard({
   onOpenInvoiceModal,
   onOpenAssignVisit,
   onOpenUpdateVisit,
+  onOpenScheduleFollowUp,
   canReassignVisit = false,
   onCallLead,
   onViewHistory,
@@ -538,13 +541,37 @@ function LeadCard({
         </button>
       )}
 
-      {lead.nextFollowUp && !isPaidLead && !leadVisit && (
-        <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200/80 rounded-xl px-2.5 py-1.5">
-          <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-          <span className="text-[11px] text-blue-700 font-bold">
-            Follow-up: {formatFriendlyFollowUpDate(lead.nextFollowUp.date, lead.nextFollowUp.time)}
+      {lead.nextFollowUp && !isPaidLead && !leadVisit ? (
+        <button
+          type="button"
+          onClick={() => onOpenScheduleFollowUp?.(lead)}
+          className="w-full flex items-center justify-between gap-1.5 bg-blue-50 hover:bg-blue-100/80 border border-blue-200/80 rounded-xl px-2.5 py-1.5 cursor-pointer transition-colors"
+        >
+          <span className="flex items-center gap-1.5 text-[11px] text-blue-700 font-bold truncate">
+            <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+            <span className="truncate">
+              Follow-up: {formatFriendlyFollowUpDate(lead.nextFollowUp.date, lead.nextFollowUp.time)}
+            </span>
           </span>
-        </div>
+          {onOpenScheduleFollowUp && (
+            <span className="text-[10px] font-extrabold text-blue-600 shrink-0">Edit</span>
+          )}
+        </button>
+      ) : (
+        !isPaidLead &&
+        !leadVisit &&
+        lead.disposition !== 'not_interested' &&
+        lead.disposition !== 'budget_mismatch' &&
+        onOpenScheduleFollowUp && (
+          <button
+            type="button"
+            onClick={() => onOpenScheduleFollowUp(lead)}
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-dashed border-slate-300 hover:border-blue-300 text-slate-600 hover:text-blue-700 text-[11px] font-bold transition-colors cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            + Set Follow-up Date &amp; Time
+          </button>
+        )
       )}
 
       {/* Row 3b: Payment Proof (Screenshot + Ref No.) & Invoice Workflow for ₹9,999 Subscription Paid */}
@@ -651,6 +678,8 @@ function LeadCard({
                     setShowDisp(false);
                     if (d === 'site_visit_scheduled' && onOpenAssignVisit) {
                       onOpenAssignVisit(lead, leadVisit);
+                    } else if (d === 'follow_up' && onOpenScheduleFollowUp) {
+                      onOpenScheduleFollowUp(lead);
                     }
                   }}
                   className={`text-[10px] font-bold px-2 py-1.5 rounded-xl border text-left truncate ${RUNO_DISPOSITIONS[d].badge}`}
@@ -823,6 +852,10 @@ interface RunoLeadBucketsProps {
   onRequestInvoice?: (payload: RequestInvoiceModalPayload) => void;
   onOpenAssignVisit?: (lead: Lead, visit?: SiteVisit) => void;
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
+  onRescheduleFollowUp?: (
+    leadId: string,
+    nextFollowUp: { date: string; time: string; note: string }
+  ) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
   navResetKey?: number;
@@ -847,14 +880,71 @@ export default function RunoLeadBuckets({
   onRequestInvoice,
   onOpenAssignVisit,
   onOpenUpdateVisit,
+  onRescheduleFollowUp,
   onCallLead,
   onViewHistory,
   navResetKey,
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
   const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
+  const [followUpModalLead, setFollowUpModalLead] = useState<Lead | null>(null);
+  const [fuDate, setFuDate] = useState('');
+  const [fuTime, setFuTime] = useState('11:00');
+  const [fuNote, setFuNote] = useState('');
   const [visibleCount, setVisibleCount] = useState(50);
   const bucketTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const openFollowUpModal = (lead: Lead) => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const defaultDate = lead.nextFollowUp?.date || toIstIsoDate(tomorrow);
+    let defaultTime = '11:00';
+    if (lead.nextFollowUp?.time) {
+      const parsed = parseTimeTo24h(lead.nextFollowUp.time);
+      defaultTime = `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`;
+    }
+    const leadPhoneKey = normalizePhone10(lead.phone);
+    const latestNote =
+      lead.nextFollowUp?.note ||
+      (leadPhoneKey
+        ? callsByPhone10
+            .get(leadPhoneKey)
+            ?.slice()
+            .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+            .find((c) => c.note?.trim())?.note
+        : undefined) ||
+      'Follow-up call';
+    setFuDate(defaultDate);
+    setFuTime(defaultTime);
+    setFuNote(latestNote);
+    setFollowUpModalLead(lead);
+  };
+
+  const applyFuPreset = (preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days') => {
+    const d = new Date();
+    if (preset === 'plus2h') {
+      d.setHours(d.getHours() + 2);
+      const mins = Math.ceil(d.getMinutes() / 15) * 15;
+      d.setMinutes(mins, 0, 0);
+      setFuDate(toIstIsoDate(d));
+      setFuTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+      return;
+    }
+    if (preset === 'today5pm') {
+      setFuDate(toIstIsoDate(d));
+      setFuTime('17:00');
+      return;
+    }
+    if (preset === 'tomorrow11') {
+      d.setDate(d.getDate() + 1);
+      setFuDate(toIstIsoDate(d));
+      setFuTime('11:00');
+      return;
+    }
+    d.setDate(d.getDate() + 3);
+    setFuDate(toIstIsoDate(d));
+    setFuTime('11:00');
+  };
 
   useEffect(() => {
     const el = bucketTabRefs.current[activeBucket];
@@ -1539,6 +1629,7 @@ export default function RunoLeadBuckets({
                   onOpenInvoiceModal={onRequestInvoice ? openInvoiceModal : undefined}
                   onOpenAssignVisit={onOpenAssignVisit}
                   onOpenUpdateVisit={onOpenUpdateVisit}
+                  onOpenScheduleFollowUp={onRescheduleFollowUp ? openFollowUpModal : undefined}
                   canReassignVisit={Boolean(
                     currentUser &&
                     leadVisit &&
@@ -1760,6 +1851,8 @@ export default function RunoLeadBuckets({
                                     onDispositionChange(lead.id, nextDisp);
                                     if (nextDisp === 'site_visit_scheduled' && onOpenAssignVisit) {
                                       onOpenAssignVisit(lead, leadVisit);
+                                    } else if (nextDisp === 'follow_up' && onRescheduleFollowUp) {
+                                      openFollowUpModal(lead);
                                     }
                                   }}
                                   options={(Object.keys(RUNO_DISPOSITIONS) as RunoDisposition[]).map((d) => ({
@@ -1940,7 +2033,12 @@ export default function RunoLeadBuckets({
                                   </div>
                                 )}
                                 {!leadVisit && activeFollowUpDate && lead.nextFollowUp && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-medium">
+                                  <button
+                                    type="button"
+                                    onClick={() => onRescheduleFollowUp && openFollowUpModal(lead)}
+                                    className="inline-flex items-center gap-1 text-[11px] text-blue-700 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/80 px-2 py-0.5 rounded-lg font-semibold cursor-pointer transition-colors"
+                                    title="Edit follow-up date & time"
+                                  >
                                     <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
                                     {(() => {
                                       const dt = new Date(`${activeFollowUpDate}T00:00:00`);
@@ -1949,8 +2047,23 @@ export default function RunoLeadBuckets({
                                         : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
                                       return `${dateText} · ${formatTimeDisplay(lead.nextFollowUp.time)}`;
                                     })()}
-                                  </span>
+                                  </button>
                                 )}
+                                {!leadVisit &&
+                                  !lead.nextFollowUp &&
+                                  lead.disposition !== 'closed_won' &&
+                                  lead.disposition !== 'not_interested' &&
+                                  lead.disposition !== 'budget_mismatch' &&
+                                  onRescheduleFollowUp && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openFollowUpModal(lead)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 hover:text-blue-700 bg-slate-50 hover:bg-blue-50 border border-dashed border-slate-300 hover:border-blue-300 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
+                                    >
+                                      <Calendar className="w-3 h-3" />
+                                      + Set Follow-up
+                                    </button>
+                                  )}
                               </div>
                             </td>
                           )}
@@ -2210,6 +2323,129 @@ export default function RunoLeadBuckets({
                 className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 text-white font-bold py-3 rounded-2xl text-sm shadow transition-all cursor-pointer mt-1"
               >
                 Save Lead
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Schedule / Edit Follow-up Modal (directly from Leads table/card) ── */}
+      {followUpModalLead && onRescheduleFollowUp && (
+        <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
+                  <Calendar className="w-3.5 h-3.5" />
+                  Set Follow-up Date &amp; Time
+                </span>
+                <h3 className="text-base font-extrabold text-slate-900 truncate mt-0.5">
+                  {followUpModalLead.name}
+                </h3>
+                <p className="text-xs font-mono text-slate-500">{followUpModalLead.phone}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFollowUpModalLead(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close follow-up scheduler"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyFuPreset('plus2h')}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+              >
+                In 2 Hours
+              </button>
+              <button
+                type="button"
+                onClick={() => applyFuPreset('today5pm')}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+              >
+                Today 5:00 PM
+              </button>
+              <button
+                type="button"
+                onClick={() => applyFuPreset('tomorrow11')}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+              >
+                Tomorrow 11 AM
+              </button>
+              <button
+                type="button"
+                onClick={() => applyFuPreset('plus3days')}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+              >
+                In 3 Days
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  value={fuDate}
+                  onChange={(e) => setFuDate(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  Time
+                </label>
+                <input
+                  type="time"
+                  value={fuTime}
+                  onChange={(e) => setFuTime(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                Follow-up Note
+              </label>
+              <input
+                type="text"
+                value={fuNote}
+                onChange={(e) => setFuNote(e.target.value)}
+                placeholder="Reason or next callback detail..."
+                className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs text-slate-900 outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setFollowUpModalLead(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!fuDate}
+                onClick={() => {
+                  onRescheduleFollowUp(followUpModalLead.id, {
+                    date: fuDate,
+                    time: fuTime || '11:00',
+                    note: fuNote.trim() || 'Follow-up call',
+                  });
+                  setFollowUpModalLead(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                Save Follow-up
               </button>
             </div>
           </div>

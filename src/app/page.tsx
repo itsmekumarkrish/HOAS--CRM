@@ -498,6 +498,7 @@ export default function HomePage() {
       ...base,
       attemptNumber,
       previousDisposition: matchedLead?.disposition ?? latestPriorCall?.disposition,
+      hasExistingFollowUp: Boolean(matchedLead?.nextFollowUp),
       previousTrustScore: latestPriorCall?.trustScore ?? matchedLead?.trustScore,
       callerName: base.callerName || matchedLead?.name || priorNamedCall?.callerName,
       email: base.email ?? matchedLead?.email,
@@ -1475,6 +1476,21 @@ export default function HomePage() {
       let updatedLeadRecord: Lead | null = null;
       const updatedLeads = leads.map((l, idx) => {
         if (idx !== matchedIdx) return l;
+        const preserveFollowUpStage =
+          (callData.disposition === 'rnr' || callData.disposition === 'busy') &&
+          Boolean(callData.nextFollowUpDate) &&
+          (l.disposition === 'follow_up' ||
+            l.disposition === 'site_visit_scheduled' ||
+            l.disposition === 'interested_hot');
+        const nextFollowUp = callData.clearFollowUpOnPool
+          ? undefined
+          : callData.nextFollowUpDate
+            ? {
+              date: callData.nextFollowUpDate,
+              time: callData.nextFollowUpTime || '11:00 AM',
+              note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
+            }
+            : l.nextFollowUp;
         updatedLeadRecord = {
           ...l,
           name: callData.callerName || l.name,
@@ -1482,7 +1498,9 @@ export default function HomePage() {
           source: callData.leadSource ?? l.source,
           propertyInterest: callData.propertyInterest ?? l.propertyInterest,
           budget: callData.budget ?? l.budget,
-          disposition: callData.disposition ?? l.disposition,
+          disposition: preserveFollowUpStage
+            ? l.disposition
+            : callData.disposition ?? l.disposition,
           trustScore:
             callData.trustScore !== undefined && callData.trustScore !== null
               ? callData.trustScore
@@ -1490,20 +1508,22 @@ export default function HomePage() {
           lastCallTimestamp: newCall.timestamp,
           hasRecording: l.hasRecording || newCall.hasRecording,
           totalCallsCount: Math.max(l.totalCallsCount ?? 0, trueTotalCalls),
-          nextFollowUp: callData.nextFollowUpDate
-            ? {
-              date: callData.nextFollowUpDate,
-              time: callData.nextFollowUpTime || '11:00 AM',
-              note: callData.note || l.nextFollowUp?.note || 'Follow-up call',
-            }
-            : l.nextFollowUp,
+          nextFollowUp,
         };
         return updatedLeadRecord;
       });
       persistLeads(updatedLeads);
       if (updatedLeadRecord) {
         savedLeadForVisit = updatedLeadRecord;
+        // Explicitly allow clearing next_follow_up in Postgres when moving to RNR pool
         apiSyncJson('/api/leads', 'POST', updatedLeadRecord);
+        if (callData.clearFollowUpOnPool) {
+          apiSyncJson('/api/leads', 'PATCH', {
+            id: (updatedLeadRecord as Lead).id,
+            disposition: (updatedLeadRecord as Lead).disposition,
+            nextFollowUp: null,
+          });
+        }
       }
     } else if (callData.disposition || callData.callerName || callData.leadSource) {
       const createdLead: Lead = {
@@ -3079,6 +3099,7 @@ export default function HomePage() {
             onOpenUpdateVisit={(visit) =>
               setSiteVisitModalState({ mode: 'complete', visit })
             }
+            onRescheduleFollowUp={handleRescheduleFollowUp}
           />
         )}
         {activeTab === 'calls' && (

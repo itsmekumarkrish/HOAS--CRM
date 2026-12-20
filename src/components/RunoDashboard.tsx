@@ -1554,6 +1554,14 @@ export default function RunoDashboard({
                               Missed
                             </span>
                           )}
+                          {f.agent && (
+                            <span
+                              title={`Assigned to ${f.agent}`}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#0B1B3D] text-white shrink-0"
+                            >
+                              {f.agent.split(' ')[0]}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-600 truncate mt-0.5">
                           {isOverdue
