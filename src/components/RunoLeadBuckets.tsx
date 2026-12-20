@@ -145,13 +145,13 @@ const BUCKETS: BucketConfig[] = [
   },
   {
     key: 'unstaged',
-    label: 'Needs Stage',
+    label: 'Pending Update',
     dotClass: 'bg-slate-600',
     activeClass: UNIFIED_ACTIVE_CLASS,
     inactiveClass: UNIFIED_INACTIVE_CLASS,
     activeBadge: UNIFIED_ACTIVE_BADGE,
     inactiveBadge: UNIFIED_INACTIVE_BADGE,
-    emptyMsg: 'All called leads have a stage assigned.',
+    emptyMsg: 'All called leads have been updated.',
   },
 ];
 
