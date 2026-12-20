@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   ArrowLeft,
+  ChevronLeft,
   Phone,
   PhoneIncoming,
   PhoneOutgoing,
@@ -217,119 +218,130 @@ export default function CustomerHistoryModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col overflow-hidden">
       <div className="w-full h-full bg-slate-100 flex flex-col overflow-hidden">
-        {/* Responsive Navy Header */}
-        <header className="bg-gradient-to-br from-[#0B1B3D] via-[#163168] to-[#163168] text-white shrink-0 border-b border-blue-900/40 shadow-sm">
-          <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-3.5">
-            {/* Mobile Top Navigation Bar (< sm) */}
-            <div className="flex items-center justify-between gap-2 sm:hidden mb-3">
+        {/* Responsive Navy Header — Layout A Profile Sheet */}
+        <header className="bg-[#0B1B3D] text-white shrink-0 border-b border-blue-950/60 shadow-sm">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-4 sm:py-4">
+            {/* Minimal Top Row (< sm) */}
+            <div className="flex items-center justify-between gap-2 sm:hidden">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-200 hover:text-white cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
                 Back
               </button>
 
-              <span className="text-[11px] font-bold uppercase tracking-wider text-blue-200/90">
-                Customer Details
-              </span>
-
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-blue-100 shrink-0">
+              <span className="text-[11px] font-semibold text-slate-300 tabular-nums">
                 {chronologicalCalls.length}{' '}
                 {chronologicalCalls.length === 1 ? 'Call' : 'Calls'}
+                {totalTalkSecs > 0 ? ` · ${formatDuration(totalTalkSecs)} talk` : ''}
               </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              {/* Identity Block: Desktop Back + Avatar + Name/Phone/Badges */}
-              <div className="flex items-center gap-3 min-w-0">
+            {/* Mobile Centered Profile Sheet (< sm) */}
+            <div className="flex flex-col items-center text-center mt-2 space-y-2 sm:hidden">
+              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-400 to-indigo-600 ring-4 ring-white/10 flex items-center justify-center font-bold text-base text-white shadow-md">
+                {initials || <User className="w-5 h-5 text-white" />}
+              </div>
+
+              <div className="space-y-1 max-w-full px-2">
+                <h2 className="text-[17px] font-bold tracking-tight text-white truncate">
+                  {displayName}
+                </h2>
+                <p className="text-xs text-slate-300 truncate">
+                  <span className="font-mono text-white/90">{displayPhone}</span>
+                  {' · '}
+                  {assignedAgent}
+                  {leadSource ? ` · ${leadSource}` : ''}
+                </p>
+                <div className="pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/35 text-blue-100 text-[11px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                    {dispBadge ? dispBadge.label : 'No Outcome Set'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-full grid grid-cols-2 gap-2 pt-1.5">
+                <button
+                  type="button"
+                  onClick={handleCallNow}
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.99] border border-white/15 text-xs font-bold text-white cursor-pointer transition-all"
+                >
+                  <Phone className="w-4 h-4 text-blue-300" />
+                  <span>Call Now</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleWhatsApp}
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.99] border border-white/15 text-xs font-bold text-white cursor-pointer transition-all"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-300" />
+                  <span>WhatsApp</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Desktop Profile Header (sm+) */}
+            <div className="hidden sm:flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-blue-100 hover:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back
                 </button>
 
-                <div className="w-11 h-11 rounded-2xl bg-blue-500/25 border border-white/20 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-inner">
-                  {initials || <User className="w-5 h-5 text-blue-200" />}
+                <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-400 to-indigo-600 ring-2 ring-white/15 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-md">
+                  {initials || <User className="w-5 h-5 text-white" />}
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                    <h2 className="font-extrabold text-base sm:text-lg leading-tight truncate max-w-full">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="font-bold text-lg leading-tight text-white truncate">
                       {displayName}
                     </h2>
-                    {dispBadge ? (
-                      <span
-                        className={`inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border ${dispBadge.badge}`}
-                      >
-                        {dispBadge.label}
-                      </span>
-                    ) : (
-                      <span className="inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-blue-100">
-                        No Outcome Set
-                      </span>
-                    )}
-                    {leadSource && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 border border-blue-400/30 text-blue-100 px-2 py-0.5 rounded-full">
-                        <Tag className="w-2.5 h-2.5" />
-                        {leadSource}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-blue-200">
-                    <span className="font-mono font-semibold text-white/90">{displayPhone}</span>
-                    <span className="text-blue-400">·</span>
-                    <span className="inline-flex items-center gap-1 text-blue-200">
-                      <User className="w-3 h-3 text-blue-300" />
-                      {assignedAgent}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/35 text-blue-100 text-[11px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                      {dispBadge ? dispBadge.label : 'No Outcome Set'}
                     </span>
                   </div>
+                  <p className="text-xs text-slate-300">
+                    <span className="font-mono text-white/90">{displayPhone}</span>
+                    {' · '}
+                    {assignedAgent}
+                    {leadSource ? ` · ${leadSource}` : ''}
+                    {' · '}
+                    <span className="tabular-nums text-blue-200">
+                      {chronologicalCalls.length}{' '}
+                      {chronologicalCalls.length === 1 ? 'Call' : 'Calls'}
+                      {totalTalkSecs > 0 ? ` (${formatDuration(totalTalkSecs)})` : ''}
+                    </span>
+                  </p>
                 </div>
               </div>
 
-              {/* Right: Quick Call & WhatsApp Actions (Desktop sm+) */}
-              <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleCallNow}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <Phone className="w-3.5 h-3.5" />
+                  <Phone className="w-3.5 h-3.5 text-blue-300" />
                   Call Now
                 </button>
                 <button
                   type="button"
                   onClick={handleWhatsApp}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
+                  <MessageCircle className="w-3.5 h-3.5 text-emerald-300" />
                   WhatsApp
                 </button>
               </div>
-            </div>
-
-            {/* Mobile Primary Action Row (< sm): Full-width Balanced Call & WhatsApp */}
-            <div className="grid grid-cols-2 gap-2.5 mt-3 sm:hidden">
-              <button
-                type="button"
-                onClick={handleCallNow}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Call Now
-              </button>
-              <button
-                type="button"
-                onClick={handleWhatsApp}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] active:scale-[0.99] text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                WhatsApp
-              </button>
             </div>
           </div>
         </header>
