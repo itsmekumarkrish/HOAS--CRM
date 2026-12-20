@@ -850,6 +850,7 @@ export default function RunoLeadBuckets({
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
   const [invoiceModalLead, setInvoiceModalLead] = useState<Lead | null>(null);
+  const [visibleCount, setVisibleCount] = useState(50);
 
   const openInvoiceModal = (lead: Lead) => {
     setInvoiceModalLead(lead);
@@ -939,7 +940,27 @@ export default function RunoLeadBuckets({
     return true;
   };
 
-  const calledPhone10Set = buildCalledPhone10Set(calls);
+  const calledPhone10Set = useMemo(() => buildCalledPhone10Set(calls), [calls]);
+
+  const callsByPhone10 = useMemo(() => {
+    const map = new Map<string, CallLog[]>();
+    for (const c of calls) {
+      const k = normalizePhone10(c.callerNumber);
+      if (!k) continue;
+      const list = map.get(k);
+      if (list) list.push(c);
+      else map.set(k, [c]);
+    }
+    return map;
+  }, [calls]);
+
+  const leadBucketMap = useMemo(() => {
+    const map = new Map<string, BucketKey>();
+    for (const l of leads) {
+      map.set(l.id, resolveLeadBucket(l, calls, calledPhone10Set));
+    }
+    return map;
+  }, [leads, calls, calledPhone10Set]);
 
   const agentOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -969,7 +990,7 @@ export default function RunoLeadBuckets({
     const map = new Map<string, number>();
     let unassignedCount = 0;
     for (const l of leads) {
-      if (resolveLeadBucket(l, calls, calledPhone10Set) !== activeBucket) continue;
+      if (leadBucketMap.get(l.id) !== activeBucket) continue;
       const key = (l.assignedAgent || '').trim().toLowerCase();
       if (!key) {
         unassignedCount += 1;
@@ -978,7 +999,7 @@ export default function RunoLeadBuckets({
       }
     }
     return { map, unassignedCount };
-  }, [leads, calls, calledPhone10Set, activeBucket]);
+  }, [leads, leadBucketMap, activeBucket]);
 
   const agentScopedLeads = useMemo(() => {
     if (agentFilter === 'all') return leads;
@@ -990,37 +1011,57 @@ export default function RunoLeadBuckets({
   }, [leads, agentFilter]);
 
   // Count per bucket (scoped to selected Agent Name filter)
-  const bucketCounts = BUCKETS.reduce((acc, b) => {
-    acc[b.key] = agentScopedLeads.filter(
-      (l) => resolveLeadBucket(l, calls, calledPhone10Set) === b.key
-    ).length;
+  const bucketCounts = useMemo(() => {
+    const acc = {} as Record<BucketKey, number>;
+    for (const b of BUCKETS) acc[b.key] = 0;
+    for (const l of agentScopedLeads) {
+      const b = leadBucketMap.get(l.id);
+      if (b) acc[b] = (acc[b] || 0) + 1;
+    }
     return acc;
-  }, {} as Record<BucketKey, number>);
+  }, [agentScopedLeads, leadBucketMap]);
 
   const visibleBuckets = BUCKETS.filter(
     (b) => b.key !== 'unstaged' || (bucketCounts.unstaged ?? 0) > 0
   );
 
-  const followUpCountByDate = agentScopedLeads.reduce((acc, l) => {
-    if (resolveLeadBucket(l, calls, calledPhone10Set) !== 'followup') return acc;
-    const d = l.nextFollowUp?.date;
-    if (d) acc[d] = (acc[d] || 0) + 1;
+  const followUpCountByDate = useMemo(() => {
+    const acc: Record<string, number> = {};
+    for (const l of agentScopedLeads) {
+      if (leadBucketMap.get(l.id) !== 'followup') continue;
+      const d = l.nextFollowUp?.date;
+      if (d) acc[d] = (acc[d] || 0) + 1;
+    }
     return acc;
-  }, {} as Record<string, number>);
+  }, [agentScopedLeads, leadBucketMap]);
 
-  const filteredLeads = agentScopedLeads.filter((l) => {
-    const bucket = resolveLeadBucket(l, calls, calledPhone10Set);
-    const matchesBucket = bucket === activeBucket;
-    const matchesSearch =
-      !searchQuery ||
-      l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.phone.includes(searchQuery);
-    const matchesFollowUpDate =
-      activeBucket !== 'followup' ||
-      followUpDateFilter === 'all' ||
-      l.nextFollowUp?.date === followUpDateFilter;
-    return matchesBucket && matchesSearch && matchesFollowUpDate;
-  });
+  const filteredLeads = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return agentScopedLeads.filter((l) => {
+      const bucket = leadBucketMap.get(l.id);
+      if (bucket !== activeBucket) return false;
+      if (q && !l.name.toLowerCase().includes(q) && !l.phone.includes(searchQuery)) {
+        return false;
+      }
+      if (
+        activeBucket === 'followup' &&
+        followUpDateFilter !== 'all' &&
+        l.nextFollowUp?.date !== followUpDateFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [agentScopedLeads, leadBucketMap, activeBucket, searchQuery, followUpDateFilter]);
+
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [activeBucket, agentFilter, searchQuery, followUpDateFilter]);
+
+  const visibleLeads = useMemo(
+    () => filteredLeads.slice(0, visibleCount),
+    [filteredLeads, visibleCount]
+  );
 
   const handleAddLead = () => {
     if (!newName.trim() || !newPhone.trim()) return;
@@ -1167,7 +1208,8 @@ export default function RunoLeadBuckets({
                       <span className="truncate">All Agents</span>
                       <span className="flex items-center gap-1.5 shrink-0">
                         <span className="text-[10px] font-bold text-slate-400 tabular-nums">
-                          {leads.filter((l) => resolveLeadBucket(l, calls, calledPhone10Set) === activeBucket).length}
+                          {activeBucketCountsByAgent.unassignedCount +
+                            Array.from(activeBucketCountsByAgent.map.values()).reduce((s, n) => s + n, 0)}
                         </span>
                         {agentFilter === 'all' && <Check className="w-3.5 h-3.5 text-blue-600" />}
                       </span>
@@ -1416,11 +1458,9 @@ export default function RunoLeadBuckets({
         <>
           {/* Mobile & Tablet Lead Cards (Unchanged) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
-            {filteredLeads.map((lead) => {
+            {visibleLeads.map((lead) => {
               const leadPhoneKey = normalizePhone10(lead.phone);
-              const leadCalls = leadPhoneKey
-                ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
-                : [];
+              const leadCalls = leadPhoneKey ? callsByPhone10.get(leadPhoneKey) || [] : [];
               const leadInvoice = getLeadInvoiceRequest(lead, invoiceRequests);
               const leadVisit = siteVisits.find((v) => v.leadId === lead.id && v.status !== 'cancelled');
               return (
@@ -1479,11 +1519,9 @@ export default function RunoLeadBuckets({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredLeads.map((lead) => {
+                  {visibleLeads.map((lead) => {
                     const leadPhoneKey = normalizePhone10(lead.phone);
-                    const leadCalls = leadPhoneKey
-                      ? calls.filter((c) => normalizePhone10(c.callerNumber) === leadPhoneKey)
-                      : [];
+                    const leadCalls = leadPhoneKey ? callsByPhone10.get(leadPhoneKey) || [] : [];
                     const totalCallCount = Math.max(leadCalls.length, lead.totalCallsCount ?? 0);
                     const sortedCallsDesc = [...leadCalls].sort(
                       (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
@@ -1936,6 +1974,18 @@ export default function RunoLeadBuckets({
               </table>
             </div>
           </div>
+
+          {visibleCount < filteredLeads.length && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 50)}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 shadow-2xs cursor-pointer"
+              >
+                Show 50 More Leads ({filteredLeads.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </>
       )}
 

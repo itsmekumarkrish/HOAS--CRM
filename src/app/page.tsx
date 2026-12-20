@@ -132,6 +132,22 @@ export default function HomePage() {
   const dataVersionRef = useRef<number>(0);
   const lastPulseAtRef = useRef<number>(0);
   const lastNativeSyncAtRef = useRef<number>(0);
+  const lastResumeAtRef = useRef<number>(0);
+  const storageTimerRef = useRef<Record<string, number>>({});
+
+  const scheduleLocalCache = (key: string, value: unknown) => {
+    if (typeof window === 'undefined') return;
+    if (storageTimerRef.current[key]) {
+      window.clearTimeout(storageTimerRef.current[key]);
+    }
+    storageTimerRef.current[key] = window.setTimeout(() => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        // ignore storage quota errors on mobile WebView
+      }
+    }, 150);
+  };
 
   const triggerNativeCallSync = (minIntervalMs = 4000) => {
     if (typeof window === 'undefined') return;
@@ -372,12 +388,9 @@ export default function HomePage() {
       }
     }
     if (Array.isArray(data.leads)) {
-      setLeads(data.leads as Lead[]);
-      try {
-        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(data.leads));
-      } catch {
-        // ignore
-      }
+      const nextLeads = data.leads as Lead[];
+      setLeads(nextLeads);
+      scheduleLocalCache(LEADS_STORAGE_KEY, nextLeads.slice(0, 450));
     }
     if (Array.isArray(data.calls)) {
       const pending = pendingSyncQueueRef.current;
@@ -388,11 +401,7 @@ export default function HomePage() {
           ? [...pending.filter((p) => !cloudIds.has(p.id)), ...cloudCalls]
           : cloudCalls;
       setCalls(mergedCalls);
-      try {
-        localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(mergedCalls));
-      } catch {
-        // ignore
-      }
+      scheduleLocalCache(CALLS_STORAGE_KEY, mergedCalls.slice(0, 350));
     }
     if (Array.isArray(data.attendance)) {
       setAttendanceRecords(data.attendance as AttendanceRecord[]);
@@ -651,8 +660,11 @@ export default function HomePage() {
 
     const onResumeSync = () => {
       if (document.visibilityState === 'visible') {
-        triggerNativeCallSync(4000);
-        void syncPulseFromCloud(true);
+        const nowTs = Date.now();
+        if (nowTs - lastResumeAtRef.current < 2500) return;
+        lastResumeAtRef.current = nowTs;
+        triggerNativeCallSync(6000);
+        void syncPulseFromCloud(false);
       }
     };
     document.addEventListener('visibilitychange', onResumeSync);
@@ -661,7 +673,7 @@ export default function HomePage() {
 
     const win = window as unknown as { hoasCheckAppUpdate?: () => void };
     win.hoasCheckAppUpdate = () => {
-      void syncPulseFromCloud(true);
+      void syncPulseFromCloud(false);
     };
 
     return () => {
@@ -1095,20 +1107,12 @@ export default function HomePage() {
 
   const persistCalls = (nextCalls: CallLog[]) => {
     setCalls(nextCalls);
-    try {
-      localStorage.setItem(CALLS_STORAGE_KEY, JSON.stringify(nextCalls));
-    } catch {
-      // ignore storage errors
-    }
+    scheduleLocalCache(CALLS_STORAGE_KEY, nextCalls.slice(0, 350));
   };
 
   const persistLeads = (nextLeads: Lead[]) => {
     setLeads(nextLeads);
-    try {
-      localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(nextLeads));
-    } catch {
-      // ignore storage errors
-    }
+    scheduleLocalCache(LEADS_STORAGE_KEY, nextLeads.slice(0, 450));
   };
 
   const persistAttendance = (next: AttendanceRecord[]) => {

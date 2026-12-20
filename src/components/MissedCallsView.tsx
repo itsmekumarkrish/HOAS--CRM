@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   PhoneMissed,
   Copy,
@@ -35,6 +35,11 @@ export default function MissedCallsView({
   const [filterQuery, setFilterQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<'all_time' | 'today' | 'yesterday'>('all_time');
   const [showInfoBox, setShowInfoBox] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(50);
+
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [dateFilter, filterQuery]);
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -142,7 +147,7 @@ export default function MissedCallsView({
           </div>
         ) : (
           <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
-            {filteredCalls.map((call) => (
+            {filteredCalls.slice(0, visibleCount).map((call) => (
               <div
                 key={call.id}
                 className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs hover:border-slate-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -238,6 +243,17 @@ export default function MissedCallsView({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {visibleCount < filteredCalls.length && (
+          <div className="flex justify-center pt-3">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + 50)}
+              className="px-4 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer"
+            >
+              Show 50 More ({filteredCalls.length - visibleCount} remaining)
+            </button>
           </div>
         )}
       </div>

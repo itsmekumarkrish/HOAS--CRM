@@ -84,7 +84,7 @@ function buildPgPoolConfig(connStr: string): {
 
   return {
     connectionString: cleanConnStr,
-    max: 5,
+    max: 10,
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 10_000,
     ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),

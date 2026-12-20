@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   PhoneIncoming,
   PhoneOutgoing,
@@ -69,7 +69,12 @@ export default function RunoCallLogs({
   const [agentFilter, setAgentFilter] = useState<string>(initialAgentFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
-  const attemptMap = computeCallAttemptMap(allCustomerCalls ?? calls);
+  const [visibleCount, setVisibleCount] = useState(50);
+
+  const attemptMap = useMemo(
+    () => computeCallAttemptMap(allCustomerCalls ?? calls),
+    [allCustomerCalls, calls]
+  );
 
   useEffect(() => {
     setFilter(initialFilter);
@@ -79,33 +84,45 @@ export default function RunoCallLogs({
     setAgentFilter(initialAgentFilter);
   }, [initialAgentFilter]);
 
-  const agentOptions = Array.from(
-    new Set([
-      ...users.filter((u) => u.isActive && u.role !== 'admin').map((u) => u.name),
-      ...calls.map((c) => c.agentName).filter(Boolean),
-    ])
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [filter, agentFilter, searchQuery]);
+
+  const agentOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...users.filter((u) => u.isActive && u.role !== 'admin').map((u) => u.name),
+          ...calls.map((c) => c.agentName).filter(Boolean),
+        ])
+      ),
+    [users, calls]
   );
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = calls.filter((c) => {
-    if (isAdmin && agentFilter !== 'all') {
-      if ((c.agentName || '').toLowerCase() !== agentFilter.toLowerCase()) return false;
-    }
-    if (q) {
-      const hay = `${c.callerName ?? ''} ${c.callerNumber} ${c.agentName} ${c.note ?? ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    if (filter === 'all') return true;
-    if (filter === 'recorded') return Boolean(c.hasRecording && c.recordingUrl);
-    if (filter === 'connected') {
-      return c.callType !== 'missed' && c.durationSeconds > 0 && c.disposition !== 'rnr' && c.disposition !== 'busy';
-    }
-    if (filter === 'not_connected') {
-      return c.callType === 'missed' || c.durationSeconds === 0 || c.disposition === 'rnr' || c.disposition === 'busy';
-    }
-    if (filter === 'rnr') return c.disposition === 'rnr';
-    return c.callType === filter;
-  });
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return calls.filter((c) => {
+      if (isAdmin && agentFilter !== 'all') {
+        if ((c.agentName || '').toLowerCase() !== agentFilter.toLowerCase()) return false;
+      }
+      if (q) {
+        const hay = `${c.callerName ?? ''} ${c.callerNumber} ${c.agentName} ${c.note ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (filter === 'all') return true;
+      if (filter === 'recorded') return Boolean(c.hasRecording && c.recordingUrl);
+      if (filter === 'connected') {
+        return c.callType !== 'missed' && c.durationSeconds > 0 && c.disposition !== 'rnr' && c.disposition !== 'busy';
+      }
+      if (filter === 'not_connected') {
+        return c.callType === 'missed' || c.durationSeconds === 0 || c.disposition === 'rnr' || c.disposition === 'busy';
+      }
+      if (filter === 'rnr') return c.disposition === 'rnr';
+      return c.callType === filter;
+    });
+  }, [calls, isAdmin, agentFilter, searchQuery, filter]);
+
+  const visibleCalls = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   const filters: { key: CallLogFilterKey; label: string; dotClass?: string }[] = [
     { key: 'all', label: 'All' },
@@ -227,7 +244,7 @@ export default function RunoCallLogs({
         <>
         {/* Mobile & Tablet Call Cards (Option 2: Navy Frame + Compact Text Header) */}
         <div className="space-y-2.5 lg:hidden">
-          {filtered.map((call) => {
+          {visibleCalls.map((call) => {
             const isExpanded = expandedCallId === call.id;
             const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
             const attemptInfo = attemptMap.get(call.id);
@@ -465,7 +482,7 @@ export default function RunoCallLogs({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filtered.map((call) => {
+                {visibleCalls.map((call) => {
                   const disp = call.disposition ? RUNO_DISPOSITIONS[call.disposition] : null;
                   const attemptInfo = attemptMap.get(call.id);
                   const isRecExpanded = expandedCallId === call.id;
@@ -667,6 +684,18 @@ export default function RunoCallLogs({
             </table>
           </div>
         </div>
+
+        {visibleCount < filtered.length && (
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + 50)}
+              className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 shadow-2xs cursor-pointer"
+            >
+              Show 50 More Calls ({filtered.length - visibleCount} remaining)
+            </button>
+          </div>
+        )}
         </>
       )}
     </div>
