@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import TrustScoreBar from '@/components/TrustScoreBar';
+import CustomSelect from '@/components/CustomSelect';
 import { CallLog, CRMUser, Lead, RunoDisposition } from '@/types/crm';
 import { getScopedUsersForActor, matchesScopedUser } from '@/lib/permissions';
 import {
@@ -801,19 +802,28 @@ export default function RunoFollowUpView({
             </div>
 
             {agentOptions.length > 1 && (
-              <select
-                value={selectedAgent}
-                onChange={(e) => setSelectedAgent(e.target.value)}
-                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-bold text-slate-700 outline-none focus:border-blue-500 cursor-pointer sm:w-52 shrink-0"
-                aria-label="Filter follow-ups by agent"
-              >
-                <option value="all">All Agents ({roleScopedFollowUps.length})</option>
-                {agentOptions.map(([agentName, cnt]) => (
-                  <option key={agentName} value={agentName}>
-                    {agentName} ({cnt})
-                  </option>
-                ))}
-              </select>
+              <div className="sm:w-52 shrink-0">
+                <CustomSelect
+                  value={selectedAgent}
+                  onChange={setSelectedAgent}
+                  menuTitle="Filter by Agent"
+                  ariaLabel="Filter follow-ups by agent"
+                  menuAlign="right"
+                  menuWidthClass="w-full sm:w-56"
+                  buttonClassName="w-full h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white text-xs font-bold text-slate-700 flex items-center justify-between gap-2 outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                  options={[
+                    {
+                      value: 'all',
+                      label: `All Agents (${roleScopedFollowUps.length})`,
+                    },
+                    ...agentOptions.map(([agentName, cnt]) => ({
+                      value: agentName,
+                      label: `${agentName} (${cnt})`,
+                      avatar: agentName.trim().slice(0, 2).toUpperCase(),
+                    })),
+                  ]}
+                />
+              </div>
             )}
           </div>
 
