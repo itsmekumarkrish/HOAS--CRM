@@ -20,8 +20,8 @@ android {
         applicationId = "com.keyown.hoascrm"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.8.1"
+        versionCode = 15
+        versionName = "1.8.2"
 
         buildConfigField("String", "CRM_CLIENT_KEY", quoteBuildConfig(gradleProp("CRM_CLIENT_KEY", "")))
     }
@@ -36,7 +36,7 @@ android {
             buildConfigField(
                 "String",
                 "CRM_BASE_URL",
-                quoteBuildConfig(gradleProp("CRM_BASE_URL", "https://hoas-crm-three.vercel.app"))
+                quoteBuildConfig(gradleProp("CRM_BASE_URL", "https://crm.oyehq.com"))
             )
         }
 

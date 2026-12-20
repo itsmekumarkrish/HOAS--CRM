@@ -16,9 +16,9 @@ on:
         required: false
         default: 'com.keyown.crm.client'
       crm_base_url:
-        description: 'Client Vercel URL without trailing slash (for client_slug != hoas)'
+        description: 'Client CRM URL without trailing slash (for client_slug != hoas)'
         required: false
-        default: 'https://hoas-crm-three.vercel.app'
+        default: 'https://crm.oyehq.com'
       crm_client_key:
         description: 'Optional CRM_APP_CLIENT_KEY matching Vercel env var'
         required: false
