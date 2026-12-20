@@ -2365,8 +2365,14 @@ export default function HomePage() {
   const handleUpdateFollowUpStage = (
     leadId: string,
     disposition?: RunoDisposition,
-    clearFollowUp = false
+    clearFollowUp = false,
+    closingNote?: string
   ) => {
+    const cleanClosingNote = (closingNote || '').trim();
+    if (clearFollowUp && !disposition && currentUser?.role !== 'admin') {
+      showToast('Select an outcome first before clearing this follow-up.');
+      return;
+    }
     const targetLead = leads.find((l) => l.id === leadId);
     const shouldAutoVerifyTrust =
       disposition === 'closed_won' && (!targetLead?.trustScore || targetLead.trustScore === 0);
@@ -2387,18 +2393,39 @@ export default function HomePage() {
       }
       return next;
     });
+    if (cleanClosingNote && targetLead) {
+      const leadPhone10 = normalizePhone10(targetLead.phone);
+      const actorLabel = currentUser?.name || 'Agent';
+      const auditNote = `${cleanClosingNote} (${actorLabel})`;
+      setCalls((prev) => {
+        let updatedLatest = false;
+        return prev.map((c) => {
+          if (updatedLatest) return c;
+          const matchesLead =
+            c.leadId === leadId || (leadPhone10.length === 10 && normalizePhone10(c.callerNumber) === leadPhone10);
+          if (!matchesLead) return c;
+          updatedLatest = true;
+          return {
+            ...c,
+            ...(disposition ? { disposition } : {}),
+            note: c.note?.trim() ? `${c.note.trim()} · ${auditNote}` : auditNote,
+          };
+        });
+      });
+    }
     apiSyncJson('/api/leads', 'PATCH', {
       id: leadId,
       ...(disposition ? { disposition } : {}),
       ...(clearFollowUp ? { nextFollowUp: null } : {}),
+      ...(cleanClosingNote ? { closingNote: cleanClosingNote } : {}),
       ...(shouldAutoVerifyTrust ? { trustScore: 100 } : {}),
     });
     if (clearFollowUp && !disposition) {
-      showToast('Follow-up reminder cleared.');
+      showToast('Follow-up reminder cleared by Admin.');
     } else if (disposition === 'closed_won') {
-      showToast('Marked Paid / Closed (100% Verified).');
-    } else if (disposition === 'not_interested' || disposition === 'budget_mismatch') {
-      showToast('Lead updated & removed from active follow-ups.');
+      showToast('Marked Paid / Closed (100% Verified) & cleared follow-up.');
+    } else if (clearFollowUp) {
+      showToast('Outcome saved & follow-up cleared.');
     } else {
       showToast('Follow-up stage updated & synced.');
     }

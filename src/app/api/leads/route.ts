@@ -188,6 +188,12 @@ export async function PATCH(request: Request) {
     }
     const hasFu = body.nextFollowUp !== undefined;
     const nextFuJson = hasFu && body.nextFollowUp ? JSON.stringify(body.nextFollowUp) : null;
+    if (hasFu && !body.nextFollowUp && !hasDisp && auth.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Please mark an outcome before clearing a follow-up reminder.' },
+        { status: 400 }
+      );
+    }
     const hasCount = body.totalCallsCount !== undefined;
     const rawCount = hasCount ? Number(body.totalCallsCount) : NaN;
     const nextCount = hasCount && Number.isFinite(rawCount) ? Math.max(0, Math.round(rawCount)) : null;
@@ -234,6 +240,7 @@ export async function PATCH(request: Request) {
 
     const hasPayRef = body.paymentRef !== undefined;
     const nextPayRef = hasPayRef ? (body.paymentRef ? String(body.paymentRef) : null) : null;
+    const closingNote = typeof body.closingNote === 'string' ? body.closingNote.trim() : '';
     const hasPayUrl = body.paymentScreenshotUrl !== undefined;
     const nextPayUrl = hasPayUrl
       ? body.paymentScreenshotUrl
@@ -267,20 +274,42 @@ export async function PATCH(request: Request) {
     `) as Record<string, unknown>[];
 
     const updatedLead = rows[0] ? mapLeadRow(rows[0]) : null;
-    if (updatedLead && safeTrust !== null && hasTrust) {
+    if (updatedLead && ((safeTrust !== null && hasTrust) || closingNote)) {
       const leadPhone10 = updatedLead.phone.replace(/\D/g, '').slice(-10);
-      await sql`
-        UPDATE crm_calls
-        SET trust_score = ${safeTrust}
-        WHERE id = (
-          SELECT id
-          FROM crm_calls
-          WHERE lead_id = ${id}
-             OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
-          ORDER BY timestamp DESC
-          LIMIT 1
-        )
-      `;
+      if (safeTrust !== null && hasTrust) {
+        await sql`
+          UPDATE crm_calls
+          SET trust_score = ${safeTrust}
+          WHERE id = (
+            SELECT id
+            FROM crm_calls
+            WHERE lead_id = ${id}
+               OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
+            ORDER BY timestamp DESC
+            LIMIT 1
+          )
+        `;
+      }
+      if (closingNote) {
+        const auditNote = `${closingNote} (${auth.user.name})`;
+        await sql`
+          UPDATE crm_calls
+          SET
+            disposition = CASE WHEN ${hasDisp && nextDisp !== null} THEN ${nextDisp} ELSE disposition END,
+            note = CASE
+              WHEN COALESCE(TRIM(note), '') = '' THEN ${auditNote}
+              ELSE note || ' · ' || ${auditNote}
+            END
+          WHERE id = (
+            SELECT id
+            FROM crm_calls
+            WHERE lead_id = ${id}
+               OR (${leadPhone10.length === 10} AND RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10) = ${leadPhone10})
+            ORDER BY timestamp DESC
+            LIMIT 1
+          )
+        `;
+      }
     }
 
     if (hasPayRef || hasPayUrl) {

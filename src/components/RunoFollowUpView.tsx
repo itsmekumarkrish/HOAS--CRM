@@ -55,16 +55,20 @@ interface RunoFollowUpViewProps {
   onUpdateLeadStage?: (
     leadId: string,
     disposition?: RunoDisposition,
-    clearFollowUp?: boolean
+    clearFollowUp?: boolean,
+    closingNote?: string
   ) => void;
 }
 
-const QUICK_STAGE_OPTIONS: {
+interface QuickStageOption {
   label: string;
   disposition?: RunoDisposition;
   clearFollowUp?: boolean;
   tone: string;
-}[] = [
+  quickReasons?: string[];
+}
+
+const QUICK_STAGE_OPTIONS: QuickStageOption[] = [
   {
     label: 'Interested / Hot',
     disposition: 'interested_hot',
@@ -76,26 +80,47 @@ const QUICK_STAGE_OPTIONS: {
     tone: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border-violet-200',
   },
   {
-    label: 'RNR / Busy',
+    label: 'RNR / Busy (Stop Alerts)',
     disposition: 'rnr',
+    clearFollowUp: true,
     tone: 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
+    quickReasons: [
+      'Unreachable after multiple calls',
+      'Number switched off / invalid',
+      'Customer will call back later',
+    ],
   },
   {
     label: 'Not Interested',
     disposition: 'not_interested',
     clearFollowUp: true,
     tone: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200',
+    quickReasons: [
+      'Customer not interested',
+      'Already bought / finalized elsewhere',
+      'Wrong number / no requirement',
+    ],
+  },
+  {
+    label: 'Budget Mismatch',
+    disposition: 'budget_mismatch',
+    clearFollowUp: true,
+    tone: 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-200',
+    quickReasons: [
+      'Budget too low for options',
+      'Loan / finance not approved',
+      'Looking in different price range',
+    ],
   },
   {
     label: 'Paid / Closed',
     disposition: 'closed_won',
     clearFollowUp: true,
     tone: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200',
-  },
-  {
-    label: 'Clear Reminder',
-    clearFollowUp: true,
-    tone: 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200',
+    quickReasons: [
+      'Token / full payment received',
+      'Deal closed successfully',
+    ],
   },
 ];
 
@@ -121,6 +146,8 @@ export default function RunoFollowUpView({
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [pendingBulkMode, setPendingBulkMode] = useState<'today2h' | 'tomorrow11' | null>(null);
   const [stageMenuId, setStageMenuId] = useState<string | null>(null);
+  const [pendingClearOutcome, setPendingClearOutcome] = useState<QuickStageOption | null>(null);
+  const [closingReason, setClosingReason] = useState('');
   const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>('');
@@ -1012,15 +1039,19 @@ export default function RunoFollowUpView({
 
                       {/* Quick Stage / Close Panel */}
                       {stageMenuId === f.id && onUpdateLeadStage && (
-                        <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 space-y-2">
+                        <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800">
                               <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                              Quick Update Stage / Outcome
+                              Mark Outcome (Required to Clear Follow-up)
                             </span>
                             <button
                               type="button"
-                              onClick={() => setStageMenuId(null)}
+                              onClick={() => {
+                                setStageMenuId(null);
+                                setPendingClearOutcome(null);
+                                setClosingReason('');
+                              }}
                               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
                               aria-label="Close stage updater"
                             >
@@ -1028,20 +1059,111 @@ export default function RunoFollowUpView({
                             </button>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {QUICK_STAGE_OPTIONS.map((opt) => (
+                            {QUICK_STAGE_OPTIONS.map((opt) => {
+                              const isPending = pendingClearOutcome?.label === opt.label;
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  onClick={() => {
+                                    if (!opt.clearFollowUp) {
+                                      onUpdateLeadStage(f.id, opt.disposition, false);
+                                      setStageMenuId(null);
+                                      setPendingClearOutcome(null);
+                                      setClosingReason('');
+                                      return;
+                                    }
+                                    setPendingClearOutcome(opt);
+                                    setClosingReason('');
+                                  }}
+                                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${isPending ? 'ring-2 ring-blue-500 border-blue-500 ' : ''}${opt.tone}`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {pendingClearOutcome && (
+                            <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
+                              <div className="text-[11px] font-bold text-slate-700">
+                                Closing as <span className="text-[#0B1B3D]">{pendingClearOutcome.label}</span> — enter a short reason:
+                              </div>
+                              {pendingClearOutcome.quickReasons && (
+                                <div className="flex flex-wrap gap-1">
+                                  {pendingClearOutcome.quickReasons.map((reasonText) => (
+                                    <button
+                                      key={reasonText}
+                                      type="button"
+                                      onClick={() => setClosingReason(reasonText)}
+                                      className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold cursor-pointer transition-colors ${closingReason === reasonText
+                                        ? 'bg-blue-600 text-white border-blue-600'
+                                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                                        }`}
+                                    >
+                                      {reasonText}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              <input
+                                type="text"
+                                value={closingReason}
+                                onChange={(e) => setClosingReason(e.target.value)}
+                                placeholder="Why is this follow-up being closed? (min 3 chars)"
+                                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs text-slate-900 outline-none focus:border-blue-500"
+                              />
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPendingClearOutcome(null);
+                                    setClosingReason('');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  Back
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={closingReason.trim().length < 3}
+                                  onClick={() => {
+                                    onUpdateLeadStage(
+                                      f.id,
+                                      pendingClearOutcome.disposition,
+                                      true,
+                                      closingReason.trim()
+                                    );
+                                    setPendingClearOutcome(null);
+                                    setClosingReason('');
+                                    setStageMenuId(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold disabled:opacity-45 cursor-pointer"
+                                >
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                  Save Outcome &amp; Clear
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {currentUser.role === 'admin' && !pendingClearOutcome && (
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                              <span className="text-[10px] text-slate-400">
+                                Employees must select an outcome above to clear.
+                              </span>
                               <button
-                                key={opt.label}
                                 type="button"
                                 onClick={() => {
-                                  onUpdateLeadStage(f.id, opt.disposition, opt.clearFollowUp);
+                                  onUpdateLeadStage(f.id, undefined, true, 'Cleared by Admin');
                                   setStageMenuId(null);
                                 }}
-                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${opt.tone}`}
+                                className="text-[10px] font-bold text-slate-500 hover:text-rose-600 underline cursor-pointer"
                               >
-                                {opt.label}
+                                Admin Force Clear
                               </button>
-                            ))}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1108,9 +1230,11 @@ export default function RunoFollowUpView({
                         {onUpdateLeadStage && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setStageMenuId((prev) => (prev === f.id ? null : f.id))
-                            }
+                            onClick={() => {
+                              setPendingClearOutcome(null);
+                              setClosingReason('');
+                              setStageMenuId((prev) => (prev === f.id ? null : f.id));
+                            }}
                             className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer col-span-2 sm:col-span-1 ${stageMenuId === f.id
                               ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
                               : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
