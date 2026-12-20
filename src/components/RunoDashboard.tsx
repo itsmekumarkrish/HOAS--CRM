@@ -1143,11 +1143,11 @@ export default function RunoDashboard({
                           }}
                           title={`Call ${f.leadName}`}
                           className={`p-1.5 rounded-xl transition-colors cursor-pointer ${isOverdue
-                            ? 'bg-rose-600 hover:bg-rose-500'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
+                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                             }`}
                         >
-                          <Phone className="w-3 h-3 text-white" />
+                          <Phone className="w-3 h-3" />
                         </button>
                       </div>
                     </div>
@@ -1602,9 +1602,9 @@ export default function RunoDashboard({
                             }
                           }}
                           title={`Call ${f.leadName}`}
-                          className={`px-2.5 py-1.5 rounded-lg text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${isOverdue
-                            ? 'bg-rose-600 hover:bg-rose-500'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${isOverdue
+                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                             }`}
                         >
                           <Phone className="w-3 h-3" />

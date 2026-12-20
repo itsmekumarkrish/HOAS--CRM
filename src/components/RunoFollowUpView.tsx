@@ -1152,7 +1152,7 @@ export default function RunoFollowUpView({
                             }
                           }}
                           className={`h-9 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
-                            ? 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white'
+                            ? 'bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200'
                             : 'bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200'
                             }`}
                         >
