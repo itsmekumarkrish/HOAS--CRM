@@ -20,8 +20,8 @@ android {
         applicationId = "com.keyown.hoascrm"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.8.2"
+        versionCode = 16
+        versionName = "1.8.3"
 
         buildConfigField("String", "CRM_CLIENT_KEY", quoteBuildConfig(gradleProp("CRM_CLIENT_KEY", "")))
     }

@@ -340,6 +340,7 @@ export default function ProfileDrawer({
   let androidHasAllFiles = true;
   let androidBatteryUnrestricted = true;
   let androidBgSyncRunning = true;
+  let androidLastSyncDiag = '';
   if (pushStatus === 'android_app' && androidBridge?.getDeviceSimInfo) {
     try {
       const parsed = JSON.parse(androidBridge.getDeviceSimInfo()) as {
@@ -350,6 +351,7 @@ export default function ProfileDrawer({
         hasAllFilesAccess?: boolean;
         batteryUnrestricted?: boolean;
         bgSyncRunning?: boolean;
+        lastSyncDiagnostic?: string;
       };
       if (Array.isArray(parsed.sims)) detectedSims = parsed.sims;
       if (parsed.matchedSlot === 1 || parsed.matchedSlot === 2) {
@@ -360,6 +362,9 @@ export default function ProfileDrawer({
       if (parsed.hasAllFilesAccess === false) androidHasAllFiles = false;
       if (parsed.batteryUnrestricted === false) androidBatteryUnrestricted = false;
       if (parsed.bgSyncRunning === false) androidBgSyncRunning = false;
+      if (typeof parsed.lastSyncDiagnostic === 'string') {
+        androidLastSyncDiag = parsed.lastSyncDiagnostic;
+      }
     } catch {
       // Ignore bridge JSON error
     }
@@ -713,7 +718,7 @@ export default function ProfileDrawer({
                       ? 'Battery saver may pause closed sync'
                       : 'Background sync paused — reopen or allow battery'}
                 </span>
-                {!androidBatteryUnrestricted && androidBridge?.requestIgnoreBatteryOptimizations && (
+                {!androidBatteryUnrestricted && androidBridge?.requestIgnoreBatteryOptimizations ? (
                   <button
                     type="button"
                     onClick={() => androidBridge.requestIgnoreBatteryOptimizations?.()}
@@ -721,6 +726,25 @@ export default function ProfileDrawer({
                   >
                     Allow 24/7
                   </button>
+                ) : androidBridge?.syncCallsNow ? (
+                  <button
+                    type="button"
+                    onClick={() => androidBridge.syncCallsNow?.()}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer shrink-0"
+                  >
+                    Sync Now
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {pushStatus === 'android_app' && (androidLastSyncDiag || detectedSims.length > 0) && (
+              <div className="text-[10px] text-slate-500 px-1 flex flex-wrap items-center justify-between gap-1">
+                <span>
+                  SIMs detected: <strong>{detectedSims.length}</strong>
+                  {detectedSims.map((s) => ` · SIM ${s.slot} (${s.label})`).join('')}
+                </span>
+                {androidLastSyncDiag && (
+                  <span className="font-mono text-slate-600">{androidLastSyncDiag}</span>
                 )}
               </div>
             )}

@@ -135,6 +135,7 @@ class RecordingSyncWorker(
         }
 
         if (candidates.isEmpty()) {
+            prefs.setLastSyncDiagnostic("Up to date · 0 unsynced calls in 24h")
             return@withContext Result.success()
         }
 
@@ -146,6 +147,7 @@ class RecordingSyncWorker(
         var syncedCount = 0
         var lastRowAllowed = false
         var hadFailure = false
+        var lastSkipReason = ""
 
         for ((index, row) in ordered.withIndex()) {
             val isLastInBatch = index == ordered.lastIndex
@@ -157,6 +159,7 @@ class RecordingSyncWorker(
                 row.viaNumber
             )
             if (!privacy.shouldSync) {
+                lastSkipReason = privacy.reason
                 if (privacy.markPermanentlySkipped) {
                     prefs.markCallLogSynced(row.callLogId)
                 }
@@ -220,6 +223,15 @@ class RecordingSyncWorker(
                 }
                 applicationContext.sendBroadcast(uiIntent)
             }
+        }
+
+        if (syncedCount > 0) {
+            prefs.setLastSyncDiagnostic("Synced $syncedCount call(s)")
+        } else if (hadFailure) {
+            // syncSingleCall records HTTP/exception reason
+        } else if (lastSkipReason.isNotBlank()) {
+            val simsCount = SimResolver.getActiveSims(applicationContext).size
+            prefs.setLastSyncDiagnostic("Paused: $lastSkipReason (sims=$simsCount)")
         }
 
         if (hadFailure && runAttemptCount < 5) {
@@ -306,10 +318,11 @@ class RecordingSyncWorker(
                 audioFile.length() > 3_500_000L &&
                 directB2Url == null
             ) {
-                return null
+                prefs.setLastSyncDiagnostic("Audio >3.5MB upload failed; syncing call log")
             }
 
-            val response = if (directB2Url != null || audioFile == null || audioFile.length() > 3_500_000L) {
+            val authToken = prefs.getAgentToken()
+            val sendJsonBatch = { recUrl: String? ->
                 val itemJson = JSONObject().apply {
                     put("id", callId)
                     put("number", row.number)
@@ -320,8 +333,8 @@ class RecordingSyncWorker(
                     put("date", row.callDateMs)
                     put("simSlot", row.resolvedSimSlot)
                     put("simId", row.resolvedSimSlot)
-                    if (!directB2Url.isNullOrBlank()) {
-                        put("recordingUrl", directB2Url)
+                    if (!recUrl.isNullOrBlank()) {
+                        put("recordingUrl", recUrl)
                         put("hasRecording", true)
                     }
                 }
@@ -331,7 +344,6 @@ class RecordingSyncWorker(
                     put("agentName", agentName)
                     put("batch", JSONArray().put(itemJson))
                 }
-                val authToken = prefs.getAgentToken()
                 val jsonReq = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
                     .post(batchBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
@@ -340,6 +352,10 @@ class RecordingSyncWorker(
                     }
                     .build()
                 httpClient.newCall(jsonReq).execute()
+            }
+
+            var response = if (directB2Url != null || audioFile == null || audioFile.length() > 3_500_000L) {
+                sendJsonBatch(directB2Url)
             } else {
                 val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("deviceId", deviceId)
@@ -361,7 +377,6 @@ class RecordingSyncWorker(
                     )
                     .build()
 
-                val authToken = prefs.getAgentToken()
                 val mpReq = Request.Builder()
                     .url("${BuildConfig.CRM_BASE_URL}/api/calls/sync")
                     .post(multipart)
@@ -369,11 +384,20 @@ class RecordingSyncWorker(
                         if (authToken.isNotBlank()) addHeader("Authorization", "Bearer $authToken")
                     }
                     .build()
-                httpClient.newCall(mpReq).execute()
+                val mpResp = httpClient.newCall(mpReq).execute()
+                if (!mpResp.isSuccessful) {
+                    // Fallback: never drop the call log just because an OEM audio format (e.g. .amr) was rejected
+                    mpResp.close()
+                    sendJsonBatch(null)
+                } else {
+                    mpResp
+                }
             }
 
             if (!response.isSuccessful) {
+                val code = response.code
                 response.close()
+                prefs.setLastSyncDiagnostic("Sync failed: HTTP $code")
                 return null
             }
 
@@ -404,7 +428,8 @@ class RecordingSyncWorker(
                 put("simSlot", row.resolvedSimSlot)
             }
             payload to uploadedRecordingUrl
-        } catch (_: Exception) {
+        } catch (ex: Exception) {
+            prefs.setLastSyncDiagnostic("Sync error: ${ex.javaClass.simpleName}")
             null
         } finally {
             tempCopyFile?.delete()
@@ -528,7 +553,7 @@ class RecordingSyncWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "hoas_call_catchup_sync",
-                ExistingWorkPolicy.KEEP,
+                ExistingWorkPolicy.REPLACE,
                 req
             )
         }

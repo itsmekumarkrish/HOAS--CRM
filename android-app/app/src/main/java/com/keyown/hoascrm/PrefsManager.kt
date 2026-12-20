@@ -201,4 +201,10 @@ class PrefsManager(context: Context) {
     fun setPromptedBatteryOptimization() {
         prefs.edit().putBoolean("prompted_battery_opt_v1", true).apply()
     }
+
+    fun setLastSyncDiagnostic(note: String) {
+        prefs.edit().putString("last_sync_diag", note.take(180)).apply()
+    }
+
+    fun getLastSyncDiagnostic(): String = prefs.getString("last_sync_diag", "") ?: ""
 }

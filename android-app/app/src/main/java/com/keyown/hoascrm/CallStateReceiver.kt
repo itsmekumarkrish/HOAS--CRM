@@ -75,7 +75,7 @@ class CallStateReceiver : BroadcastReceiver() {
 
                     WorkManager.getInstance(context).enqueueUniqueWork(
                         "hoas_call_sync",
-                        ExistingWorkPolicy.APPEND_OR_REPLACE,
+                        ExistingWorkPolicy.REPLACE,
                         syncRequest
                     )
                     if (prefs.hasValidAgentSession()) {

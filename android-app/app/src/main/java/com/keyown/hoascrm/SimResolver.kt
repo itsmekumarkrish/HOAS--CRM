@@ -263,6 +263,7 @@ object SimResolver {
             } else {
                 put("matchedSlot", JSONObject.NULL)
             }
+            put("lastSyncDiagnostic", prefs.getLastSyncDiagnostic())
         }.toString()
     }
 
@@ -385,14 +386,30 @@ object SimResolver {
         val companyKey = normalizePhoneKey(companyPhone)
         val viaKey = normalizePhoneKey(viaNumber)
 
-        // Fail-closed: if READ_PHONE_STATE is missing or no active SIMs could be read,
-        // never fall through into single_sim_allowed and accidentally sync personal calls.
-        if (!hasPhoneState || sims.isEmpty()) {
+        // If admin/user explicitly pinned SIM 1 or SIM 2, trust that slot even if SubscriptionManager
+        // returns empty transiently on a background wake; otherwise fail-closed without phone perm.
+        if (sims.isEmpty()) {
+            if (hasPhoneState && (configuredWorkSlot == 1 || configuredWorkSlot == 2)) {
+                return CallPrivacyDecision(
+                    shouldSync = true,
+                    resolvedSimSlot = configuredWorkSlot,
+                    markPermanentlySkipped = false,
+                    reason = "explicit_work_slot_fallback"
+                )
+            }
             return CallPrivacyDecision(
                 shouldSync = false,
                 resolvedSimSlot = 0,
                 markPermanentlySkipped = false,
                 reason = "phone_permission_or_sim_unavailable"
+            )
+        }
+        if (!hasPhoneState) {
+            return CallPrivacyDecision(
+                shouldSync = false,
+                resolvedSimSlot = 0,
+                markPermanentlySkipped = false,
+                reason = "phone_permission_missing"
             )
         }
 
