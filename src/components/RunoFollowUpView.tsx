@@ -61,65 +61,57 @@ interface QuickStageOption {
   disposition?: RunoDisposition;
   clearFollowUp?: boolean;
   supportsRetry?: boolean;
-  tone: string;
+  dotClass: string;
   quickReasons?: string[];
 }
 
 const QUICK_STAGE_OPTIONS: QuickStageOption[] = [
   {
-    label: 'Interested / Hot',
+    label: 'Hot / Interested',
     disposition: 'interested_hot',
-    tone: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200',
+    dotClass: 'bg-amber-500',
   },
   {
     label: 'Visit Booked',
     disposition: 'site_visit_scheduled',
-    tone: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border-violet-200',
+    dotClass: 'bg-violet-500',
   },
   {
     label: 'RNR / Busy',
     disposition: 'rnr',
     clearFollowUp: true,
     supportsRetry: true,
-    tone: 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
-    quickReasons: [
-      'Unreachable after multiple calls',
-      'Number switched off / invalid',
-      'Customer will call back later',
-    ],
+    dotClass: 'bg-[#0B1B3D]',
+    quickReasons: ['Unreachable', 'Switched off', 'Customer will call back'],
+  },
+  {
+    label: 'Budget Issue',
+    disposition: 'budget_mismatch',
+    clearFollowUp: true,
+    dotClass: 'bg-orange-500',
+    quickReasons: ['Budget too low', 'Loan not approved', 'Different price range'],
   },
   {
     label: 'Not Interested',
     disposition: 'not_interested',
     clearFollowUp: true,
-    tone: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200',
-    quickReasons: [
-      'Customer not interested',
-      'Already bought / finalized elsewhere',
-      'Wrong number / no requirement',
-    ],
-  },
-  {
-    label: 'Budget Mismatch',
-    disposition: 'budget_mismatch',
-    clearFollowUp: true,
-    tone: 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-200',
-    quickReasons: [
-      'Budget too low for options',
-      'Loan / finance not approved',
-      'Looking in different price range',
-    ],
+    dotClass: 'bg-rose-500',
+    quickReasons: ['Not interested', 'Bought elsewhere', 'Wrong number'],
   },
   {
     label: 'Paid / Closed',
     disposition: 'closed_won',
     clearFollowUp: true,
-    tone: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200',
-    quickReasons: [
-      'Token / full payment received',
-      'Deal closed successfully',
-    ],
+    dotClass: 'bg-emerald-500',
+    quickReasons: ['Payment received', 'Deal closed'],
   },
+];
+
+const QUICK_TIME_SLOTS: { value: string; label: string }[] = [
+  { value: '11:00', label: '11:00 AM' },
+  { value: '14:00', label: '02:00 PM' },
+  { value: '16:30', label: '04:30 PM' },
+  { value: '18:00', label: '06:00 PM' },
 ];
 
 export default function RunoFollowUpView({
@@ -143,6 +135,8 @@ export default function RunoFollowUpView({
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [stageMenuId, setStageMenuId] = useState<string | null>(null);
   const [pendingClearOutcome, setPendingClearOutcome] = useState<QuickStageOption | null>(null);
+  const [rnrSubTab, setRnrSubTab] = useState<'retry' | 'stop'>('retry');
+  const [rnrPickDateOpen, setRnrPickDateOpen] = useState(false);
   const [closingReason, setClosingReason] = useState('');
   const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -150,18 +144,55 @@ export default function RunoFollowUpView({
   const [rescheduleTime, setRescheduleTime] = useState<string>('11:00');
   const [rescheduleNote, setRescheduleNote] = useState<string>('');
 
+  const initRescheduleDraft = (f: FollowUpAlertItem, defaultTomorrow = false) => {
+    const parsed = parseTimeTo24h(f.time);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    setRescheduleDate(defaultTomorrow ? toIsoDate(tomorrow) : f.date || todayStr);
+    setRescheduleTime(
+      defaultTomorrow
+        ? '11:00'
+        : `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`
+    );
+    setRescheduleNote(f.note || '');
+  };
+
   const openReschedule = (f: FollowUpAlertItem) => {
     if (editingId === f.id) {
       setEditingId(null);
       return;
     }
-    const parsed = parseTimeTo24h(f.time);
+    setStageMenuId(null);
+    setPendingClearOutcome(null);
+    setRnrPickDateOpen(false);
     setEditingId(f.id);
-    setRescheduleDate(f.date || todayStr);
-    setRescheduleTime(
-      `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`
-    );
-    setRescheduleNote(f.note || '');
+    initRescheduleDraft(f, false);
+  };
+
+  const scheduleRelativeRetry = (f: FollowUpAlertItem, mode: 'plus2h' | 'tomorrow11') => {
+    if (!onRescheduleFollowUp) return;
+    const d = new Date();
+    if (mode === 'plus2h') {
+      d.setHours(d.getHours() + 2);
+      const mins = Math.ceil(d.getMinutes() / 15) * 15;
+      d.setMinutes(mins, 0, 0);
+      onRescheduleFollowUp(f.id, {
+        date: toIsoDate(d),
+        time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+        note: f.note?.includes('RNR') ? f.note : `RNR — retry scheduled (${f.note || 'callback'})`,
+      });
+    } else {
+      d.setDate(d.getDate() + 1);
+      onRescheduleFollowUp(f.id, {
+        date: toIsoDate(d),
+        time: '11:00',
+        note: f.note?.includes('RNR') ? f.note : `RNR — retry tomorrow (${f.note || 'callback'})`,
+      });
+    }
+    setPendingClearOutcome(null);
+    setClosingReason('');
+    setRnrPickDateOpen(false);
+    setStageMenuId(null);
   };
 
   const applyQuickPreset = (mode: 'plus2h' | 'tomorrow11' | 'plus3days') => {
@@ -187,15 +218,23 @@ export default function RunoFollowUpView({
     setRescheduleTime('11:00');
   };
 
-  const handleSaveReschedule = (f: FollowUpAlertItem) => {
+  const handleSaveReschedule = (f: FollowUpAlertItem, fallbackNotePrefix?: string) => {
     if (!onRescheduleFollowUp || !rescheduleDate) return;
     const cleanTime = rescheduleTime || '11:00';
+    const rawNote = rescheduleNote.trim() || f.note || 'Follow-up call';
+    const finalNote =
+      fallbackNotePrefix && !rawNote.includes(fallbackNotePrefix)
+        ? `${fallbackNotePrefix} (${rawNote})`
+        : rawNote;
     onRescheduleFollowUp(f.id, {
       date: rescheduleDate,
       time: cleanTime,
-      note: rescheduleNote.trim() || f.note || 'Follow-up call',
+      note: finalNote,
     });
     setEditingId(null);
+    setStageMenuId(null);
+    setPendingClearOutcome(null);
+    setRnrPickDateOpen(false);
     if (rescheduleDate !== selectedDate) {
       const [y, m, d] = rescheduleDate.split('-').map(Number);
       setSelectedDate(rescheduleDate);
@@ -203,107 +242,112 @@ export default function RunoFollowUpView({
     }
   };
 
+  const renderFlatDateTimeFields = (f: FollowUpAlertItem, notePlaceholder: string, prefix?: string) => (
+    <div className="pt-2 space-y-2 border-t border-slate-100">
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Date
+          </label>
+          <input
+            type="date"
+            value={rescheduleDate}
+            onChange={(e) => setRescheduleDate(e.target.value)}
+            className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Time
+          </label>
+          <input
+            type="time"
+            value={rescheduleTime}
+            onChange={(e) => setRescheduleTime(e.target.value)}
+            className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Quick time:</span>
+        {QUICK_TIME_SLOTS.map((slot) => (
+          <button
+            key={slot.value}
+            type="button"
+            onClick={() => setRescheduleTime(slot.value)}
+            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${rescheduleTime === slot.value
+              ? 'bg-blue-600 text-white'
+              : 'bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700'
+              }`}
+          >
+            {slot.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-1.5">
+        <input
+          type="text"
+          value={rescheduleNote}
+          onChange={(e) => setRescheduleNote(e.target.value)}
+          placeholder={notePlaceholder}
+          className="flex-1 h-9 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3 text-xs text-slate-900 outline-none focus:border-blue-500"
+        />
+        <button
+          type="button"
+          onClick={() => handleSaveReschedule(f, prefix)}
+          disabled={!rescheduleDate}
+          className="inline-flex items-center gap-1 px-4 h-9 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+        >
+          <Check className="w-3.5 h-3.5 text-emerald-400" />
+          Save Date
+        </button>
+      </div>
+    </div>
+  );
+
   const renderReschedulePanel = (f: FollowUpAlertItem) => {
     if (editingId !== f.id || !onRescheduleFollowUp) return null;
     return (
-      <div className="bg-blue-50/70 border border-blue-200/90 rounded-2xl p-3 space-y-2.5">
+      <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0B1B3D]">
-            <CalendarClock className="w-3.5 h-3.5 text-blue-600" />
-            Reschedule Follow-up
-          </span>
+          <span className="text-xs font-bold text-slate-800">Reschedule Follow-up</span>
           <button
             type="button"
             onClick={() => setEditingId(null)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
+            className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
             aria-label="Close reschedule editor"
           >
-            <X className="w-3.5 h-3.5" />
+            ✕
           </button>
         </div>
 
-        {/* Quick 1-Tap Presets */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => applyQuickPreset('plus2h')}
-            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+            className="py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-bold cursor-pointer"
           >
-            In 2 Hours
+            +2 Hours
           </button>
           <button
             type="button"
             onClick={() => applyQuickPreset('tomorrow11')}
-            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+            className="py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-bold cursor-pointer"
           >
-            Tomorrow 11 AM
+            Tmrw 11 AM
           </button>
           <button
             type="button"
             onClick={() => applyQuickPreset('plus3days')}
-            className="px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 border border-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
+            className="py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
           >
-            In 3 Days
+            +3 Days
           </button>
         </div>
 
-        {/* Date & Time Inputs */}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-              Date
-            </label>
-            <input
-              type="date"
-              value={rescheduleDate}
-              onChange={(e) => setRescheduleDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-              Time
-            </label>
-            <input
-              type="time"
-              value={rescheduleTime}
-              onChange={(e) => setRescheduleTime(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-            Follow-up Note
-          </label>
-          <input
-            type="text"
-            value={rescheduleNote}
-            onChange={(e) => setRescheduleNote(e.target.value)}
-            placeholder="Reason or next step…"
-            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500"
-          />
-        </div>
-
-        <div className="flex items-center justify-end gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={() => setEditingId(null)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSaveReschedule(f)}
-            disabled={!rescheduleDate}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
-          >
-            <Check className="w-3 h-3 text-emerald-400" />
-            Save Date &amp; Time
-          </button>
-        </div>
+        {renderFlatDateTimeFields(f, 'Reason or next callback step…')}
       </div>
     );
   };
@@ -858,15 +902,15 @@ export default function RunoFollowUpView({
                         }`}
                     />
 
-                    <div className="p-4 pl-5 space-y-3">
+                    <div className="p-3.5 pl-4 space-y-3">
                       {/* Top Row: Lead Name, Status Pill & Scheduled Time */}
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => onViewHistory?.({ name: f.leadName, phone: f.phone })}
-                              className="font-extrabold text-slate-900 hover:text-blue-600 text-sm sm:text-[15px] truncate cursor-pointer transition-colors text-left"
+                              className="font-bold text-slate-900 hover:text-blue-600 text-[15px] tracking-tight truncate cursor-pointer transition-colors text-left"
                               title="View Customer Call History"
                             >
                               {f.leadName}
@@ -875,18 +919,18 @@ export default function RunoFollowUpView({
                               <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
                             )}
                             {isOverdue && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
                                 Missed · {f.overdueLabel}
                               </span>
                             )}
                             {!isOverdue && !isDone && (
-                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                              <span className="inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
                                 Scheduled
                               </span>
                             )}
                             {isDone && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
-                                <CheckCircle className="w-2.5 h-2.5" />
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                <CheckCircle className="w-3 h-3" />
                                 {f.lastSyncedCallAt
                                   ? `Called ${new Date(f.lastSyncedCallAt).toLocaleTimeString('en-IN', {
                                     hour: '2-digit',
@@ -899,69 +943,91 @@ export default function RunoFollowUpView({
                             )}
                           </div>
 
-                          {/* Metadata Row: Phone + Assigned Agent + Date (when searching/overdue) + Trust Score */}
-                          <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
+                          {/* Metadata Row: Phone · Agent · Date · Trust */}
+                          <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500">
                             <span className="font-mono font-medium text-slate-600">{f.phone}</span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
                               <User className="w-3 h-3 text-slate-400" />
                               {f.agent.split(' ')[0]}
                             </span>
                             {(isSearching || f.date !== selectedDate) && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                                <Calendar className="w-3 h-3 text-slate-400" />
-                                {f.date}
-                              </span>
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                                  <Calendar className="w-3 h-3 text-slate-400" />
+                                  {f.date}
+                                </span>
+                              </>
                             )}
+                            <span>·</span>
                             <TrustScoreBar score={f.trustScore} compact />
                           </div>
                         </div>
 
                         {/* Time Badge */}
                         <span
-                          className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-extrabold border px-2.5 py-1.5 rounded-xl whitespace-nowrap ${isOverdue
-                            ? 'text-rose-700 bg-rose-50 border-rose-200'
+                          className={`shrink-0 inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg whitespace-nowrap tabular-nums ${isOverdue
+                            ? 'text-rose-700 bg-rose-50 border border-rose-200'
                             : isDone
-                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                              ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                              : 'text-slate-700 bg-slate-100'
                             }`}
                         >
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <Clock className="w-3 h-3 shrink-0" />
                           {f.time}
                         </span>
                       </div>
 
-                      {/* Note Box */}
-                      <div className="bg-slate-50/90 border border-slate-100 rounded-xl px-3 py-2 text-xs text-slate-700 leading-relaxed">
+                      {/* Clean Left-Border Note */}
+                      <p className="border-l-2 border-slate-200 pl-2.5 text-xs text-slate-600 leading-relaxed">
                         {f.note}
-                      </div>
+                      </p>
 
-                      {/* Inline Reschedule Panel */}
+                      {/* Flat Reschedule Panel */}
                       {renderReschedulePanel(f)}
 
-                      {/* Quick Stage / Close Panel */}
+                      {/* Flat Outcome Sheet */}
                       {stageMenuId === f.id && onUpdateLeadStage && (
-                        <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 space-y-2.5">
+                        <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800">
-                              <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                              Mark Outcome (Required to Clear Follow-up)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setStageMenuId(null);
-                                setPendingClearOutcome(null);
-                                setClosingReason('');
-                              }}
-                              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
-                              aria-label="Close stage updater"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            <span className="text-xs font-bold text-slate-800">Update Outcome</span>
+                            <div className="flex items-center gap-3">
+                              {currentUser.role === 'admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateLeadStage(f.id, undefined, true, 'Cleared by Admin');
+                                    setStageMenuId(null);
+                                    setPendingClearOutcome(null);
+                                    setRnrPickDateOpen(false);
+                                    setClosingReason('');
+                                  }}
+                                  className="text-xs font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                                >
+                                  Force clear
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStageMenuId(null);
+                                  setPendingClearOutcome(null);
+                                  setRnrPickDateOpen(false);
+                                  setClosingReason('');
+                                }}
+                                className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                                aria-label="Close stage updater"
+                              >
+                                ✕
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+
+                          {/* Uniform 2-Column Stage Grid */}
+                          <div className="grid grid-cols-2 gap-1.5">
                             {QUICK_STAGE_OPTIONS.map((opt) => {
-                              const isPending = pendingClearOutcome?.label === opt.label;
+                              const isSelected = pendingClearOutcome?.label === opt.label;
                               return (
                                 <button
                                   key={opt.label}
@@ -971,253 +1037,234 @@ export default function RunoFollowUpView({
                                       onUpdateLeadStage(f.id, opt.disposition, false);
                                       setStageMenuId(null);
                                       setPendingClearOutcome(null);
+                                      setRnrPickDateOpen(false);
                                       setClosingReason('');
                                       return;
                                     }
                                     setPendingClearOutcome(opt);
                                     setClosingReason('');
+                                    setRnrPickDateOpen(false);
+                                    if (opt.supportsRetry) {
+                                      setRnrSubTab('retry');
+                                      initRescheduleDraft(f, true);
+                                    } else {
+                                      setRnrSubTab('stop');
+                                    }
                                   }}
-                                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${isPending ? 'ring-2 ring-blue-500 border-blue-500 ' : ''}${opt.tone}`}
+                                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer text-left ${isSelected
+                                    ? 'border-2 border-[#0B1B3D] bg-[#0B1B3D]/5 font-bold text-[#0B1B3D]'
+                                    : 'border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700'
+                                    }`}
                                 >
-                                  {opt.label}
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dotClass}`} />
+                                  <span className="truncate">{opt.label}</span>
                                 </button>
                               );
                             })}
                           </div>
 
                           {pendingClearOutcome && (
-                            <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2.5">
+                            <div className="space-y-2 pt-1">
                               {pendingClearOutcome.supportsRetry && onRescheduleFollowUp && (
-                                <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-2.5 space-y-2">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[11px] font-extrabold text-blue-900">
-                                      1-Tap Retry Callback (Keeps in Follow-ups)
-                                    </span>
-                                  </div>
+                                <div className="grid grid-cols-2 bg-slate-100 p-0.5 rounded-xl">
+                                  <button
+                                    type="button"
+                                    onClick={() => setRnrSubTab('retry')}
+                                    className={`py-1.5 rounded-lg text-xs cursor-pointer transition-all ${rnrSubTab === 'retry'
+                                      ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                                      : 'text-slate-500 font-semibold hover:text-slate-700'
+                                      }`}
+                                  >
+                                    Retry Later
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRnrSubTab('stop');
+                                      setRnrPickDateOpen(false);
+                                    }}
+                                    className={`py-1.5 rounded-lg text-xs cursor-pointer transition-all ${rnrSubTab === 'stop'
+                                      ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                                      : 'text-slate-500 font-semibold hover:text-slate-700'
+                                      }`}
+                                  >
+                                    Stop Alerts (RNR Pool)
+                                  </button>
+                                </div>
+                              )}
+
+                              {pendingClearOutcome.supportsRetry && rnrSubTab === 'retry' && onRescheduleFollowUp ? (
+                                <div className="space-y-2">
                                   <div className="grid grid-cols-3 gap-1.5">
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const d = new Date();
-                                        d.setHours(d.getHours() + 2);
-                                        const mins = Math.ceil(d.getMinutes() / 15) * 15;
-                                        d.setMinutes(mins, 0, 0);
-                                        const targetDate = toIsoDate(d);
-                                        const targetTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                                        onRescheduleFollowUp(f.id, {
-                                          date: targetDate,
-                                          time: targetTime,
-                                          note: f.note?.includes('RNR') ? f.note : `RNR — retry scheduled (${f.note || 'callback'})`,
-                                        });
-                                        setPendingClearOutcome(null);
-                                        setClosingReason('');
-                                        setStageMenuId(null);
-                                      }}
-                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-blue-100/70 border border-blue-200 text-[10px] sm:text-[11px] font-bold text-blue-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                      onClick={() => scheduleRelativeRetry(f, 'plus2h')}
+                                      className="py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-bold cursor-pointer"
                                     >
-                                      Retry in 2h
+                                      +2 Hours
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => scheduleRelativeRetry(f, 'tomorrow11')}
+                                      className="py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-bold cursor-pointer"
+                                    >
+                                      Tmrw 11 AM
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        const d = new Date();
-                                        d.setDate(d.getDate() + 1);
-                                        const targetDate = toIsoDate(d);
-                                        onRescheduleFollowUp(f.id, {
-                                          date: targetDate,
-                                          time: '11:00',
-                                          note: f.note?.includes('RNR') ? f.note : `RNR — retry tomorrow (${f.note || 'callback'})`,
-                                        });
-                                        setPendingClearOutcome(null);
-                                        setClosingReason('');
-                                        setStageMenuId(null);
+                                        if (!rnrPickDateOpen) initRescheduleDraft(f, true);
+                                        setRnrPickDateOpen((prev) => !prev);
                                       }}
-                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-blue-100/70 border border-blue-200 text-[10px] sm:text-[11px] font-bold text-blue-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                      className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${rnrPickDateOpen
+                                        ? 'bg-[#0B1B3D] text-white'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                        }`}
                                     >
-                                      Tomorrow 11 AM
+                                      Pick Date
                                     </button>
+                                  </div>
+                                  {rnrPickDateOpen &&
+                                    renderFlatDateTimeFields(f, 'Optional note (e.g. RNR retry)...', 'RNR — retry')}
+                                </div>
+                              ) : (
+                                <div className="space-y-2">
+                                  {pendingClearOutcome.quickReasons && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {pendingClearOutcome.quickReasons.map((reasonText) => (
+                                        <button
+                                          key={reasonText}
+                                          type="button"
+                                          onClick={() => setClosingReason(reasonText)}
+                                          className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${closingReason === reasonText
+                                            ? 'bg-blue-600 text-white'
+                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                            }`}
+                                        >
+                                          {reasonText}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <div className="flex gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={closingReason}
+                                      onChange={(e) => setClosingReason(e.target.value)}
+                                      placeholder="Short reason (min 3 chars)..."
+                                      className="flex-1 h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs text-slate-900 outline-none focus:border-blue-500"
+                                    />
                                     <button
                                       type="button"
+                                      disabled={closingReason.trim().length < 3}
                                       onClick={() => {
+                                        onUpdateLeadStage(
+                                          f.id,
+                                          pendingClearOutcome.disposition,
+                                          true,
+                                          closingReason.trim()
+                                        );
                                         setPendingClearOutcome(null);
+                                        setRnrPickDateOpen(false);
                                         setClosingReason('');
                                         setStageMenuId(null);
-                                        openReschedule(f);
                                       }}
-                                      className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] sm:text-[11px] font-bold text-slate-700 text-center whitespace-nowrap truncate cursor-pointer"
+                                      className="px-3.5 h-9 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shrink-0 disabled:opacity-40 cursor-pointer"
                                     >
-                                      Custom Date
+                                      Save &amp; Clear
                                     </button>
                                   </div>
                                 </div>
                               )}
-                              <div className="text-[11px] font-bold text-slate-700">
-                                {pendingClearOutcome.supportsRetry ? (
-                                  <>
-                                    Or <span className="text-rose-700">Move to RNR Pool (No Alarm)</span> — enter reason:
-                                  </>
-                                ) : (
-                                  <>
-                                    Closing as <span className="text-[#0B1B3D]">{pendingClearOutcome.label}</span> — enter a short reason:
-                                  </>
-                                )}
-                              </div>
-                              {pendingClearOutcome.quickReasons && (
-                                <div className="flex flex-wrap gap-1">
-                                  {pendingClearOutcome.quickReasons.map((reasonText) => (
-                                    <button
-                                      key={reasonText}
-                                      type="button"
-                                      onClick={() => setClosingReason(reasonText)}
-                                      className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold cursor-pointer transition-colors ${closingReason === reasonText
-                                        ? 'bg-blue-600 text-white border-blue-600'
-                                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                                        }`}
-                                    >
-                                      {reasonText}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                              <input
-                                type="text"
-                                value={closingReason}
-                                onChange={(e) => setClosingReason(e.target.value)}
-                                placeholder="Why is this follow-up being closed? (min 3 chars)"
-                                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs text-slate-900 outline-none focus:border-blue-500"
-                              />
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPendingClearOutcome(null);
-                                    setClosingReason('');
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                                >
-                                  Back
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={closingReason.trim().length < 3}
-                                  onClick={() => {
-                                    onUpdateLeadStage(
-                                      f.id,
-                                      pendingClearOutcome.disposition,
-                                      true,
-                                      closingReason.trim()
-                                    );
-                                    setPendingClearOutcome(null);
-                                    setClosingReason('');
-                                    setStageMenuId(null);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[11px] font-bold disabled:opacity-45 cursor-pointer"
-                                >
-                                  <Check className="w-3 h-3 text-emerald-400" />
-                                  Save Outcome &amp; Clear
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {currentUser.role === 'admin' && !pendingClearOutcome && (
-                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70">
-                              <span className="text-[10px] text-slate-400">
-                                Employees must select an outcome above to clear.
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onUpdateLeadStage(f.id, undefined, true, 'Cleared by Admin');
-                                  setStageMenuId(null);
-                                }}
-                                className="text-[10px] font-bold text-slate-500 hover:text-rose-600 underline cursor-pointer"
-                              >
-                                Admin Force Clear
-                              </button>
                             </div>
                           )}
                         </div>
                       )}
 
-                      {/* Footer Action Bar */}
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onCallLead) {
-                              onCallLead({ name: f.leadName, phone: f.phone });
-                            } else {
-                              window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
-                            }
-                          }}
-                          className={`h-9 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
-                            ? 'bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200'
-                            : 'bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200'
-                            }`}
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                          Call Now
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const msg = encodeURIComponent(
-                              `Hi ${f.leadName}, following up regarding your ${INDUSTRY_UI.inquiryNoun} at ${BRAND.crmLabel}.`
-                            );
-                            window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
-                          }}
-                          className="h-9 flex items-center justify-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
-                        </button>
-
-                        {onRescheduleFollowUp && (
-                          <button
-                            type="button"
-                            onClick={() => openReschedule(f)}
-                            className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${editingId === f.id
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-                              }`}
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            Reschedule
-                          </button>
-                        )}
-
-                        {onViewHistory && (
-                          <button
-                            type="button"
-                            onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
-                            className="h-9 flex items-center justify-center gap-1.5 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                            title="View 1st, 2nd, 3rd Call History"
-                          >
-                            <History className="w-3.5 h-3.5" />
-                            History
-                          </button>
-                        )}
-
-                        {onUpdateLeadStage && (
+                      {/* Balanced Action Footer (2 Primary + 3 Compact Secondary) */}
+                      <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
-                              setPendingClearOutcome(null);
-                              setClosingReason('');
-                              setStageMenuId((prev) => (prev === f.id ? null : f.id));
+                              if (onCallLead) {
+                                onCallLead({ name: f.leadName, phone: f.phone });
+                              } else {
+                                window.location.href = `tel:${f.phone.replace(/[^\d+]/g, '')}`;
+                              }
                             }}
-                            className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer col-span-2 sm:col-span-1 ${stageMenuId === f.id
-                              ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
-                              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                            className={`h-9 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isOverdue
+                              ? 'bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200'
+                              : 'bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 border border-blue-200/80'
                               }`}
-                            title="Update Lead Stage or Close Follow-up"
                           >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            Outcome
+                            <Phone className="w-3.5 h-3.5" />
+                            Call Now
                           </button>
-                        )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const msg = encodeURIComponent(
+                                `Hi ${f.leadName}, following up regarding your ${INDUSTRY_UI.inquiryNoun} at ${BRAND.crmLabel}.`
+                              );
+                              window.open(`https://wa.me/${f.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+                            }}
+                            className="h-9 flex items-center justify-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-emerald-700 border border-emerald-200/80 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            WhatsApp
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {onRescheduleFollowUp && (
+                            <button
+                              type="button"
+                              onClick={() => openReschedule(f)}
+                              className={`h-8 flex items-center justify-center gap-1 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${editingId === f.id
+                                ? 'bg-blue-600 text-white border-blue-600 font-bold'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/80'
+                                }`}
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                              Reschedule
+                            </button>
+                          )}
+
+                          {onViewHistory && (
+                            <button
+                              type="button"
+                              onClick={() => onViewHistory({ name: f.leadName, phone: f.phone })}
+                              className="h-8 flex items-center justify-center gap-1 rounded-xl border bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                              title="View 1st, 2nd, 3rd Call History"
+                            >
+                              <History className="w-3 h-3" />
+                              History
+                            </button>
+                          )}
+
+                          {onUpdateLeadStage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(null);
+                                setPendingClearOutcome(null);
+                                setRnrPickDateOpen(false);
+                                setClosingReason('');
+                                setStageMenuId((prev) => (prev === f.id ? null : f.id));
+                              }}
+                              className={`h-8 flex items-center justify-center gap-1 rounded-xl border text-xs transition-colors cursor-pointer ${stageMenuId === f.id
+                                ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] font-bold'
+                                : 'bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700 font-semibold'
+                                }`}
+                              title="Update Lead Stage or Close Follow-up"
+                            >
+                              <SlidersHorizontal className="w-3 h-3" />
+                              {stageMenuId === f.id ? 'Outcome ▴' : 'Outcome ▾'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
