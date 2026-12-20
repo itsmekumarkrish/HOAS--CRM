@@ -992,36 +992,19 @@ export default function RunoFollowUpView({
                         <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-slate-800">Update Outcome</span>
-                            <div className="flex items-center gap-3">
-                              {currentUser.role === 'admin' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onUpdateLeadStage(f.id, undefined, true, 'Cleared by Admin');
-                                    setStageMenuId(null);
-                                    setPendingClearOutcome(null);
-                                    setRnrPickDateOpen(false);
-                                    setClosingReason('');
-                                  }}
-                                  className="text-xs font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
-                                >
-                                  Force clear
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setStageMenuId(null);
-                                  setPendingClearOutcome(null);
-                                  setRnrPickDateOpen(false);
-                                  setClosingReason('');
-                                }}
-                                className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
-                                aria-label="Close stage updater"
-                              >
-                                ✕
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStageMenuId(null);
+                                setPendingClearOutcome(null);
+                                setRnrPickDateOpen(false);
+                                setClosingReason('');
+                              }}
+                              className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                              aria-label="Close stage updater"
+                            >
+                              ✕
+                            </button>
                           </div>
 
                           {/* Uniform 2-Column Stage Grid */}
