@@ -336,7 +336,7 @@ export default function RunoDashboard({
 
   const buckets = [
     { key: 'fresh', label: 'Fresh', count: freshCount, color: 'bg-blue-600', text: 'text-blue-700', bg: 'bg-blue-50 border-blue-200' },
-    { key: 'followup', label: 'Follow-up Today', count: scopedLeads.filter((l) => l.disposition === 'follow_up').length, color: 'bg-[#0B1B3D]', text: 'text-[#0B1B3D]', bg: 'bg-slate-100/80 border-slate-300' },
+    { key: 'followup', label: 'Follow-ups', count: allFollowUpItems.length, color: 'bg-[#0B1B3D]', text: 'text-[#0B1B3D]', bg: 'bg-slate-100/80 border-slate-300' },
     { key: 'rnr_busy', label: 'RNR / Busy', count: scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length, color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' },
     { key: 'hot', label: 'Interested', count: scopedLeads.filter((l) => l.disposition === 'interested_hot').length, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
     { key: 'site', label: INDUSTRY_UI.visitPlural, count: scopedLeads.filter((l) => l.disposition === 'site_visit_scheduled').length, color: 'bg-violet-500', text: 'text-violet-700', bg: 'bg-violet-50 border-violet-200' },
@@ -344,7 +344,7 @@ export default function RunoDashboard({
   ];
 
   const rnrBusyCount = scopedLeads.filter((l) => l.disposition === 'rnr' || l.disposition === 'busy').length;
-  const followUpCount = scopedLeads.filter((l) => l.disposition === 'follow_up').length;
+  const followUpCount = allFollowUpItems.length;
   const remainingTargetBucket =
     freshCount > 0 ? 'fresh' : rnrBusyCount > 0 ? 'rnr_busy' : followUpCount > 0 ? 'followup' : 'fresh';
 

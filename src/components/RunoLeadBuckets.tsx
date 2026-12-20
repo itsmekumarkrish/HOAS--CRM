@@ -36,7 +36,10 @@ import BulkLeadUploadModal, {
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import {
   buildCalledPhone10Set,
+  computeFollowUpDateCounts,
+  computeFollowUpItems,
   formatTimeDisplay,
+  getFollowUpDisplayDate,
   LeadBucketKey,
   normalizePhone10,
   resolveLeadBucket,
@@ -81,13 +84,13 @@ const BUCKETS: BucketConfig[] = [
   },
   {
     key: 'followup',
-    label: 'Follow-up Today',
+    label: 'Follow-ups',
     dotClass: 'bg-[#0B1B3D]',
     activeClass: UNIFIED_ACTIVE_CLASS,
     inactiveClass: UNIFIED_INACTIVE_CLASS,
     activeBadge: UNIFIED_ACTIVE_BADGE,
     inactiveBadge: UNIFIED_INACTIVE_BADGE,
-    emptyMsg: 'No follow-ups scheduled for today.',
+    emptyMsg: 'No follow-ups scheduled.',
   },
   {
     key: 'rnr_busy',
@@ -913,24 +916,31 @@ export default function RunoLeadBuckets({
   }, []);
 
   const todayIstIso = toIstIsoDate();
-  const sevenDays = Array.from({ length: 7 }, (_, i) => {
-    const dt = new Date(`${todayIstIso}T12:00:00+05:30`);
-    dt.setDate(dt.getDate() + calendarOffsetDays + i);
-    const iso = toIstIsoDate(dt);
-    const weekday = dt
-      .toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' })
-      .toUpperCase();
-    const dayNum = dt.toLocaleDateString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
+  const sevenDays = useMemo(() => {
+    const startMon = new Date(`${todayIstIso}T12:00:00+05:30`);
+    const dayOfWeek = startMon.getDay(); // 0=Sun..6=Sat
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    startMon.setDate(startMon.getDate() + diffToMon + calendarOffsetDays);
+
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = new Date(startMon);
+      dt.setDate(startMon.getDate() + i);
+      const iso = toIstIsoDate(dt);
+      const weekday = dt
+        .toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' })
+        .toUpperCase();
+      const dayNum = dt.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+      });
+      const monthYear = dt.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        month: 'long',
+        year: 'numeric',
+      });
+      return { iso, weekday, dayNum, monthYear, isToday: iso === todayIstIso };
     });
-    const monthYear = dt.toLocaleDateString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      month: 'long',
-      year: 'numeric',
-    });
-    return { iso, weekday, dayNum, monthYear, isToday: iso === todayIstIso };
-  });
+  }, [todayIstIso, calendarOffsetDays]);
 
   // Validate optional email format
   const validateEmail = (val: string): boolean => {
@@ -994,9 +1004,19 @@ export default function RunoLeadBuckets({
 
   const showAgentFilter = teamUsers.length > 0 || agentOptions.length > 1;
 
+  const allFollowUpItems = useMemo(() => computeFollowUpItems(leads, calls), [leads, calls]);
+
   const activeBucketCountsByAgent = useMemo(() => {
     const map = new Map<string, number>();
     let unassignedCount = 0;
+    if (activeBucket === 'followup') {
+      for (const item of allFollowUpItems) {
+        const key = (item.agent || '').trim().toLowerCase();
+        if (!key) unassignedCount += 1;
+        else map.set(key, (map.get(key) || 0) + 1);
+      }
+      return { map, unassignedCount };
+    }
     for (const l of leads) {
       if (leadBucketMap.get(l.id) !== activeBucket) continue;
       const key = (l.assignedAgent || '').trim().toLowerCase();
@@ -1007,7 +1027,7 @@ export default function RunoLeadBuckets({
       }
     }
     return { map, unassignedCount };
-  }, [leads, leadBucketMap, activeBucket]);
+  }, [leads, leadBucketMap, activeBucket, allFollowUpItems]);
 
   const agentScopedLeads = useMemo(() => {
     if (agentFilter === 'all') return leads;
@@ -1018,49 +1038,79 @@ export default function RunoLeadBuckets({
     return leads.filter((l) => (l.assignedAgent || '').trim().toLowerCase() === target);
   }, [leads, agentFilter]);
 
+  const agentFollowUpItems = useMemo(
+    () => computeFollowUpItems(agentScopedLeads, calls),
+    [agentScopedLeads, calls]
+  );
+
   // Count per bucket (scoped to selected Agent Name filter)
   const bucketCounts = useMemo(() => {
     const acc = {} as Record<BucketKey, number>;
     for (const b of BUCKETS) acc[b.key] = 0;
     for (const l of agentScopedLeads) {
       const b = leadBucketMap.get(l.id);
-      if (b) acc[b] = (acc[b] || 0) + 1;
+      if (b && b !== 'followup') acc[b] = (acc[b] || 0) + 1;
     }
+    acc.followup = agentFollowUpItems.length;
     return acc;
-  }, [agentScopedLeads, leadBucketMap]);
+  }, [agentScopedLeads, leadBucketMap, agentFollowUpItems]);
 
   const visibleBuckets = BUCKETS.filter(
     (b) => b.key !== 'unstaged' || (bucketCounts.unstaged ?? 0) > 0
   );
 
-  const followUpCountByDate = useMemo(() => {
-    const acc: Record<string, number> = {};
-    for (const l of agentScopedLeads) {
-      if (leadBucketMap.get(l.id) !== 'followup') continue;
-      const d = l.nextFollowUp?.date;
-      if (d) acc[d] = (acc[d] || 0) + 1;
-    }
-    return acc;
-  }, [agentScopedLeads, leadBucketMap]);
+  const followUpCountByDate = useMemo(
+    () => computeFollowUpDateCounts(agentFollowUpItems, todayIstIso),
+    [agentFollowUpItems, todayIstIso]
+  );
+
+  const leadById = useMemo(() => {
+    const map = new Map<string, Lead>();
+    for (const l of agentScopedLeads) map.set(l.id, l);
+    return map;
+  }, [agentScopedLeads]);
 
   const filteredLeads = useMemo(() => {
     const q = searchQuery.toLowerCase();
+    if (activeBucket === 'followup') {
+      return agentFollowUpItems
+        .filter((item) => {
+          if (
+            followUpDateFilter !== 'all' &&
+            getFollowUpDisplayDate(item, todayIstIso) !== followUpDateFilter
+          ) {
+            return false;
+          }
+          if (q) {
+            const matchesText =
+              item.leadName.toLowerCase().includes(q) ||
+              item.phone.includes(searchQuery) ||
+              item.note.toLowerCase().includes(q);
+            if (!matchesText) return false;
+          }
+          return true;
+        })
+        .map((item) => leadById.get(item.id))
+        .filter((l): l is Lead => Boolean(l));
+    }
     return agentScopedLeads.filter((l) => {
       const bucket = leadBucketMap.get(l.id);
       if (bucket !== activeBucket) return false;
       if (q && !l.name.toLowerCase().includes(q) && !l.phone.includes(searchQuery)) {
         return false;
       }
-      if (
-        activeBucket === 'followup' &&
-        followUpDateFilter !== 'all' &&
-        l.nextFollowUp?.date !== followUpDateFilter
-      ) {
-        return false;
-      }
       return true;
     });
-  }, [agentScopedLeads, leadBucketMap, activeBucket, searchQuery, followUpDateFilter]);
+  }, [
+    agentScopedLeads,
+    leadBucketMap,
+    activeBucket,
+    searchQuery,
+    followUpDateFilter,
+    agentFollowUpItems,
+    todayIstIso,
+    leadById,
+  ]);
 
   useEffect(() => {
     setVisibleCount(50);

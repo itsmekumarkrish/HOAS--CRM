@@ -28,8 +28,10 @@ import TrustScoreBar from '@/components/TrustScoreBar';
 import { CallLog, CRMUser, Lead, RunoDisposition } from '@/types/crm';
 import { getScopedUsersForActor, matchesScopedUser } from '@/lib/permissions';
 import {
+  computeFollowUpDateCounts,
   computeFollowUpItems,
   FollowUpAlertItem,
+  getFollowUpDisplayDate,
   parseTimeTo24h,
   toIsoDate,
 } from '@/lib/followUps';
@@ -378,15 +380,11 @@ export default function RunoFollowUpView({
     });
   }, [roleScopedFollowUps, selectedAgent, searchQuery]);
 
-  // Count follow-ups per date, matching how Today merges prior-day overdue alerts
-  const countByDate = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const f of scopedFollowUps) {
-      const displayDate = f.status === 'overdue' && f.date < todayStr ? todayStr : f.date;
-      map[displayDate] = (map[displayDate] || 0) + 1;
-    }
-    return map;
-  }, [scopedFollowUps, todayStr]);
+  // Count follow-ups per date using shared helper so Follow-ups tab & Leads calendar match
+  const countByDate = useMemo(
+    () => computeFollowUpDateCounts(scopedFollowUps, todayStr),
+    [scopedFollowUps, todayStr]
+  );
 
   const summaryCounts = useMemo(() => {
     let overdue = 0;
@@ -491,9 +489,7 @@ export default function RunoFollowUpView({
     return scopedFollowUps
       .filter(
         (f) =>
-          isSearching ||
-          f.date === selectedDate ||
-          (selectedDate === todayStr && f.status === 'overdue' && f.date < todayStr)
+          isSearching || getFollowUpDisplayDate(f, todayStr) === selectedDate
       )
       .sort((a, b) => {
         if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];

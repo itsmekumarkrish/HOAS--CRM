@@ -132,6 +132,31 @@ function formatOverdueDuration(diffMinutes: number): string {
 }
 
 /**
+ * Normalizes a follow-up item's display date so prior-day overdue items roll into Today.
+ */
+export function getFollowUpDisplayDate(
+  item: Pick<FollowUpAlertItem, 'date' | 'status'>,
+  todayStr: string
+): string {
+  return item.status === 'overdue' && item.date < todayStr ? todayStr : item.date;
+}
+
+/**
+ * Shared calendar day-count builder used by both the Follow-ups tab and the Leads Follow-ups calendar.
+ */
+export function computeFollowUpDateCounts(
+  items: Pick<FollowUpAlertItem, 'date' | 'status'>[],
+  todayStr: string
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const item of items) {
+    const displayDate = getFollowUpDisplayDate(item, todayStr);
+    map[displayDate] = (map[displayDate] || 0) + 1;
+  }
+  return map;
+}
+
+/**
  * Computes live follow-up items and checks `calls` to detect whether an overdue
  * follow-up still has NO synced callback after its scheduled time.
  */
