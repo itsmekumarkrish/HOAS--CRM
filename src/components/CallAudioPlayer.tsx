@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Play, Pause, Download, VolumeX } from 'lucide-react';
+import { Play, Pause, Download, VolumeX, Loader2 } from 'lucide-react';
 
 interface CallAudioPlayerProps {
   recordingUrl?: string;
@@ -34,6 +34,19 @@ function isPresignedB2UrlStillValid(rawUrl: string): boolean {
   }
 }
 
+function resolveDownloadFileName(rawFileName: string, sourceUrl?: string): string {
+  const cleanName = (rawFileName || 'Call_Recording.m4a').trim() || 'Call_Recording.m4a';
+  if (!sourceUrl) return cleanName;
+  const cleanPath = sourceUrl.split('?')[0].split('#')[0];
+  const match = cleanPath.match(/\.(m4a|mp3|wav|ogg|webm|aac|3gp)$/i);
+  if (!match) return cleanName;
+  const actualExt = match[1].toLowerCase();
+  if (/\.[a-z0-9]{2,5}$/i.test(cleanName)) {
+    return cleanName.replace(/\.[a-z0-9]{2,5}$/i, `.${actualExt}`);
+  }
+  return `${cleanName}.${actualExt}`;
+}
+
 export default function CallAudioPlayer({
   recordingUrl,
   durationSeconds = 0,
@@ -41,6 +54,7 @@ export default function CallAudioPlayer({
   compact = false,
 }: CallAudioPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [audioError, setAudioError] = useState(false);
   const [activeUrl, setActiveUrl] = useState<string | undefined>(recordingUrl);
   const [retriedSign, setRetriedSign] = useState(false);
@@ -136,35 +150,98 @@ export default function CallAudioPlayer({
     setPlaybackRate(speeds[nextIdx]);
   };
 
+  const triggerBrowserAnchorDownload = (url: string, targetName: string, includeDownloadAttr: boolean) => {
+    const element = document.createElement('a');
+    element.href = url;
+    if (includeDownloadAttr) {
+      element.download = targetName;
+    }
+    element.rel = 'noopener noreferrer';
+    element.style.display = 'none';
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+  };
+
   const handleDownload = async () => {
-    if (!isPlayableAudio || !activeUrl) return;
+    if (!isPlayableAudio || !activeUrl || isDownloading) return;
+    setIsDownloading(true);
+    const targetName = resolveDownloadFileName(fileName, activeUrl);
+
     try {
-      const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
-      const res = await fetch(targetUrl);
-      if (res.ok) {
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const element = document.createElement('a');
-        element.href = blobUrl;
-        element.download = fileName;
-        document.body.appendChild(element);
-        element.click();
-        document.body.removeChild(element);
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+      const win = window as Window & {
+        HoasAndroidBridge?: {
+          downloadFile?: (url: string, name: string) => void;
+          isAndroidApp?: () => boolean;
+        };
+      };
+      const isAndroidWebView =
+        Boolean(win.HoasAndroidBridge?.isAndroidApp?.()) ||
+        (typeof navigator !== 'undefined' && navigator.userAgent.includes('HoasAndroidApp'));
+
+      // Local blob/data URLs (newly recorded/attached audio before cloud upload)
+      if (activeUrl.startsWith('blob:') || activeUrl.startsWith('data:')) {
+        triggerBrowserAnchorDownload(activeUrl, targetName, true);
         return;
       }
-    } catch {
-      // fallback below
+
+      // Resolve a fresh Content-Disposition: attachment URL from /api/recordings/play
+      let attachmentUrl = '';
+      if (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')) {
+        try {
+          const signRes = await fetch(
+            `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(targetName)}&mode=json`,
+            { cache: 'no-store' }
+          );
+          if (signRes.ok) {
+            const signData = (await signRes.json()) as { url?: string };
+            if (signData?.url) {
+              attachmentUrl = signData.url;
+            }
+          }
+        } catch {
+          // Fall back to direct play redirect below
+        }
+      }
+
+      const finalDownloadUrl =
+        attachmentUrl ||
+        (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')
+          ? `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(targetName)}`
+          : activeUrl);
+
+      // Android APK v1.8.4+: use native DownloadManager directly into Phone/Downloads
+      if (win.HoasAndroidBridge?.downloadFile && /^https?:\/\//i.test(finalDownloadUrl)) {
+        win.HoasAndroidBridge.downloadFile(finalDownloadUrl, targetName);
+        return;
+      }
+
+      // Existing Android APK (<= v1.8.3): omit `download` attribute on external B2 signed URL so
+      // WebView.shouldOverrideUrlLoading hands off to Intent.ACTION_VIEW for system download.
+      if (isAndroidWebView) {
+        triggerBrowserAnchorDownload(finalDownloadUrl, targetName, false);
+        return;
+      }
+
+      // Desktop & mobile browsers: try Blob download when CORS permits (ensures filename & no navigation),
+      // then fall back to direct anchor click on the signed attachment URL (avoids popup blockers).
+      try {
+        const res = await fetch(finalDownloadUrl, { cache: 'no-store' });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          triggerBrowserAnchorDownload(blobUrl, targetName, true);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+          return;
+        }
+      } catch {
+        // Fall through to direct anchor click
+      }
+
+      triggerBrowserAnchorDownload(finalDownloadUrl, targetName, true);
+    } finally {
+      setIsDownloading(false);
     }
-    if (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')) {
-      window.open(
-        `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(fileName)}`,
-        '_blank',
-        'noopener,noreferrer'
-      );
-      return;
-    }
-    window.open(activeUrl, '_blank', 'noopener,noreferrer');
   };
 
   const formatSeconds = (sec: number) => {
@@ -294,10 +371,15 @@ export default function CallAudioPlayer({
       <button
         type="button"
         onClick={handleDownload}
-        title={`Download ${fileName}`}
-        className="p-1.5 rounded-lg hover:bg-white text-slate-500 hover:text-blue-600 shrink-0 transition-colors cursor-pointer"
+        disabled={isDownloading}
+        title={`Download ${resolveDownloadFileName(fileName, activeUrl)}`}
+        className="p-1.5 rounded-lg hover:bg-white text-slate-500 hover:text-blue-600 disabled:opacity-50 shrink-0 transition-colors cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5" />
+        {isDownloading ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+        ) : (
+          <Download className="w-3.5 h-3.5" />
+        )}
       </button>
     </div>
   );

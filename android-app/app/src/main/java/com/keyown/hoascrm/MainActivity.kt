@@ -2,6 +2,7 @@ package com.keyown.hoascrm
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,10 +13,14 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -23,6 +28,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -40,8 +46,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var isPageLoaded = false
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingAudioPermissionRequest: PermissionRequest? = null
     private var pendingShopPhotoFile: File? = null
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val req = pendingAudioPermissionRequest
+        pendingAudioPermissionRequest = null
+        if (req != null) {
+            if (granted) {
+                req.grant(req.resources)
+            } else {
+                req.deny()
+            }
+        }
+    }
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -83,6 +104,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            enqueueAndroidDownload(
+                url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                userAgent = userAgent
+            )
+        }
         callback.onReceiveValue(uris)
     }
 
@@ -102,6 +132,15 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            enqueueAndroidDownload(
+                url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                userAgent = userAgent
+            )
         }
     }
 
@@ -194,6 +233,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (!wantsAudio) {
+                    request.deny()
+                    return
+                }
+                if (ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    request.grant(request.resources)
+                } else {
+                    pendingAudioPermissionRequest?.deny()
+                    pendingAudioPermissionRequest = request
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -244,6 +303,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            enqueueAndroidDownload(
+                url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                userAgent = userAgent
+            )
         }
 
         val filter = IntentFilter(RecordingSyncWorker.ACTION_CALL_SYNCED)
@@ -338,6 +406,15 @@ class MainActivity : AppCompatActivity() {
                     prefs.clearPendingPostCallJson()
                 }
             }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            enqueueAndroidDownload(
+                url = url,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                userAgent = userAgent
+            )
         }
     }
 
@@ -592,6 +669,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun downloadFile(url: String, fileName: String) {
+            runOnUiThread {
+                enqueueAndroidDownload(
+                    url = url,
+                    explicitFileName = fileName,
+                    contentDisposition = null,
+                    mimeType = null,
+                    userAgent = webView.settings.userAgentString
+                )
+            }
+        }
+
+        @JavascriptInterface
         fun dialNumber(phone: String) {
             val clean = phone.replace(Regex("[^0-9+]"), "")
             if (clean.isBlank()) return
@@ -602,6 +692,54 @@ class MainActivity : AppCompatActivity() {
                 context.startActivity(intent)
             } catch (_: Exception) {
                 // Ignore when no dialer app exists
+            }
+        }
+    }
+
+    private fun enqueueAndroidDownload(
+        url: String?,
+        explicitFileName: String? = null,
+        contentDisposition: String? = null,
+        mimeType: String? = null,
+        userAgent: String? = null
+    ) {
+        val rawUrl = url?.trim() ?: return
+        if (!rawUrl.startsWith("http://", ignoreCase = true) &&
+            !rawUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            Toast.makeText(this, "Unsupported download link.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val guessed = URLUtil.guessFileName(rawUrl, contentDisposition, mimeType)
+            val cleanName = (explicitFileName?.trim()?.takeIf { it.isNotEmpty() } ?: guessed)
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val request = DownloadManager.Request(Uri.parse(rawUrl)).apply {
+                setTitle(cleanName)
+                setDescription("Downloading $cleanName")
+                if (!mimeType.isNullOrBlank()) {
+                    setMimeType(mimeType)
+                }
+                val cookies = CookieManager.getInstance().getCookie(rawUrl)
+                if (!cookies.isNullOrBlank()) {
+                    addRequestHeader("Cookie", cookies)
+                }
+                if (!userAgent.isNullOrBlank()) {
+                    addRequestHeader("User-Agent", userAgent)
+                }
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanName)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+            }
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            dm.enqueue(request)
+            Toast.makeText(this, "Downloading $cleanName...", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Unable to start download.", Toast.LENGTH_SHORT).show()
             }
         }
     }
