@@ -526,7 +526,7 @@ export default function LiveFieldTeamView({
             <div className="flex flex-wrap items-center gap-2">
               <Navigation className="w-5 h-5 text-emerald-300" />
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
-                Live Field Tracking &amp; Shop Visit Proofs
+                Live Field Tracking &amp; Field Visit Proofs
               </h2>
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -534,7 +534,7 @@ export default function LiveFieldTeamView({
               </span>
             </div>
             <p className="text-xs text-blue-200 mt-1">
-              Toggle GPS per employee (Always Field / Smart Auto / OFF) &amp; verify camera-only restaurant/shop selfies
+              Toggle GPS per employee (Always Field / Smart Auto / OFF) &amp; verify camera-only field visit selfies
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -830,14 +830,14 @@ export default function LiveFieldTeamView({
         </div>
       </div>
 
-      {/* Live Restaurant / Shop Selfie Verification Feed */}
+      {/* Live Field Visit Selfie Verification Feed */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Camera className="w-4 h-4 text-violet-600" />
             <div>
               <h3 className="text-sm font-extrabold text-slate-900">
-                Restaurant / Shop Visit Selfies (Server-Verified)
+                Field Visit Selfies (Server-Verified)
               </h3>
               <p className="text-[11px] text-slate-500">
                 Captured via live camera only with real GPS lock &amp; authoritative server IST time
@@ -848,7 +848,7 @@ export default function LiveFieldTeamView({
 
         {proofs.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
-            No shop visit selfies logged yet. Field reps can tap <strong>Log Shop Visit</strong> from their CRM Home screen.
+            No field visit selfies logged yet. Field reps can tap <strong>Field Visit</strong> from their CRM Home screen.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

@@ -942,7 +942,7 @@ export default function RunoDashboard({
               </div>
             </div>
 
-            {/* Start Calling + Shop Visit Equal 2-Column CTA */}
+            {/* Start Calling + Field Visit Equal 2-Column CTA */}
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 relative z-10">
               <button
                 type="button"
@@ -959,10 +959,10 @@ export default function RunoDashboard({
                   type="button"
                   onClick={onOpenShopVisit}
                   className="h-10 bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-lg cursor-pointer"
-                  title="Log live camera shop / restaurant visit"
+                  title="Log live camera field visit"
                 >
                   <Camera className="w-3.5 h-3.5 shrink-0" />
-                  <span>Shop Visit</span>
+                  <span>Field Visit</span>
                 </button>
               )}
             </div>
@@ -1346,7 +1346,7 @@ export default function RunoDashboard({
                     className="bg-violet-500 hover:bg-violet-400 active:bg-violet-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    Shop Visit
+                    Field Visit
                   </button>
                 ) : (
                   <button

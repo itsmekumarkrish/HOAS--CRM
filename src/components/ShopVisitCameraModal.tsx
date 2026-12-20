@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
+import { IS_SOFTWARE_SALES } from '@/lib/tenantConfig';
 import { RunoDisposition, ShopVisitProof } from '@/types/crm';
 
 interface CapturedShopProofNative {
@@ -178,11 +179,11 @@ export default function ShopVisitCameraModal({
     e.preventDefault();
     setErrorMsg(null);
     if (!shopName.trim()) {
-      setErrorMsg('Enter Restaurant / Shop Name.');
+      setErrorMsg('Enter Site / Client / Place Name.');
       return;
     }
     if (!photoFile) {
-      setErrorMsg('Please capture a live selfie standing in front of the restaurant/shop.');
+      setErrorMsg('Please capture a live selfie at the visit location.');
       return;
     }
     if (!gpsCoords) {
@@ -235,9 +236,9 @@ export default function ShopVisitCameraModal({
               <Camera className="w-4 h-4 text-violet-300" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-extrabold text-sm truncate">Log Restaurant / Shop Visit</h3>
+              <h3 className="font-extrabold text-sm truncate">Log Field Visit</h3>
               <p className="text-[11px] text-blue-200 truncate">
-                Live selfie with shop board + GPS &amp; server timestamp
+                Live selfie at visit location + GPS &amp; server timestamp
               </p>
             </div>
           </div>
@@ -324,12 +325,16 @@ export default function ShopVisitCameraModal({
 
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">
-              Restaurant / Shop Name *
+              {IS_SOFTWARE_SALES ? 'Client / Place Name *' : 'Site / Client / Place Name *'}
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Spicy Tadka Restaurant"
+              placeholder={
+                IS_SOFTWARE_SALES
+                  ? 'e.g. Spicy Tadka Restaurant / Client Office'
+                  : 'e.g. Green Valley Villa / Client Site'
+              }
               value={shopName}
               onChange={(e) => setShopName(e.target.value)}
               className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500"
