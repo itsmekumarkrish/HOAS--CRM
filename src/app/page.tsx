@@ -2336,6 +2336,74 @@ export default function HomePage() {
     showToast(`Follow-up rescheduled to ${nextFollowUp.date} at ${formatTimeDisplay(nextFollowUp.time)}.`);
   };
 
+  const handleBulkRescheduleFollowUps = (
+    updates: { leadId: string; nextFollowUp: { date: string; time: string; note: string } }[],
+    targetLabel: string
+  ) => {
+    if (!updates.length) return;
+    const byId = new Map(updates.map((u) => [u.leadId, u.nextFollowUp]));
+    setLeads((prev) => {
+      const next = prev.map((l) => {
+        const nextFollowUp = byId.get(l.id);
+        return nextFollowUp ? { ...l, nextFollowUp } : l;
+      });
+      try {
+        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    void Promise.allSettled(
+      updates.map((u) =>
+        apiSyncJson('/api/leads', 'PATCH', { id: u.leadId, nextFollowUp: u.nextFollowUp })
+      )
+    );
+    showToast(`Moved ${updates.length} missed follow-up${updates.length === 1 ? '' : 's'} to ${targetLabel}.`);
+  };
+
+  const handleUpdateFollowUpStage = (
+    leadId: string,
+    disposition?: RunoDisposition,
+    clearFollowUp = false
+  ) => {
+    const targetLead = leads.find((l) => l.id === leadId);
+    const shouldAutoVerifyTrust =
+      disposition === 'closed_won' && (!targetLead?.trustScore || targetLead.trustScore === 0);
+    setLeads((prev) => {
+      const next = prev.map((l) => {
+        if (l.id !== leadId) return l;
+        return {
+          ...l,
+          ...(disposition ? { disposition } : {}),
+          ...(clearFollowUp ? { nextFollowUp: undefined } : {}),
+          ...(shouldAutoVerifyTrust ? { trustScore: 100 } : {}),
+        };
+      });
+      try {
+        localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    apiSyncJson('/api/leads', 'PATCH', {
+      id: leadId,
+      ...(disposition ? { disposition } : {}),
+      ...(clearFollowUp ? { nextFollowUp: null } : {}),
+      ...(shouldAutoVerifyTrust ? { trustScore: 100 } : {}),
+    });
+    if (clearFollowUp && !disposition) {
+      showToast('Follow-up reminder cleared.');
+    } else if (disposition === 'closed_won') {
+      showToast('Marked Paid / Closed (100% Verified).');
+    } else if (disposition === 'not_interested' || disposition === 'budget_mismatch') {
+      showToast('Lead updated & removed from active follow-ups.');
+    } else {
+      showToast('Follow-up stage updated & synced.');
+    }
+  };
+
   const handleStartSimCall = (target: { name?: string; phone: string }) => {
     const cleanTel = target.phone.replace(/[^\d+]/g, '');
     setAgentStatus('calling');
@@ -3010,6 +3078,8 @@ export default function HomePage() {
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
             onRescheduleFollowUp={handleRescheduleFollowUp}
+            onBulkRescheduleFollowUps={handleBulkRescheduleFollowUps}
+            onUpdateLeadStage={handleUpdateFollowUpStage}
           />
         )}
         {activeTab === 'attendance' && (

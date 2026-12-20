@@ -19,9 +19,13 @@ import {
   Check,
   X,
   User,
+  Search,
+  SlidersHorizontal,
+  ArrowRightCircle,
+  CheckCheck,
 } from 'lucide-react';
 import TrustScoreBar from '@/components/TrustScoreBar';
-import { CallLog, CRMUser, Lead } from '@/types/crm';
+import { CallLog, CRMUser, Lead, RunoDisposition } from '@/types/crm';
 import { getScopedUsersForActor, matchesScopedUser } from '@/lib/permissions';
 import {
   computeFollowUpItems,
@@ -44,7 +48,56 @@ interface RunoFollowUpViewProps {
     leadId: string,
     nextFollowUp: { date: string; time: string; note: string }
   ) => void;
+  onBulkRescheduleFollowUps?: (
+    updates: { leadId: string; nextFollowUp: { date: string; time: string; note: string } }[],
+    targetLabel: string
+  ) => void;
+  onUpdateLeadStage?: (
+    leadId: string,
+    disposition?: RunoDisposition,
+    clearFollowUp?: boolean
+  ) => void;
 }
+
+const QUICK_STAGE_OPTIONS: {
+  label: string;
+  disposition?: RunoDisposition;
+  clearFollowUp?: boolean;
+  tone: string;
+}[] = [
+  {
+    label: 'Interested / Hot',
+    disposition: 'interested_hot',
+    tone: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200',
+  },
+  {
+    label: 'Visit Booked',
+    disposition: 'site_visit_scheduled',
+    tone: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border-violet-200',
+  },
+  {
+    label: 'RNR / Busy',
+    disposition: 'rnr',
+    tone: 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
+  },
+  {
+    label: 'Not Interested',
+    disposition: 'not_interested',
+    clearFollowUp: true,
+    tone: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200',
+  },
+  {
+    label: 'Paid / Closed',
+    disposition: 'closed_won',
+    clearFollowUp: true,
+    tone: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200',
+  },
+  {
+    label: 'Clear Reminder',
+    clearFollowUp: true,
+    tone: 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200',
+  },
+];
 
 export default function RunoFollowUpView({
   currentUser,
@@ -55,6 +108,8 @@ export default function RunoFollowUpView({
   onCallLead,
   onViewHistory,
   onRescheduleFollowUp,
+  onBulkRescheduleFollowUps,
+  onUpdateLeadStage,
 }: RunoFollowUpViewProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const todayStr = useMemo(() => toIsoDate(new Date(nowMs)), [nowMs]);
@@ -62,6 +117,10 @@ export default function RunoFollowUpView({
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [statusFilter, setStatusFilter] = useState<'all' | 'overdue' | 'upcoming' | 'completed'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedAgent, setSelectedAgent] = useState<string>('all');
+  const [pendingBulkMode, setPendingBulkMode] = useState<'today2h' | 'tomorrow11' | null>(null);
+  const [stageMenuId, setStageMenuId] = useState<string | null>(null);
   const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>('');
@@ -260,11 +319,37 @@ export default function RunoFollowUpView({
     return computeFollowUpItems(leads, calls, nowMs);
   }, [leads, calls, nowMs]);
 
-  const scopedFollowUps = useMemo(() => {
+  const roleScopedFollowUps = useMemo(() => {
     if (currentUser.role === 'admin') return dynamicFollowUps;
     const allowedUsers = getScopedUsersForActor(currentUser, users, 'manageTeamLeads');
     return dynamicFollowUps.filter((f) => matchesScopedUser(allowedUsers, null, f.agent));
   }, [currentUser, users, dynamicFollowUps]);
+
+  const agentOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of roleScopedFollowUps) {
+      const name = (f.agent || '').trim();
+      if (!name) continue;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [roleScopedFollowUps]);
+
+  const scopedFollowUps = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return roleScopedFollowUps.filter((f) => {
+      if (selectedAgent !== 'all' && f.agent.trim().toLowerCase() !== selectedAgent.toLowerCase()) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        f.leadName.toLowerCase().includes(q) ||
+        f.phone.toLowerCase().includes(q) ||
+        f.note.toLowerCase().includes(q) ||
+        f.agent.toLowerCase().includes(q)
+      );
+    });
+  }, [roleScopedFollowUps, selectedAgent, searchQuery]);
 
   // Count follow-ups per date, matching how Today merges prior-day overdue alerts
   const countByDate = useMemo(() => {
@@ -372,11 +457,14 @@ export default function RunoFollowUpView({
     });
   }, [selectedDate]);
 
+  const isSearching = searchQuery.trim().length > 0;
+
   const followUpsForDate = useMemo(() => {
     const rank = { overdue: 0, upcoming: 1, completed: 2 } as const;
     return scopedFollowUps
       .filter(
         (f) =>
+          isSearching ||
           f.date === selectedDate ||
           (selectedDate === todayStr && f.status === 'overdue' && f.date < todayStr)
       )
@@ -384,12 +472,51 @@ export default function RunoFollowUpView({
         if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
         return a.scheduledAtMs - b.scheduledAtMs;
       });
-  }, [scopedFollowUps, selectedDate, todayStr]);
+  }, [scopedFollowUps, selectedDate, todayStr, isSearching]);
 
-  const overdueForDateCount = useMemo(
-    () => followUpsForDate.filter((f) => f.status === 'overdue').length,
+  const overdueForDateItems = useMemo(
+    () => followUpsForDate.filter((f) => f.status === 'overdue'),
     [followUpsForDate]
   );
+  const overdueForDateCount = overdueForDateItems.length;
+
+  const handleConfirmBulkReschedule = () => {
+    if (!pendingBulkMode || !onBulkRescheduleFollowUps || overdueForDateItems.length === 0) {
+      setPendingBulkMode(null);
+      return;
+    }
+    const target = new Date();
+    let targetDate = todayStr;
+    let targetTime = '11:00';
+    let targetLabel = 'Tomorrow 11:00 AM';
+
+    if (pendingBulkMode === 'today2h') {
+      target.setHours(target.getHours() + 2);
+      const mins = Math.ceil(target.getMinutes() / 15) * 15;
+      target.setMinutes(mins, 0, 0);
+      targetDate = toIsoDate(target);
+      targetTime = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+      targetLabel = `Today at ${targetTime}`;
+    } else {
+      target.setDate(target.getDate() + 1);
+      targetDate = toIsoDate(target);
+      targetTime = '11:00';
+      targetLabel = `Tomorrow (${targetDate}) 11:00 AM`;
+    }
+
+    onBulkRescheduleFollowUps(
+      overdueForDateItems.map((item) => ({
+        leadId: item.id,
+        nextFollowUp: {
+          date: targetDate,
+          time: targetTime,
+          note: item.note || 'Follow-up call',
+        },
+      })),
+      targetLabel
+    );
+    setPendingBulkMode(null);
+  };
 
   const dateStatusCounts = useMemo(() => {
     let overdue = 0;
@@ -628,11 +755,55 @@ export default function RunoFollowUpView({
 
         {/* ── Right Column (Desktop): Follow-up Schedule List ── */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-3.5">
+          {/* ── Search + Agent Filter Toolbar ── */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3 flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search follow-ups by name, phone, or note (all dates)..."
+                className="w-full h-9 pl-8 pr-8 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {agentOptions.length > 1 && (
+              <select
+                value={selectedAgent}
+                onChange={(e) => setSelectedAgent(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-bold text-slate-700 outline-none focus:border-blue-500 cursor-pointer sm:w-52 shrink-0"
+                aria-label="Filter follow-ups by agent"
+              >
+                <option value="all">All Agents ({roleScopedFollowUps.length})</option>
+                {agentOptions.map(([agentName, cnt]) => (
+                  <option key={agentName} value={agentName}>
+                    {agentName} ({cnt})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
           {/* ── Section Heading + Status Filter Bar ── */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-extrabold text-slate-900">
-                {selectedDate === todayStr ? "Today's Schedule" : selectedDateDisplay}
+                {isSearching
+                  ? 'Matching Follow-ups (All Dates)'
+                  : selectedDate === todayStr
+                    ? "Today's Schedule"
+                    : selectedDateDisplay}
               </h3>
               <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
                 {followUpsForDate.length}
@@ -671,6 +842,56 @@ export default function RunoFollowUpView({
               })}
             </div>
           </div>
+
+          {/* ── Bulk Reschedule Missed Banner ── */}
+          {overdueForDateCount > 0 && onBulkRescheduleFollowUps && (
+            <div className="bg-rose-50/80 border border-rose-200/90 rounded-2xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
+                <ArrowRightCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>
+                  {pendingBulkMode
+                    ? `Move ${overdueForDateCount} missed follow-up${overdueForDateCount === 1 ? '' : 's'} to ${pendingBulkMode === 'today2h' ? 'Today (+2h)' : 'Tomorrow 11 AM'}?`
+                    : `${overdueForDateCount} missed follow-up${overdueForDateCount === 1 ? '' : 's'} in this view`}
+                </span>
+              </div>
+              {pendingBulkMode ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleConfirmBulkReschedule}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    Confirm Move
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingBulkMode(null)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setPendingBulkMode('today2h')}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
+                  >
+                    Move All → Today (+2h)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingBulkMode('tomorrow11')}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
+                  >
+                    Move All → Tomorrow 11 AM
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ── Follow-up Cards ── */}
           {filteredFollowUps.length === 0 ? (
@@ -750,13 +971,19 @@ export default function RunoFollowUpView({
                             )}
                           </div>
 
-                          {/* Metadata Row: Phone + Assigned Agent + Trust Score */}
+                          {/* Metadata Row: Phone + Assigned Agent + Date (when searching/overdue) + Trust Score */}
                           <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
                             <span className="font-mono font-medium text-slate-600">{f.phone}</span>
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
                               <User className="w-3 h-3 text-slate-400" />
                               {f.agent.split(' ')[0]}
                             </span>
+                            {(isSearching || f.date !== selectedDate) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                                <Calendar className="w-3 h-3 text-slate-400" />
+                                {f.date}
+                              </span>
+                            )}
                             <TrustScoreBar score={f.trustScore} compact />
                           </div>
                         </div>
@@ -783,8 +1010,43 @@ export default function RunoFollowUpView({
                       {/* Inline Reschedule Panel */}
                       {renderReschedulePanel(f)}
 
+                      {/* Quick Stage / Close Panel */}
+                      {stageMenuId === f.id && onUpdateLeadStage && (
+                        <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800">
+                              <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
+                              Quick Update Stage / Outcome
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setStageMenuId(null)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
+                              aria-label="Close stage updater"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {QUICK_STAGE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.label}
+                                type="button"
+                                onClick={() => {
+                                  onUpdateLeadStage(f.id, opt.disposition, opt.clearFollowUp);
+                                  setStageMenuId(null);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${opt.tone}`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Footer Action Bar */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-0.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -840,6 +1102,23 @@ export default function RunoFollowUpView({
                           >
                             <History className="w-3.5 h-3.5" />
                             History
+                          </button>
+                        )}
+
+                        {onUpdateLeadStage && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setStageMenuId((prev) => (prev === f.id ? null : f.id))
+                            }
+                            className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer col-span-2 sm:col-span-1 ${stageMenuId === f.id
+                              ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                              }`}
+                            title="Update Lead Stage or Close Follow-up"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            Outcome
                           </button>
                         )}
                       </div>
