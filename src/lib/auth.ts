@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow } from '@/lib/db';
 import { hashPassword, verifyPassword } from '@/lib/password';
+import { APK_VERIFIED_COOKIE, isOfficialAndroidUserAgent } from '@/lib/apkAuthEdge';
+import { getExpectedAppClientKey, isEnforceApkOnly } from '@/lib/tenantConfig';
 import { CRMUser, UserRole } from '@/types/crm';
 
 export { hashPassword, verifyPassword };
@@ -13,12 +15,64 @@ function getAuthSecret(): string {
   const secret =
     process.env.AUTH_SECRET ||
     process.env.VAPID_PRIVATE_KEY ||
+    process.env.SUPABASE_DB_URL ||
     process.env.DATABASE_URL ||
     '';
   if (!secret) {
     throw new Error('AUTH_SECRET is not configured');
   }
   return crypto.createHash('sha256').update(`hoas-auth:${secret}`).digest('hex');
+}
+
+export function isDesktopAllowedRole(role: UserRole): boolean {
+  return role === 'admin' || role === 'manager';
+}
+
+function extractCookieValue(request: Request, cookieName: string): string | null {
+  const cookieHeader = request.headers.get('cookie') || '';
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    if (part.slice(0, eq).trim() === cookieName) {
+      return decodeURIComponent(part.slice(eq + 1).trim());
+    }
+  }
+  return null;
+}
+
+function verifyNodeApkToken(token: string | null, expectedKey: string): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [expStr, prefix, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  if (prefix !== expectedKey.slice(0, 8)) return false;
+
+  const signingSecret =
+    process.env.CRM_APP_CLIENT_KEY ||
+    process.env.AUTH_SECRET ||
+    process.env.VAPID_PRIVATE_KEY ||
+    process.env.SUPABASE_DB_URL ||
+    process.env.DATABASE_URL ||
+    'crm-apk-fallback-key';
+  const expectedSig = crypto
+    .createHmac('sha256', signingSecret)
+    .update(`${expStr}.${prefix}`)
+    .digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function isVerifiedApkRequestNode(request: Request): boolean {
+  const ua = request.headers.get('user-agent');
+  if (!isOfficialAndroidUserAgent(ua)) return false;
+  const expectedKey = getExpectedAppClientKey();
+  if (!expectedKey) return true;
+  const headerKey = (request.headers.get('x-crm-app-key') || '').trim();
+  if (headerKey && headerKey === expectedKey) return true;
+  return verifyNodeApkToken(extractCookieValue(request, APK_VERIFIED_COOKIE), expectedKey);
 }
 
 export function createSessionToken(user: { id: string; role: UserRole }): string {
@@ -133,7 +187,11 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
   `) as Record<string, unknown>[];
 
   if (!rows[0]) return null;
-  return mapUserRow(rows[0]);
+  const user = mapUserRow(rows[0]);
+  if (isEnforceApkOnly() && !isDesktopAllowedRole(user.role) && !isVerifiedApkRequestNode(request)) {
+    return null;
+  }
+  return user;
 }
 
 export async function requireAuth(

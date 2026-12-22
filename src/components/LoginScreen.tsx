@@ -7,10 +7,11 @@ import { BRAND } from '@/lib/tenantConfig';
 
 interface LoginScreenProps {
   users?: CRMUser[];
+  apkOnlyStaff?: boolean;
   onLogin: (user: CRMUser, token?: string) => void;
 }
 
-export default function LoginScreen({ onLogin }: LoginScreenProps) {
+export default function LoginScreen({ onLogin, apkOnlyStaff = false }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -123,6 +124,12 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
             <LogIn className="w-4 h-4 text-blue-400" />
             {isSubmitting ? 'Signing in…' : 'Sign In'}
           </button>
+
+          {apkOnlyStaff && (
+            <p className="text-[11px] text-center text-slate-500 pt-1">
+              Web login is for <strong className="text-slate-700">Admin &amp; Managers</strong> only. Staff use the Android CRM app.
+            </p>
+          )}
         </form>
       </div>
     </div>

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   APK_VERIFIED_COOKIE,
+  SESSION_COOKIE_NAME_EDGE,
   createApkVerifiedToken,
   isOfficialAndroidUserAgent,
   verifyApkVerifiedToken,
+  verifySessionRoleEdge,
 } from '@/lib/apkAuthEdge';
 import {
   BRAND,
@@ -107,7 +109,9 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  // 2. Desktop & Web Browser Restriction (Android Companion APK only when enabled)
+  // 2. Desktop & Web Browser Policy (when ENFORCE_APK_ONLY=true:
+  //    - Official Android APK allowed for all roles
+  //    - Desktop / Web browsers allowed strictly for Admin & Managers)
   if (isEnforceApkOnly()) {
     const ua = request.headers.get('user-agent');
     const hasApkUa = isOfficialAndroidUserAgent(ua);
@@ -127,24 +131,49 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    if (!hasApkUa || !keyVerified) {
+    const isApkVerified = hasApkUa && keyVerified;
+    const isAuthOrLoginRoute =
+      pathname === '/' ||
+      pathname === '/api/auth/login' ||
+      pathname === '/api/auth/logout' ||
+      pathname === '/api/auth/me';
+
+    const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME_EDGE)?.value;
+    const parsedSession = sessionCookie ? await verifySessionRoleEdge(sessionCookie) : null;
+    const hasManagementDesktopSession = Boolean(
+      parsedSession && (parsedSession.role === 'admin' || parsedSession.role === 'manager')
+    );
+    const hasEmployeeDesktopSession = Boolean(
+      parsedSession && parsedSession.role === 'employee'
+    );
+
+    const allowedOnDesktop =
+      isApkVerified ||
+      hasManagementDesktopSession ||
+      (isAuthOrLoginRoute && !hasEmployeeDesktopSession);
+
+    if (!allowedOnDesktop) {
       if (isApi) {
-        return NextResponse.json(
+        const res = NextResponse.json(
           {
             success: false,
             code: 'APK_ONLY_REQUIRED',
             error:
-              'Desktop and web browser access is disabled for this workspace. Please use the official Android CRM app.',
+              'Desktop and web access is restricted to Admin and Managers only. Staff must use the official Android CRM app.',
           },
           { status: 403 }
         );
+        if (hasEmployeeDesktopSession) {
+          res.cookies.delete(SESSION_COOKIE_NAME_EDGE);
+        }
+        return res;
       }
 
-      return new NextResponse(
+      const res = new NextResponse(
         renderBlockedPage({
-          badge: 'Android App Only',
+          badge: 'Admin & Managers Only',
           title: 'Desktop & Browser Access Restricted',
-          message: `Access to ${BRAND.appName} via desktop computers or web browsers is disabled by your organization administrator.`,
+          message: `Web access to ${BRAND.appName} is available only for Admin and Manager accounts. Staff accounts must sign in using the official ${BRAND.appName} Android app.`,
           footer: `Please open the official ${BRAND.appName} Android app installed on your phone.`,
           accentColor: '#2563eb',
         }),
@@ -153,9 +182,13 @@ export async function middleware(request: NextRequest) {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
         }
       );
+      if (hasEmployeeDesktopSession) {
+        res.cookies.delete(SESSION_COOKIE_NAME_EDGE);
+      }
+      return res;
     }
 
-    if (shouldIssueCookie && expectedKey) {
+    if (isApkVerified && shouldIssueCookie && expectedKey) {
       const res = NextResponse.next();
       const token = await createApkVerifiedToken(expectedKey);
       res.cookies.set(APK_VERIFIED_COOKIE, token, {

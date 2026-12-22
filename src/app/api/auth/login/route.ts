@@ -5,8 +5,11 @@ import {
   applySessionCookie,
   createSessionToken,
   hashPassword,
+  isDesktopAllowedRole,
+  isVerifiedApkRequestNode,
   verifyPassword,
 } from '@/lib/auth';
+import { isEnforceApkOnly } from '@/lib/tenantConfig';
 import { encryptPasswordForAdmin } from '@/lib/password';
 
 export async function POST(request: Request) {
@@ -36,6 +39,16 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
+      if (isEnforceApkOnly() && !isDesktopAllowedRole(mock.role) && !isVerifiedApkRequestNode(request)) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'APK_ONLY_REQUIRED',
+            error: 'Desktop & web login is for Admin and Managers only. Please use the Android CRM app.',
+          },
+          { status: 403 }
+        );
+      }
       const token = createSessionToken({ id: mock.id, role: mock.role });
       const user = { ...mock, password: '' };
       const res = NextResponse.json({ success: true, user, token });
@@ -61,6 +74,16 @@ export async function POST(request: Request) {
     if (!user.isActive) {
       return NextResponse.json(
         { success: false, error: 'This account has been deactivated by the Admin.' },
+        { status: 403 }
+      );
+    }
+    if (isEnforceApkOnly() && !isDesktopAllowedRole(user.role) && !isVerifiedApkRequestNode(request)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'APK_ONLY_REQUIRED',
+          error: 'Desktop & web login is for Admin and Managers only. Please open the official Android CRM app on your phone.',
+        },
         { status: 403 }
       );
     }

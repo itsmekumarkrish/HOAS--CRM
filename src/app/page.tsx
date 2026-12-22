@@ -52,6 +52,7 @@ export default function HomePage() {
   const [users, setUsers] = useState<CRMUser[]>(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState<CRMUser | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [apkOnlyStaff, setApkOnlyStaff] = useState(false);
 
   const [isOnline, setIsOnline] = useState(true);
   const [agentStatus, setAgentStatus] = useState<'online' | 'calling' | 'idle' | 'offline'>('online');
@@ -606,6 +607,7 @@ export default function HomePage() {
             refreshFromCloud(activeSessionId),
           ]);
           const meJson = meRes.ok ? await meRes.json().catch(() => null) : null;
+          if (meJson?.apkOnlyStaff) setApkOnlyStaff(true);
           if (meJson?.authenticated && meJson.user) {
             const authUser = meJson.user as CRMUser;
             authTokenRef.current = meJson.token ? String(meJson.token) : null;
@@ -629,6 +631,7 @@ export default function HomePage() {
 
         const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
         const meJson = meRes.ok ? await meRes.json().catch(() => null) : null;
+        if (meJson?.apkOnlyStaff) setApkOnlyStaff(true);
         if (meJson?.authenticated && meJson.user) {
           const authUser = meJson.user as CRMUser;
           authTokenRef.current = meJson.token ? String(meJson.token) : null;
@@ -1283,7 +1286,7 @@ export default function HomePage() {
   }
 
   if (!currentUser) {
-    return <LoginScreen users={users} onLogin={handleLogin} />;
+    return <LoginScreen users={users} apkOnlyStaff={apkOnlyStaff} onLogin={handleLogin} />;
   }
 
   const isAdmin = currentUser.role === 'admin';
