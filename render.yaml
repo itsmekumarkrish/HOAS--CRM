@@ -6,7 +6,7 @@ services:
     region: singapore
     buildCommand: npm ci --include=dev && NODE_OPTIONS=--max-old-space-size=440 npm run build
     startCommand: NODE_OPTIONS=--max-old-space-size=440 npm run start
-    healthCheckPath: /api/auth/me
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: 20.18.0

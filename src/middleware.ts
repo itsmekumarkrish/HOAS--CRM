@@ -71,6 +71,7 @@ export async function middleware(request: NextRequest) {
     pathname === '/manifest.webmanifest' ||
     pathname === '/sw.js' ||
     pathname.startsWith('/icon-') ||
+    pathname === '/api/health' ||
     pathname.startsWith('/api/schedules/')
   ) {
     return NextResponse.next();

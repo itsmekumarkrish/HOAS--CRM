@@ -133,15 +133,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            enqueueAndroidDownload(
-                url = url,
-                contentDisposition = contentDisposition,
-                mimeType = mimeType,
-                userAgent = userAgent
-            )
-        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
