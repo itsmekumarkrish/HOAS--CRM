@@ -22,6 +22,7 @@ import {
 } from '@/lib/bulkLeadsParser';
 import { normalizePhone10 } from '@/lib/followUps';
 import { CRMUser, Lead } from '@/types/crm';
+import { isLeadAssignableUser } from '@/lib/permissions';
 import UserAvatar from '@/components/UserAvatar';
 import CustomSelect from '@/components/CustomSelect';
 
@@ -71,6 +72,8 @@ export default function BulkLeadUploadModal({
   fullPage = false,
 }: BulkLeadUploadModalProps) {
   const selectableUsers = useMemo(() => {
+    const assignable = teamUsers.filter((u) => isLeadAssignableUser(u));
+    if (assignable.length > 0) return assignable;
     const active = teamUsers.filter((u) => u.isActive);
     return active.length > 0 ? active : [currentUser];
   }, [teamUsers, currentUser]);

@@ -520,7 +520,7 @@ export default function ProfileDrawer({
               </p>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
                 <Target className="w-3 h-3 text-blue-600" />
-                Target: {currentUser.targetCalls}/day
+                {currentUser.targetCalls > 0 ? `Target: ${currentUser.targetCalls}/day` : 'Target: 0 (No target)'}
               </span>
             </div>
 
@@ -605,7 +605,7 @@ export default function ProfileDrawer({
                 <div className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {todayCalls.length}{' '}
                   <span className="text-[11px] font-semibold text-slate-400">
-                    / {currentUser.targetCalls}
+                    {currentUser.targetCalls > 0 ? `/ ${currentUser.targetCalls}` : '/ 0'}
                   </span>
                 </div>
               </div>

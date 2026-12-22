@@ -206,6 +206,13 @@ export default function Navbar({
               onClick={() => setActiveTab('dashboard')}
               className="flex items-center gap-2 shrink-0 cursor-pointer group"
             >
+              {BRAND.logoUrl && (
+                <img
+                  src={BRAND.logoUrl}
+                  alt={BRAND.appName}
+                  className="w-8 h-8 rounded-full object-contain shrink-0 ring-1 ring-amber-300/40"
+                />
+              )}
               <span className="font-extrabold text-white tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-blue-200 transition-colors">
                 {BRAND.appName}
               </span>

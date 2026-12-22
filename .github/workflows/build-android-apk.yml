@@ -68,6 +68,17 @@ jobs:
             gradle assembleHoasDebug --no-daemon
           fi
 
+      - name: Apply Branded Client Icons & Splash (when present)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.client_slug != 'hoas' }}
+        run: |
+          BRAND_RES="android-app/branding/${{ inputs.client_slug }}/res"
+          if [ -d "$BRAND_RES" ]; then
+            rm -rf android-app/app/src/clientCustom/res
+            mkdir -p android-app/app/src/clientCustom/res
+            cp -R "$BRAND_RES"/* android-app/app/src/clientCustom/res/
+            echo "Applied branded resources from $BRAND_RES"
+          fi
+
       - name: Build Branded Client APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.client_slug != 'hoas' }}
         working-directory: android-app

@@ -24,6 +24,7 @@ import {
   countGrantedManagerPermissions,
   DEFAULT_MANAGER_PERMISSIONS,
   getRoleLabel,
+  isSuperAdminUser,
   MANAGER_PERMISSION_DEFINITIONS,
   resolveManagerPermissions,
   sanitizeManagedAgentIds,
@@ -49,6 +50,7 @@ interface AdminUsersViewProps {
     managedAgentIds: string[]
   ) => void;
   onUpdateUserSim?: (userId: string, phone: string, workSimSlot: 0 | 1 | 2) => void;
+  onToggleLeadsAssign?: (userId: string) => void;
   onToggleUserActive: (userId: string) => void;
   onResetPassword: (userId: string, newPassword: string) => void;
 }
@@ -150,9 +152,15 @@ export default function AdminUsersView({
   onUpdateUserRole,
   onUpdateManagerAccess,
   onUpdateUserSim,
+  onToggleLeadsAssign,
   onToggleUserActive,
   onResetPassword,
 }: AdminUsersViewProps) {
+  const currentActor = useMemo(
+    () => users.find((u) => u.id === currentUserId) || null,
+    [users, currentUserId]
+  );
+  const actorIsSuperAdmin = isSuperAdminUser(currentActor);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -161,6 +169,7 @@ export default function AdminUsersView({
   const [workSimSlot, setWorkSimSlot] = useState<0 | 1 | 2>(0);
   const [role, setRole] = useState<UserRole>('employee');
   const [targetCalls, setTargetCalls] = useState(100);
+  const [createLeadsAssignEnabled, setCreateLeadsAssignEnabled] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -258,12 +267,26 @@ export default function AdminUsersView({
       return;
     }
 
+    const targetSuper = isSuperAdminUser({ id: '', username: cleanUsername, role });
+    const parsedTarget = Number(targetCalls);
+    const resolvedTarget = targetSuper
+      ? 0
+      : role === 'admin'
+        ? Number.isFinite(parsedTarget)
+          ? Math.max(0, Math.round(parsedTarget))
+          : 0
+        : Number.isFinite(parsedTarget)
+          ? Math.max(0, Math.round(parsedTarget))
+          : 100;
+
     onAddUser({
       name: name.trim(),
       username: cleanUsername,
       password: password.trim(),
       role,
-      targetCalls: Number(targetCalls) || 100,
+      targetCalls: resolvedTarget,
+      leadsAssignEnabled:
+        role === 'admin' ? (actorIsSuperAdmin ? createLeadsAssignEnabled : false) : true,
       isActive: true,
       ...(companyPhone.trim() ? { phone: companyPhone.trim() } : {}),
       workSimSlot,
@@ -279,6 +302,7 @@ export default function AdminUsersView({
     setWorkSimSlot(0);
     setRole('employee');
     setTargetCalls(100);
+    setCreateLeadsAssignEnabled(false);
     setCreatePermissions({ ...DEFAULT_MANAGER_PERMISSIONS });
     setCreateManagedIds([]);
     setShowCreateModal(false);
@@ -303,11 +327,16 @@ export default function AdminUsersView({
   ];
 
   const renderRoleSwitcher = (u: CRMUser, isSelf: boolean) => {
-    if (isSelf) {
+    const targetIsSuper = isSuperAdminUser(u);
+    if (isSelf || targetIsSuper) {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
           <Shield className="w-3 h-3" />
-          Admin (You)
+          {targetIsSuper
+            ? isSelf
+              ? 'Super Admin (You)'
+              : 'Super Admin'
+            : 'Admin (You)'}
         </span>
       );
     }
@@ -424,6 +453,7 @@ export default function AdminUsersView({
           <div className="space-y-2.5 lg:hidden">
             {filteredUsers.map((u) => {
               const isSelf = u.id === currentUserId;
+              const targetIsSuper = isSuperAdminUser(u);
               const isRevealed = Boolean(revealedIds[u.id]);
               return (
                 <div
@@ -528,7 +558,9 @@ export default function AdminUsersView({
                       </span>
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-200/80">
                         <Target className="w-2.5 h-2.5" />
-                        {u.targetCalls}/day
+                        {targetIsSuper || u.targetCalls === 0
+                          ? '0/day (No Target)'
+                          : `${u.targetCalls}/day`}
                       </span>
                     </div>
                   </div>
@@ -550,6 +582,52 @@ export default function AdminUsersView({
                         <span className="text-slate-400 font-medium">Company SIM not set</span>
                       )}
                     </div>
+
+                    {/* Admin Leads Assign ON/OFF Control (Interactive for Super Admin ONLY) */}
+                    {u.role === 'admin' && (
+                      <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold text-slate-900">
+                            Leads Assign
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            {actorIsSuperAdmin
+                              ? u.leadsAssignEnabled
+                                ? 'Included in Round-Robin & Lead Assign'
+                                : 'Excluded from lead distribution'
+                              : 'Controlled by Super Admin'}
+                          </div>
+                        </div>
+                        {actorIsSuperAdmin && onToggleLeadsAssign ? (
+                          <button
+                            type="button"
+                            onClick={() => onToggleLeadsAssign(u.id)}
+                            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+                              u.leadsAssignEnabled
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-slate-200 text-slate-700 border-slate-300 hover:bg-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                u.leadsAssignEnabled ? 'bg-white' : 'bg-slate-500'
+                              }`}
+                            />
+                            {u.leadsAssignEnabled ? 'ON' : 'OFF'}
+                          </button>
+                        ) : (
+                          <span
+                            className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                              u.leadsAssignEnabled
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-100 text-slate-500 border-slate-200'
+                            }`}
+                          >
+                            {u.leadsAssignEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Row 2: Manager Summary + Custom Role Toggle + Actions */}
                     {u.role === 'manager' && (
@@ -635,7 +713,7 @@ export default function AdminUsersView({
                           <Smartphone className="w-3.5 h-3.5" />
                         </button>
 
-                        {!isSelf && (
+                        {!isSelf && !targetIsSuper && (
                           <button
                             type="button"
                             onClick={() => onToggleUserActive(u.id)}
@@ -735,6 +813,7 @@ export default function AdminUsersView({
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUserId;
+                  const targetIsSuper = isSuperAdminUser(u);
                   const isRevealed = Boolean(revealedIds[u.id]);
                   return (
                     <React.Fragment key={`desk-user-${u.id}`}>
@@ -821,6 +900,40 @@ export default function AdminUsersView({
                         <td className="py-3 px-3 align-middle">
                           <div className="flex flex-col items-start gap-1.5">
                             {renderRoleSwitcher(u, isSelf)}
+                            {u.role === 'admin' && (
+                              <div className="flex items-center gap-2 pt-0.5">
+                                {actorIsSuperAdmin && onToggleLeadsAssign ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleLeadsAssign(u.id)}
+                                    title="Super Admin Control: Toggle whether leads can be assigned to this Admin"
+                                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                                      u.leadsAssignEnabled
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        u.leadsAssignEnabled ? 'bg-white' : 'bg-slate-400'
+                                      }`}
+                                    />
+                                    Leads Assign: {u.leadsAssignEnabled ? 'ON' : 'OFF'}
+                                  </button>
+                                ) : (
+                                  <span
+                                    title="Only Super Admin can change Leads Assign"
+                                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                      u.leadsAssignEnabled
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                                    }`}
+                                  >
+                                    Leads Assign: {u.leadsAssignEnabled ? 'ON' : 'OFF'}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             {u.role === 'manager' && (
                               <button
                                 type="button"
@@ -837,7 +950,11 @@ export default function AdminUsersView({
                         </td>
 
                         <td className="py-3 px-3 align-middle font-bold text-slate-700 tabular-nums">
-                          {u.targetCalls} calls/day
+                          {targetIsSuper || u.targetCalls === 0 ? (
+                            <span className="text-slate-400 font-semibold">0 (No Target)</span>
+                          ) : (
+                            `${u.targetCalls} calls/day`
+                          )}
                         </td>
 
                         <td className="py-3 px-3 align-middle">
@@ -918,7 +1035,7 @@ export default function AdminUsersView({
                               <Smartphone className="w-3.5 h-3.5" />
                             </button>
 
-                            {!isSelf && (
+                            {!isSelf && !targetIsSuper && (
                               <button
                                 type="button"
                                 onClick={() => onToggleUserActive(u.id)}
@@ -1106,7 +1223,10 @@ export default function AdminUsersView({
                   <div className="grid grid-cols-3 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
                     <button
                       type="button"
-                      onClick={() => setRole('employee')}
+                      onClick={() => {
+                        setRole('employee');
+                        if (targetCalls === 0) setTargetCalls(100);
+                      }}
                       className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         role === 'employee'
                           ? 'bg-white text-emerald-700 shadow-2xs'
@@ -1118,7 +1238,10 @@ export default function AdminUsersView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRole('manager')}
+                      onClick={() => {
+                        setRole('manager');
+                        if (targetCalls === 0) setTargetCalls(100);
+                      }}
                       className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         role === 'manager'
                           ? 'bg-blue-600 text-white shadow-2xs'
@@ -1130,7 +1253,10 @@ export default function AdminUsersView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRole('admin')}
+                      onClick={() => {
+                        setRole('admin');
+                        setTargetCalls(0);
+                      }}
                       className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         role === 'admin'
                           ? 'bg-[#0B1B3D] text-white shadow-2xs'
@@ -1143,10 +1269,12 @@ export default function AdminUsersView({
                   </div>
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-slate-600 block mb-1">Daily Call Target</label>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Daily Call Target {role === 'admin' && '(0 = None)'}
+                  </label>
                   <input
                     type="number"
-                    min={10}
+                    min={0}
                     max={500}
                     value={targetCalls}
                     onChange={(e) => setTargetCalls(Number(e.target.value))}
@@ -1154,6 +1282,24 @@ export default function AdminUsersView({
                   />
                 </div>
               </div>
+
+              {role === 'admin' && actorIsSuperAdmin && (
+                <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-800">
+                      Leads Assign for this Admin
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Super Admin only — turn ON to include in Lead Assign / Round-Robin
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={createLeadsAssignEnabled}
+                    onChange={setCreateLeadsAssignEnabled}
+                    label="Toggle Leads Assign for new Admin"
+                  />
+                </div>
+              )}
 
               {role === 'manager' && (
                 <div className="space-y-2.5 pt-2 border-t border-slate-100">

@@ -13,11 +13,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "48x48" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: BRAND.faviconUrl, sizes: "48x48" },
+      { url: BRAND.icon192Url, sizes: "192x192", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
-    apple: "/icon-192.png",
+    shortcut: BRAND.faviconUrl,
+    apple: BRAND.icon192Url,
   },
 };
 

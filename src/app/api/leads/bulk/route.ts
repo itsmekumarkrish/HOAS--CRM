@@ -10,7 +10,7 @@ import {
 } from '@/lib/db';
 import { normalizePhone10 } from '@/lib/followUps';
 import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
-import { getScopedUsersForActor, hasManagerPermission, matchesScopedUser } from '@/lib/permissions';
+import { getScopedUsersForActor, hasManagerPermission, isLeadAssignableUser, matchesScopedUser } from '@/lib/permissions';
 import { Lead } from '@/types/crm';
 
 export const dynamic = 'force-dynamic';
@@ -136,19 +136,32 @@ export async function POST(request: Request) {
       }
       seenBatchPhones.add(phone10);
 
+      const fallbackAssignable =
+        (auth.user.role === 'admin'
+          ? allUsers.find((u) => isLeadAssignableUser(u))
+          : scopedTeam.find((u) => isLeadAssignableUser(u))) || auth.user;
       const requestedOwner = String(item.assignedAgent || '').trim();
-      let assignedAgent = auth.user.name;
+      let assignedAgent = fallbackAssignable.name;
       if (requestedOwner) {
         if (auth.user.role === 'admin') {
           const matchedUser = allUsers.find(
             (u) => u.name.trim().toLowerCase() === requestedOwner.toLowerCase()
           );
-          assignedAgent = matchedUser ? matchedUser.name : requestedOwner;
+          if (matchedUser) {
+            assignedAgent = isLeadAssignableUser(matchedUser)
+              ? matchedUser.name
+              : fallbackAssignable.name;
+          } else {
+            assignedAgent = requestedOwner;
+          }
         } else if (matchesScopedUser(scopedTeam, null, requestedOwner)) {
           const matchedMember = scopedTeam.find(
             (u) => u.name.trim().toLowerCase() === requestedOwner.toLowerCase()
           );
-          assignedAgent = matchedMember ? matchedMember.name : auth.user.name;
+          assignedAgent =
+            matchedMember && isLeadAssignableUser(matchedMember)
+              ? matchedMember.name
+              : fallbackAssignable.name;
         }
       }
 

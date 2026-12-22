@@ -55,11 +55,20 @@ export default function LoginScreen({ onLogin, apkOnlyStaff = false }: LoginScre
         {/* Navy Header */}
         <div className="bg-[#0B1B3D] px-6 py-7 text-white relative overflow-hidden">
           <div className="absolute -top-8 -right-8 w-28 h-28 bg-blue-600/15 rounded-full" />
-          <div className="relative z-10">
-            <div className="text-xl font-extrabold tracking-tight">{BRAND.appName}</div>
-            <p className="text-blue-300 text-xs font-medium mt-1">
-              Sign in with your credentials
-            </p>
+          <div className="relative z-10 flex items-center gap-3.5">
+            {BRAND.logoUrl && (
+              <img
+                src={BRAND.logoUrl}
+                alt={BRAND.appName}
+                className="w-14 h-14 rounded-full object-contain shrink-0 shadow-lg ring-1 ring-amber-300/40"
+              />
+            )}
+            <div className="min-w-0">
+              <div className="text-xl font-extrabold tracking-tight">{BRAND.appName}</div>
+              <p className="text-blue-300 text-xs font-medium mt-1">
+                Sign in with your credentials
+              </p>
+            </div>
           </div>
         </div>
 

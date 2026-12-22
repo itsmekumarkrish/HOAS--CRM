@@ -33,6 +33,7 @@ android {
             dimension = "client"
             applicationId = "com.keyown.hoascrm"
             resValue("string", "app_name", "HOAS- CRM")
+            buildConfigField("boolean", "SHOW_BRAND_SPLASH", "false")
             buildConfigField(
                 "String",
                 "CRM_BASE_URL",
@@ -45,6 +46,7 @@ android {
             dimension = "client"
             applicationId = gradleProp("CRM_APP_ID", "com.keyown.crm.client")
             resValue("string", "app_name", gradleProp("CRM_APP_NAME", "Sales CRM"))
+            buildConfigField("boolean", "SHOW_BRAND_SPLASH", "true")
             buildConfigField(
                 "String",
                 "CRM_BASE_URL",

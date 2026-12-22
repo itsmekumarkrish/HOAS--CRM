@@ -168,7 +168,8 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
       password: '',
       role: parsed.role,
       avatar: parsed.role === 'admin' ? 'AM' : parsed.role === 'manager' ? 'TM' : 'EM',
-      targetCalls: 100,
+      targetCalls: parsed.role === 'admin' ? 0 : 100,
+      leadsAssignEnabled: parsed.role !== 'admin',
       isActive: true,
       createdAt: new Date().toISOString(),
     };
@@ -178,7 +179,7 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
   const sql = getSql();
   const rows = (await sql`
     SELECT
-      id, name, username, role, avatar, target_calls, is_active, created_at,
+      id, name, username, role, avatar, target_calls, leads_assign_enabled, is_active, created_at,
       live_status, last_seen_at, phone, work_sim_slot, email, designation,
       permissions, managed_agent_ids
     FROM crm_users

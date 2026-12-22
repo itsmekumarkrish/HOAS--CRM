@@ -28,7 +28,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
-import { hasManagerPermission } from '@/lib/permissions';
+import { hasManagerPermission, isLeadAssignableUser } from '@/lib/permissions';
 import BulkLeadUploadModal, {
   BulkImportSummary,
   BulkUploadLeadPayload,
@@ -387,7 +387,11 @@ function LeadCard({
         </button>
 
         <div className="shrink-0">
-          {onReassignLead && teamUsers.length > 1 ? (
+          {onReassignLead &&
+          (teamUsers.length > 1 ||
+            (teamUsers.length === 1 &&
+              teamUsers[0].name.trim().toLowerCase() !==
+                (lead.assignedAgent || '').trim().toLowerCase())) ? (
             <LeadOwnerSelect
               value={lead.assignedAgent || ''}
               leadName={lead.name}
@@ -979,7 +983,13 @@ export default function RunoLeadBuckets({
   const [emailError, setEmailError] = useState('');
   const [newSource, setNewSource] = useState('99acres');
   const [customSource, setCustomSource] = useState('');
-  const [newOwner, setNewOwner] = useState(currentUser?.name || '');
+  const assignableTeamUsers = useMemo(
+    () => teamUsers.filter((u) => isLeadAssignableUser(u)),
+    [teamUsers]
+  );
+  const [newOwner, setNewOwner] = useState(
+    () => assignableTeamUsers[0]?.name || currentUser?.name || ''
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [agentFilter, setAgentFilter] = useState<string>('all');
   const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
@@ -1236,7 +1246,7 @@ export default function RunoLeadBuckets({
     setEmailError('');
     setNewSource('99acres');
     setCustomSource('');
-    setNewOwner(currentUser?.name || '');
+    setNewOwner(assignableTeamUsers[0]?.name || currentUser?.name || '');
     setShowAddModal(false);
   };
 
@@ -1245,7 +1255,7 @@ export default function RunoLeadBuckets({
       <BulkLeadUploadModal
         fullPage
         existingLeads={allLeadsForDedup || leads}
-        teamUsers={teamUsers}
+        teamUsers={assignableTeamUsers}
         currentUser={currentUser}
         onClose={() => setShowBulkModal(false)}
         onFetchSheet={onFetchSheetForBulk}
@@ -1621,7 +1631,7 @@ export default function RunoLeadBuckets({
                   leadCalls={leadCalls}
                   leadInvoice={leadInvoice}
                   leadVisit={leadVisit}
-                  teamUsers={teamUsers}
+                  teamUsers={assignableTeamUsers}
                   onReassignLead={onReassignLead}
                   onDispositionChange={onDispositionChange}
                   onTrustScoreChange={onTrustScoreChange}
@@ -1754,13 +1764,17 @@ export default function RunoLeadBuckets({
                                   </span>
                                 )}
                               </div>
-                              {onReassignLead && teamUsers.length > 1 ? (
+                              {onReassignLead &&
+                              (assignableTeamUsers.length > 1 ||
+                                (assignableTeamUsers.length === 1 &&
+                                  assignableTeamUsers[0].name.trim().toLowerCase() !==
+                                    (lead.assignedAgent || '').trim().toLowerCase())) ? (
                                 <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
                                   <span>Owner:</span>
                                   <LeadOwnerSelect
                                     value={lead.assignedAgent || ''}
                                     leadName={lead.name}
-                                    teamUsers={teamUsers}
+                                    teamUsers={assignableTeamUsers}
                                     onSelect={(newAgentName) => onReassignLead(lead.id, newAgentName)}
                                     variant="light"
                                   />
@@ -2291,18 +2305,18 @@ export default function RunoLeadBuckets({
               </div>
 
               {/* Assign Owner (for Admin / permitted Manager) */}
-              {teamUsers.length > 0 && (
+              {assignableTeamUsers.length > 0 && (
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                    Assign To (Employee)
+                    Assign To (Staff)
                   </label>
                   <CustomSelect
-                    value={newOwner || currentUser?.name || ''}
+                    value={newOwner || assignableTeamUsers[0]?.name || currentUser?.name || ''}
                     onChange={setNewOwner}
                     menuTitle="Assign Lead To"
                     menuPlacement="top"
                     buttonClassName="w-full flex items-center justify-between gap-2 border border-slate-200 hover:border-blue-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50/70 hover:bg-white outline-none cursor-pointer transition-all"
-                    options={teamUsers.map((u) => ({
+                    options={assignableTeamUsers.map((u) => ({
                       value: u.name,
                       label: u.name,
                       avatar: u.avatar || u.name.slice(0, 2),

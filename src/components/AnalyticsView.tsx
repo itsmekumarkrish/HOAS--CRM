@@ -564,9 +564,14 @@ export default function AnalyticsView({
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
-                      {agent.totalCalls} <span className="text-xs font-semibold text-slate-400">/ {agent.targetCalls}</span>
+                      {agent.totalCalls}{' '}
+                      <span className="text-xs font-semibold text-slate-400">
+                        {agent.targetCalls > 0 ? `/ ${agent.targetCalls}` : '(No target)'}
+                      </span>
                     </div>
-                    <div className="text-[10px] font-bold text-blue-700">{agent.targetPct}% Target</div>
+                    <div className="text-[10px] font-bold text-blue-700">
+                      {agent.targetCalls > 0 ? `${agent.targetPct}% Target` : 'Admin / Supervisory'}
+                    </div>
                   </div>
                 </div>
 

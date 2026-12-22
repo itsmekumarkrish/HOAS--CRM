@@ -28,12 +28,15 @@ import { computeFollowUpItems, formatTimeDisplay, normalizePhone10 } from '@/lib
 import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { getWebPushStatus, isAndroidCompanionWrapper, subscribeToWebPush } from '@/lib/pushClient';
 import { getCustomerCalls } from '@/lib/callSequence';
+import { BRAND } from '@/lib/tenantConfig';
 import {
   DEFAULT_MANAGER_PERMISSIONS,
   getRoleLabel,
   getScopedUsersForActor,
   getVisibleLeadsForActor,
   hasManagerPermission,
+  isLeadAssignableUser,
+  isSuperAdminUser,
   matchesScopedUser,
 } from '@/lib/permissions';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
@@ -1258,8 +1261,27 @@ export default function HomePage() {
     showToast(`Lead assigned to ${trimmed}.`);
   };
 
+  const handleToggleLeadsAssign = (userId: string) => {
+    if (!currentUser || !isSuperAdminUser(currentUser)) return;
+    const target = users.find((u) => u.id === userId);
+    if (!target || target.role !== 'admin') return;
+    const nextEnabled = !Boolean(target.leadsAssignEnabled);
+    const next = users.map((u) =>
+      u.id === userId ? { ...u, leadsAssignEnabled: nextEnabled } : u
+    );
+    persistUsers(next);
+    if (currentUser.id === userId) {
+      setCurrentUser({ ...currentUser, leadsAssignEnabled: nextEnabled });
+    }
+    apiSyncJson('/api/users', 'PATCH', { id: userId, leadsAssignEnabled: nextEnabled });
+    showToast(
+      `Leads Assign turned ${nextEnabled ? 'ON' : 'OFF'} for ${target.name}.`
+    );
+  };
+
   const handleToggleUserActive = (userId: string) => {
     const target = users.find((u) => u.id === userId);
+    if (target && isSuperAdminUser(target)) return;
     const nextActive = target ? !target.isActive : true;
     const next = users.map((u) => (u.id === userId ? { ...u, isActive: nextActive } : u));
     persistUsers(next);
@@ -1275,6 +1297,28 @@ export default function HomePage() {
   };
 
   if (!hydrated) {
+    if (BRAND.logoUrl) {
+      return (
+        <div className="min-h-screen bg-[#0B1B3D] flex items-center justify-center p-6">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <img
+              src={BRAND.logoUrl}
+              alt={BRAND.appName}
+              className="w-28 h-28 rounded-full object-contain shadow-2xl ring-2 ring-amber-300/40"
+            />
+            <div className="space-y-1">
+              <div className="text-lg font-extrabold tracking-tight text-white">
+                {BRAND.appName}
+              </div>
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-blue-200">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-amber-300 border-t-transparent animate-spin" />
+                <span>Loading CRM...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3 text-center">
@@ -1613,6 +1657,8 @@ export default function HomePage() {
   };
 
   const handleAddLead = (leadData: Partial<Lead>) => {
+    const fallbackOwner =
+      users.find((u) => isLeadAssignableUser(u))?.name || currentUser.name;
     const newLead: Lead = {
       id: `lead-${Date.now()}`,
       name: leadData.name || 'Enquirer',
@@ -1622,7 +1668,7 @@ export default function HomePage() {
       budget: leadData.budget ?? '',
       status: leadData.status || 'new',
       source: (leadData.source || 'Website') as Lead['source'],
-      assignedAgent: leadData.assignedAgent?.trim() || currentUser.name,
+      assignedAgent: leadData.assignedAgent?.trim() || fallbackOwner,
       tags: leadData.tags || ['New Leads'],
       createdAt: new Date().toISOString(),
     };
@@ -3165,6 +3211,9 @@ export default function HomePage() {
             onUpdateUserRole={handleUpdateUserRole}
             onUpdateManagerAccess={handleUpdateManagerAccess}
             onUpdateUserSim={handleUpdateUserSim}
+            onToggleLeadsAssign={
+              isSuperAdminUser(currentUser) ? handleToggleLeadsAssign : undefined
+            }
             onToggleUserActive={handleToggleUserActive}
             onResetPassword={handleResetPassword}
           />

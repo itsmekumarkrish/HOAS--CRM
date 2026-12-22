@@ -140,6 +140,7 @@ export interface CRMUser {
   role: UserRole;
   avatar: string;
   targetCalls: number;
+  leadsAssignEnabled?: boolean;
   isActive: boolean;
   createdAt: string;
   liveStatus?: PresenceStatus;

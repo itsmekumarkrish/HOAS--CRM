@@ -27,6 +27,7 @@ import {
 import { INDUSTRY_UI } from '@/lib/tenantConfig';
 import { CallLog, CRMUser, InvoiceRequest, Lead, PresenceStatus, SiteVisit, TelecallerStats } from '@/types/crm';
 import { computeEmployeeReports } from '@/lib/employeeStats';
+import { isSuperAdminUser } from '@/lib/permissions';
 import {
   buildCalledPhone10Set,
   computeFollowUpItems,
@@ -254,14 +255,29 @@ export default function RunoDashboard({
     : teamUsers.filter((u) => u.isActive && u.id !== currentUser.id);
   const dailyTarget =
     canViewTeamDashboard && selectedAgent === 'all'
-      ? Math.max(
-        100,
-        (activeEmployees.length > 0 ? activeEmployees : [currentUser]).reduce(
-          (s, t) => s + (t.targetCalls || 100),
-          0
-        )
-      )
-      : matchedUser?.targetCalls ?? currentUser.targetCalls ?? 100;
+      ? activeEmployees.length > 0
+        ? activeEmployees.reduce(
+            (s, t) => s + (Number.isFinite(t.targetCalls) ? Math.max(0, t.targetCalls) : 100),
+            0
+          )
+        : isSuperAdminUser(currentUser)
+          ? 0
+          : Number.isFinite(currentUser.targetCalls)
+            ? Math.max(0, currentUser.targetCalls)
+            : 0
+      : matchedUser
+        ? isSuperAdminUser(matchedUser)
+          ? 0
+          : Number.isFinite(matchedUser.targetCalls)
+            ? Math.max(0, matchedUser.targetCalls)
+            : matchedUser.role === 'admin'
+              ? 0
+              : 100
+        : isSuperAdminUser(currentUser)
+          ? 0
+          : Number.isFinite(currentUser.targetCalls)
+            ? Math.max(0, currentUser.targetCalls)
+            : 100;
 
   const baseName =
     canViewTeamDashboard && selectedAgent === 'all'
@@ -375,11 +391,17 @@ export default function RunoDashboard({
       deskPillStyle: 'bg-blue-50 text-blue-700 border-blue-200/80',
       deskBarColor: 'bg-blue-600',
       cardStyle: unifiedCardStyle,
-      pill: `${Math.min(100, Math.round((me.todayCalls / Math.max(1, me.targetCalls)) * 100))}% goal`,
+      pill:
+        me.targetCalls > 0
+          ? `${Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))}% goal`
+          : 'No target',
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
-      barPct: Math.min(100, Math.round((me.todayCalls / Math.max(1, me.targetCalls)) * 100)),
-      sub: `Target: ${me.targetCalls} calls`,
+      barPct:
+        me.targetCalls > 0
+          ? Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))
+          : 0,
+      sub: me.targetCalls > 0 ? `Target: ${me.targetCalls} calls` : 'Target: Not assigned (0)',
       onClick: () => onNavigate('calls', 'all'),
     },
     {
@@ -426,8 +448,11 @@ export default function RunoDashboard({
       pill: remainingTarget === 0 ? 'Done' : 'To dial',
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
-      barPct: Math.min(100, Math.round((remainingTarget / Math.max(1, me.targetCalls)) * 100)),
-      sub: `Left for ${me.targetCalls} goal`,
+      barPct:
+        me.targetCalls > 0
+          ? Math.min(100, Math.round((remainingTarget / me.targetCalls) * 100))
+          : 0,
+      sub: me.targetCalls > 0 ? `Left for ${me.targetCalls} goal` : 'No call target',
       onClick: () => onNavigate('leads', remainingTargetBucket),
     },
     {
@@ -894,7 +919,11 @@ export default function RunoDashboard({
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
                   <span className="text-[10px] text-blue-300 font-semibold">
-                    {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
+                    {isSingleDay
+                      ? me.targetCalls > 0
+                        ? `/ ${me.targetCalls}`
+                        : 'No target'
+                      : `${connectRatePct}% conn`}
                   </span>
                 </div>
               </div>
@@ -930,7 +959,9 @@ export default function RunoDashboard({
                 </span>
                 <span className="text-white font-bold">
                   {isSingleDay
-                    ? `${me.todayCalls}/${me.targetCalls} calls`
+                    ? me.targetCalls > 0
+                      ? `${me.todayCalls}/${me.targetCalls} calls`
+                      : `${me.todayCalls} calls (No target)`
                     : `${me.connectedCalls}/${me.todayCalls} connected`}
                 </span>
               </div>
@@ -1282,7 +1313,11 @@ export default function RunoDashboard({
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-xl font-extrabold tabular-nums leading-none">{me.todayCalls}</span>
                   <span className="text-[10px] text-blue-200 font-semibold mt-0.5">
-                    {isSingleDay ? `/ ${me.targetCalls}` : `${connectRatePct}% conn`}
+                    {isSingleDay
+                      ? me.targetCalls > 0
+                        ? `/ ${me.targetCalls}`
+                        : 'No target'
+                      : `${connectRatePct}% conn`}
                   </span>
                 </div>
               </div>
@@ -1318,7 +1353,9 @@ export default function RunoDashboard({
                   </span>
                   <span className="text-white font-bold tabular-nums">
                     {isSingleDay
-                      ? `${me.todayCalls} / ${me.targetCalls} calls`
+                      ? me.targetCalls > 0
+                        ? `${me.todayCalls} / ${me.targetCalls} calls`
+                        : `${me.todayCalls} calls (No target)`
                       : `${me.connectedCalls} / ${me.todayCalls} connected`}
                   </span>
                 </div>
@@ -1727,7 +1764,9 @@ export default function RunoDashboard({
                         <div className="text-base font-extrabold tabular-nums text-slate-900 leading-none">
                           {agent.totalCalls}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-semibold mt-0.5">/{agent.targetCalls}</div>
+                        <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                          {agent.targetCalls > 0 ? `/${agent.targetCalls}` : 'No target'}
+                        </div>
                       </div>
                     </button>
                   );

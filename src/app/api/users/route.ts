@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { hashPassword, requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, mapUserRowForAdmin, touchDataSyncVersion } from '@/lib/db';
 import { encryptPasswordForAdmin } from '@/lib/password';
-import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { isSuperAdminUser, resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { INITIAL_USERS } from '@/lib/mockData';
 import { UserRole } from '@/types/crm';
 
@@ -48,13 +48,27 @@ export async function POST(request: Request) {
     const rawPassword = String(body.password || '').trim();
     const role: UserRole =
       body.role === 'admin' ? 'admin' : body.role === 'manager' ? 'manager' : 'employee';
+    const isNewSuperAdmin = isSuperAdminUser({ id, username, role });
     const permissions =
       role === 'manager'
         ? resolveManagerPermissions({ role: 'manager', permissions: body.permissions })
         : {};
     const managedAgentIds = role === 'manager' ? sanitizeManagedAgentIds(body.managedAgentIds) : [];
-    const rawTarget = Number(body.targetCalls ?? 100);
-    const targetCalls = Number.isFinite(rawTarget) ? Math.max(1, Math.round(rawTarget)) : 100;
+    const hasExplicitTarget = body.targetCalls !== undefined && body.targetCalls !== null;
+    const rawTarget = hasExplicitTarget ? Number(body.targetCalls) : NaN;
+    const targetCalls = isNewSuperAdmin
+      ? 0
+      : Number.isFinite(rawTarget)
+        ? Math.max(0, Math.round(rawTarget))
+        : role === 'admin'
+          ? 0
+          : 100;
+    const leadsAssignEnabled =
+      role === 'admin'
+        ? isSuperAdminUser(auth.user) && Boolean(body.leadsAssignEnabled)
+        : body.leadsAssignEnabled !== undefined
+          ? Boolean(body.leadsAssignEnabled)
+          : true;
     const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
     const createdAt = body.createdAt || new Date().toISOString();
     const phone = body.phone ? String(body.phone).trim() : null;
@@ -87,11 +101,11 @@ export async function POST(request: Request) {
       const sql = getSql();
       const rows = (await sql`
         INSERT INTO crm_users (
-          id, name, username, password, admin_enc_password, role, avatar, target_calls, is_active, created_at,
+          id, name, username, password, admin_enc_password, role, avatar, target_calls, leads_assign_enabled, is_active, created_at,
           phone, work_sim_slot, email, designation, photo_url, permissions, managed_agent_ids
         )
         VALUES (
-          ${id}, ${name}, ${username}, ${passwordHash}, ${adminEncPassword}, ${role}, ${avatar}, ${targetCalls}, ${isActive}, ${createdAt},
+          ${id}, ${name}, ${username}, ${passwordHash}, ${adminEncPassword}, ${role}, ${avatar}, ${targetCalls}, ${leadsAssignEnabled}, ${isActive}, ${createdAt},
           ${phone}, ${workSimSlot}, ${email}, ${designation}, ${photoUrl},
           ${JSON.stringify(permissions)}::jsonb, ${JSON.stringify(managedAgentIds)}::jsonb
         )
@@ -115,6 +129,7 @@ export async function POST(request: Request) {
         role,
         avatar,
         targetCalls,
+        leadsAssignEnabled,
         isActive,
         createdAt,
         ...(role === 'manager' ? { permissions, managedAgentIds } : {}),
@@ -149,11 +164,41 @@ export async function PATCH(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
+    const actorIsSuperAdmin = isSuperAdminUser(auth.user);
 
-    if (isAdmin && body.role !== undefined) {
+    const existingTargetRows = (await sql`
+      SELECT id, username, role, leads_assign_enabled FROM crm_users WHERE id = ${id} LIMIT 1
+    `) as { id?: string; username?: string; role?: string; leads_assign_enabled?: boolean }[];
+    const existingTarget = existingTargetRows[0];
+    const targetIsSuperAdmin = existingTarget
+      ? isSuperAdminUser({
+          id: String(existingTarget.id || ''),
+          username: String(existingTarget.username || ''),
+          role: existingTarget.role === 'admin' ? 'admin' : 'employee',
+        })
+      : isSuperAdminUser({ id, role: 'admin' });
+
+    if (body.leadsAssignEnabled !== undefined) {
+      if (!actorIsSuperAdmin) {
+        return NextResponse.json(
+          { success: false, error: 'Only Super Admin can change Leads Assign status.' },
+          { status: 403 }
+        );
+      }
+      await sql`
+        UPDATE crm_users
+        SET leads_assign_enabled = ${Boolean(body.leadsAssignEnabled)}
+        WHERE id = ${id}
+      `;
+    }
+
+    if (isAdmin && body.role !== undefined && !targetIsSuperAdmin) {
       const role: UserRole =
         body.role === 'admin' ? 'admin' : body.role === 'manager' ? 'manager' : 'employee';
       await sql`UPDATE crm_users SET role = ${role} WHERE id = ${id}`;
+      if (role !== 'admin') {
+        await sql`UPDATE crm_users SET leads_assign_enabled = TRUE WHERE id = ${id}`;
+      }
       if (role === 'manager' && body.permissions === undefined) {
         // Ensure a newly promoted manager receives sane default permissions if none existed yet
         const curPermRows = (await sql`
@@ -180,7 +225,7 @@ export async function PATCH(request: Request) {
         UPDATE crm_users SET managed_agent_ids = ${JSON.stringify(nextTeam)}::jsonb WHERE id = ${id}
       `;
     }
-    if (isAdmin && body.isActive !== undefined) {
+    if (isAdmin && body.isActive !== undefined && !targetIsSuperAdmin) {
       await sql`UPDATE crm_users SET is_active = ${Boolean(body.isActive)} WHERE id = ${id}`;
     }
     if (body.password !== undefined) {
@@ -219,9 +264,13 @@ export async function PATCH(request: Request) {
       }
     }
     if (isAdmin && body.targetCalls !== undefined) {
-      const t = Number(body.targetCalls);
-      if (Number.isFinite(t) && t > 0) {
-        await sql`UPDATE crm_users SET target_calls = ${Math.round(t)} WHERE id = ${id}`;
+      if (targetIsSuperAdmin) {
+        await sql`UPDATE crm_users SET target_calls = 0 WHERE id = ${id}`;
+      } else {
+        const t = Number(body.targetCalls);
+        if (Number.isFinite(t) && t >= 0) {
+          await sql`UPDATE crm_users SET target_calls = ${Math.round(t)} WHERE id = ${id}`;
+        }
       }
     }
     if (body.phone !== undefined && isAdmin) {

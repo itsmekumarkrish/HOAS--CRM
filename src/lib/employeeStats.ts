@@ -1,4 +1,5 @@
 import { CallLog, CRMUser, Lead, UserRole } from '@/types/crm';
+import { isSuperAdminUser } from '@/lib/permissions';
 
 export interface EmployeeReportRow {
   id: string;
@@ -127,8 +128,16 @@ export function computeEmployeeReports(
       const notConnectedCalls = Math.max(0, totalCalls - connectedCalls);
       const connectRatePct =
         totalCalls > 0 ? Math.round((connectedCalls / totalCalls) * 100) : 0;
-      const targetCalls = Math.max(1, (u.targetCalls || 100) * Math.max(1, targetDays));
-      const targetPct = Math.min(100, Math.round((totalCalls / targetCalls) * 100));
+      const dailyTarget = isSuperAdminUser(u)
+        ? 0
+        : Number.isFinite(u.targetCalls)
+          ? Math.max(0, u.targetCalls)
+          : u.role === 'admin'
+            ? 0
+            : 100;
+      const targetCalls = dailyTarget * Math.max(1, targetDays);
+      const targetPct =
+        targetCalls > 0 ? Math.min(100, Math.round((totalCalls / targetCalls) * 100)) : 0;
 
       const interestedCount = useLeadSnapshotsForOutcomes
         ? agentLeads.filter((l) => l.disposition === 'interested_hot').length

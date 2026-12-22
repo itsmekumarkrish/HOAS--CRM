@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapLeadRow, mapUserRow, touchDataSyncVersion } from '@/lib/db';
 import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
-import { getScopedUsersForActor, hasManagerPermission, matchesScopedUser } from '@/lib/permissions';
+import { getScopedUsersForActor, hasManagerPermission, isLeadAssignableUser, matchesScopedUser } from '@/lib/permissions';
 import { INITIAL_LEADS } from '@/lib/mockData';
 import { Lead } from '@/types/crm';
 
@@ -210,14 +210,27 @@ export async function PATCH(request: Request) {
     let nextAssignedAgent: string | null = null;
     if (hasAssignedAgent) {
       const requestedOwner = String(body.assignedAgent).trim();
+      const userRows = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
+        string,
+        unknown
+      >[];
+      const allUsers = userRows.map(mapUserRow);
+      const matchedTarget = allUsers.find(
+        (u) => u.name.trim().toLowerCase() === requestedOwner.toLowerCase()
+      );
+      if (matchedTarget && !isLeadAssignableUser(matchedTarget)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Leads assignment is turned OFF for ${matchedTarget.name}. Super Admin can enable it in Users & Roles.`,
+          },
+          { status: 400 }
+        );
+      }
+
       if (auth.user.role === 'admin') {
-        nextAssignedAgent = requestedOwner;
+        nextAssignedAgent = matchedTarget ? matchedTarget.name : requestedOwner;
       } else if (auth.user.role === 'manager' && hasManagerPermission(auth.user, 'manageTeamLeads')) {
-        const userRows = (await sql`SELECT * FROM crm_users WHERE is_active = TRUE`) as Record<
-          string,
-          unknown
-        >[];
-        const allUsers = userRows.map(mapUserRow);
         const teamUsers = getScopedUsersForActor(auth.user, allUsers, 'manageTeamLeads');
         const currentOwner = String(existingRows[0].assigned_agent || '');
         if (
@@ -229,7 +242,7 @@ export async function PATCH(request: Request) {
             { status: 403 }
           );
         }
-        nextAssignedAgent = requestedOwner;
+        nextAssignedAgent = matchedTarget ? matchedTarget.name : requestedOwner;
       } else {
         return NextResponse.json(
           { success: false, error: 'Lead reassignment permission required.' },

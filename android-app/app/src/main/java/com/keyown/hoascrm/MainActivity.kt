@@ -10,12 +10,25 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -44,6 +57,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var splashOverlay: View? = null
     private var isPageLoaded = false
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
@@ -140,7 +154,29 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
-        setContentView(webView)
+        if (BuildConfig.SHOW_BRAND_SPLASH) {
+            val root = FrameLayout(this)
+            root.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            val overlay = createBrandSplashOverlay()
+            splashOverlay = overlay
+            root.addView(
+                overlay,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            setContentView(root)
+            Handler(Looper.getMainLooper()).postDelayed({ dismissBrandSplash() }, 4500L)
+        } else {
+            setContentView(webView)
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -190,6 +226,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 isPageLoaded = true
+                dismissBrandSplash()
                 deliverPendingPostCallIfReady()
             }
 
@@ -809,6 +846,71 @@ class MainActivity : AppCompatActivity() {
             put("error", message)
         }
         deliverShopCameraResult(json)
+    }
+
+    private fun createBrandSplashOverlay(): View {
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0B1B3D"))
+            setPadding((24 * density).toInt(), (24 * density).toInt(), (24 * density).toInt(), (24 * density).toInt())
+            isClickable = true
+            isFocusable = true
+        }
+
+        val splashResId = resources.getIdentifier("splash_logo", "drawable", packageName)
+        val logoView = ImageView(this).apply {
+            if (splashResId != 0) {
+                setImageResource(splashResId)
+            } else {
+                setImageResource(R.mipmap.ic_launcher)
+            }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val sizePx = (160 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        }
+        container.addView(logoView)
+
+        val titleView = TextView(this).apply {
+            text = getString(R.string.app_name)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (18 * density).toInt()
+            }
+        }
+        container.addView(titleView)
+
+        val spinner = ProgressBar(this).apply {
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(
+                (28 * density).toInt(),
+                (28 * density).toInt()
+            ).apply {
+                topMargin = (16 * density).toInt()
+            }
+        }
+        container.addView(spinner)
+
+        return container
+    }
+
+    private fun dismissBrandSplash() {
+        val overlay = splashOverlay ?: return
+        splashOverlay = null
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(250L)
+            .withEndAction {
+                (overlay.parent as? ViewGroup)?.removeView(overlay)
+            }
+            .start()
     }
 
     private fun deliverShopCameraResult(json: JSONObject) {

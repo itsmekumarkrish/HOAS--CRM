@@ -6,6 +6,11 @@
 
 const rawShortName = (process.env.NEXT_PUBLIC_SHORT_NAME || 'HOAS').trim() || 'HOAS';
 const rawAppName = (process.env.NEXT_PUBLIC_APP_NAME || `${rawShortName}- CRM`).trim();
+const isSecureStayBrand = `${rawShortName} ${rawAppName}`
+  .toLowerCase()
+  .replace(/[^a-z0-9]/g, '')
+  .includes('securestay');
+const customLogoEnv = (process.env.NEXT_PUBLIC_LOGO_URL || '').trim();
 
 export const INDUSTRY_KEY: 'real_estate' | 'software' =
   (process.env.NEXT_PUBLIC_CRM_INDUSTRY || 'real_estate').trim().toLowerCase() === 'software'
@@ -228,6 +233,10 @@ export const BRAND = {
   shortName: rawShortName,
   crmLabel: `${rawShortName} CRM`,
   tagline: (process.env.NEXT_PUBLIC_APP_TAGLINE || 'Telecalling & Lead Management').trim(),
+  logoUrl: customLogoEnv || (isSecureStayBrand ? '/logos/securestay-logo.png' : ''),
+  icon192Url: isSecureStayBrand ? '/logos/securestay-192.png' : '/icon-192.png',
+  icon512Url: isSecureStayBrand ? '/logos/securestay-512.png' : '/icon-512.png',
+  faviconUrl: isSecureStayBrand ? '/logos/securestay-favicon.ico' : '/favicon.ico',
   exportPrefix: rawShortName.replace(/[^a-zA-Z0-9_-]/g, '') || 'CRM',
   brochureUrl: (process.env.NEXT_PUBLIC_WHATSAPP_BROCHURE_URL || '[link]').trim(),
   locationUrl: (

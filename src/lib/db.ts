@@ -25,7 +25,7 @@ import {
   encryptPasswordForAdmin,
   hashPassword,
 } from '@/lib/password';
-import { resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { isSuperAdminUser, resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 
 export type SqlClient = (
   strings: TemplateStringsArray,
@@ -233,6 +233,12 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS field_track_now BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS location_status TEXT NOT NULL DEFAULT 'unknown'`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS location_updated_at TIMESTAMPTZ`;
+    await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS leads_assign_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`
+      UPDATE crm_users
+      SET target_calls = 0
+      WHERE role = 'admin' AND (LOWER(username) = 'admin' OR id = 'admin-1') AND target_calls <> 0
+    `;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_lat DOUBLE PRECISION`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_lng DOUBLE PRECISION`;
     await sql`ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS last_accuracy_m INTEGER`;
@@ -583,14 +589,32 @@ export function mapUserRow(row: Record<string, unknown>): CRMUser {
       : 'unknown';
   const role: UserRole =
     row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee';
+  const username = String(row.username);
+  const id = String(row.id);
+  const isSuper = isSuperAdminUser({ id, username, role });
+  const rawTargetCalls = Number(row.target_calls);
+  const targetCalls = isSuper
+    ? 0
+    : Number.isFinite(rawTargetCalls)
+      ? Math.max(0, Math.round(rawTargetCalls))
+      : role === 'admin'
+        ? 0
+        : 100;
+  const leadsAssignEnabled =
+    role === 'admin'
+      ? Boolean(row.leads_assign_enabled)
+      : row.leads_assign_enabled === false
+        ? false
+        : true;
   const baseUser: CRMUser = {
-    id: String(row.id),
+    id,
     name: String(row.name),
-    username: String(row.username),
+    username,
     password: '',
     role,
     avatar: String(row.avatar || 'US'),
-    targetCalls: Number(row.target_calls ?? 100),
+    targetCalls,
+    leadsAssignEnabled,
     isActive: Boolean(row.is_active),
     createdAt: new Date(String(row.created_at)).toISOString(),
     liveStatus,

@@ -199,6 +199,22 @@ export function getScopedUsersForActor(
   return [actor];
 }
 
+export function isSuperAdminUser(
+  user?: Partial<Pick<CRMUser, 'id' | 'username' | 'role'>> | null
+): boolean {
+  if (!user || user.role !== 'admin') return false;
+  const cleanUsername = String(user.username || '').trim().toLowerCase();
+  return cleanUsername === 'admin' || user.id === 'admin-1';
+}
+
+export function isLeadAssignableUser(
+  user?: Partial<Pick<CRMUser, 'role' | 'isActive' | 'leadsAssignEnabled'>> | null
+): boolean {
+  if (!user || user.isActive === false) return false;
+  if (user.role === 'admin') return Boolean(user.leadsAssignEnabled);
+  return true;
+}
+
 export function matchesScopedUser(
   scopedUsers: CRMUser[],
   targetId?: string | null,
