@@ -564,6 +564,56 @@ export function mapUserRowForAdmin(row: Record<string, unknown>): CRMUser {
   };
 }
 
+/**
+ * Maps `crm_users` rows for `actor`:
+ * - Super Admin sees all accounts and decrypted passwords.
+ * - Regular Admins cannot see Super Admin at all, and only see decrypted passwords for non-Admin staff.
+ * - Non-Admin roles never receive Super Admin and never receive decrypted passwords.
+ */
+export function mapUsersForActor(
+  rows: Record<string, unknown>[],
+  actor: Pick<CRMUser, 'id' | 'username' | 'role'>
+): CRMUser[] {
+  const actorIsSuper = isSuperAdminUser(actor);
+  const out: CRMUser[] = [];
+  for (const row of rows) {
+    const base = mapUserRow(row);
+    if (!actorIsSuper && isSuperAdminUser(base)) {
+      continue;
+    }
+    if (actorIsSuper || (actor.role === 'admin' && base.role !== 'admin')) {
+      out.push(mapUserRowForAdmin(row));
+    } else {
+      out.push(base);
+    }
+  }
+  return out;
+}
+
+export function isSuperAdminUserRow(row: Record<string, unknown>): boolean {
+  const role = row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee';
+  return isSuperAdminUser({
+    id: String(row.id || ''),
+    username: String(row.username || ''),
+    role,
+  });
+}
+
+export function collectSuperAdminIdentitySets(rows: Record<string, unknown>[]): {
+  ids: Set<string>;
+  namesLower: Set<string>;
+} {
+  const ids = new Set<string>(['admin-1']);
+  const namesLower = new Set<string>();
+  for (const row of rows) {
+    if (isSuperAdminUserRow(row)) {
+      if (row.id) ids.add(String(row.id));
+      if (row.name) namesLower.add(String(row.name).trim().toLowerCase());
+    }
+  }
+  return { ids, namesLower };
+}
+
 export function mapUserRow(row: Record<string, unknown>): CRMUser {
   const rawStatus = String(row.live_status || 'offline');
   const liveStatus: PresenceStatus =

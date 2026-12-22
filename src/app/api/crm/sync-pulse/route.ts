@@ -2,18 +2,20 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { hydrateCallRecordingUrls } from '@/lib/b2';
 import {
+  collectSuperAdminIdentitySets,
   ensureDbReady,
   getDataSyncVersion,
   getSql,
   hasDatabaseConfigured,
+  isSuperAdminUserRow,
   mapAttendanceRow,
   mapCallRow,
   mapInvoiceRequestRow,
   mapLeadRow,
   mapSiteVisitRow,
-  mapUserRow,
-  mapUserRowForAdmin,
+  mapUsersForActor,
 } from '@/lib/db';
+import { isSuperAdminUser } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,15 +49,19 @@ export async function GET(request: Request) {
     const dataVersion = await getDataSyncVersion(sql);
     const dataChanged = Number.isFinite(sinceVer) && sinceVer > 0 && dataVersion > sinceVer;
 
+    const actorIsSuper = isSuperAdminUser(auth.user);
+
     if (!dataChanged) {
       const presenceRows = (await sql`
-        SELECT id, live_status, last_seen_at, is_active, bg_sync_status, bg_sync_updated_at,
+        SELECT id, username, role, live_status, last_seen_at, is_active, bg_sync_status, bg_sync_updated_at,
                field_tracking_mode, field_track_now, location_status, location_updated_at
         FROM crm_users
         ORDER BY created_at ASC
       `) as Record<string, unknown>[];
 
-      const userPresence = presenceRows.map((row) => ({
+      const userPresence = presenceRows
+        .filter((row) => actorIsSuper || !isSuperAdminUserRow(row))
+        .map((row) => ({
         id: String(row.id),
         liveStatus:
           row.live_status === 'online' ||
@@ -112,13 +118,27 @@ export async function GET(request: Request) {
       sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
     ]);
 
-    const users = (userRows as Record<string, unknown>[]).map(
-      auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
-    );
+    const rawUsers = userRows as Record<string, unknown>[];
+    const superSets = actorIsSuper ? null : collectSuperAdminIdentitySets(rawUsers);
+    const users = mapUsersForActor(rawUsers, auth.user);
 
-    const calls = await hydrateCallRecordingUrls(
+    let calls = await hydrateCallRecordingUrls(
       (callRows as Record<string, unknown>[]).map(mapCallRow)
     );
+    let attendance = (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow);
+
+    if (superSets) {
+      calls = calls.filter(
+        (c) =>
+          !superSets.ids.has(c.agentId) &&
+          !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
+      );
+      attendance = attendance.filter(
+        (a) =>
+          !superSets.ids.has(a.userId) &&
+          !superSets.namesLower.has((a.userName || '').trim().toLowerCase())
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -130,7 +150,7 @@ export async function GET(request: Request) {
       users,
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls,
-      attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+      attendance,
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
       siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),
     });

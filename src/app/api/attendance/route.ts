@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow, touchDataSyncVersion } from '@/lib/db';
-import { hasManagerPermission, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { collectSuperAdminIdentitySets, ensureDbReady, getSql, hasDatabaseConfigured, mapAttendanceRow, touchDataSyncVersion } from '@/lib/db';
+import { hasManagerPermission, isSuperAdminUser, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { CRMUser } from '@/types/crm';
 
@@ -26,10 +26,20 @@ export async function GET(request: Request) {
     }
     await ensureDbReady();
     const sql = getSql();
-    const rows = (await sql`
-      SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC
-    `) as Record<string, unknown>[];
-    return NextResponse.json({ success: true, data: rows.map(mapAttendanceRow) });
+    const [rows, userRows] = await Promise.all([
+      sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
+      sql`SELECT id, username, name, role FROM crm_users`,
+    ]);
+    let attendance = (rows as Record<string, unknown>[]).map(mapAttendanceRow);
+    if (!isSuperAdminUser(auth.user)) {
+      const superSets = collectSuperAdminIdentitySets(userRows as Record<string, unknown>[]);
+      attendance = attendance.filter(
+        (a) =>
+          !superSets.ids.has(a.userId) &&
+          !superSets.namesLower.has((a.userName || '').trim().toLowerCase())
+      );
+    }
+    return NextResponse.json({ success: true, data: attendance });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load attendance';
     return NextResponse.json({ success: false, error: message }, { status: 500 });

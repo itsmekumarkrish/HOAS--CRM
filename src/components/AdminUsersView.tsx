@@ -195,20 +195,25 @@ export default function AdminUsersView({
   });
   const [draftManagedIds, setDraftManagedIds] = useState<string[]>([]);
 
+  const visibleUsers = useMemo(
+    () => (actorIsSuperAdmin ? users : users.filter((u) => !isSuperAdminUser(u))),
+    [users, actorIsSuperAdmin]
+  );
+
   const counts = useMemo(
     () => ({
-      total: users.length,
-      admins: users.filter((u) => u.role === 'admin').length,
-      managers: users.filter((u) => u.role === 'manager').length,
-      employees: users.filter((u) => u.role === 'employee').length,
-      inactive: users.filter((u) => !u.isActive).length,
+      total: visibleUsers.length,
+      admins: visibleUsers.filter((u) => u.role === 'admin').length,
+      managers: visibleUsers.filter((u) => u.role === 'manager').length,
+      employees: visibleUsers.filter((u) => u.role === 'employee').length,
+      inactive: visibleUsers.filter((u) => !u.isActive).length,
     }),
-    [users]
+    [visibleUsers]
   );
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return users.filter((u) => {
+    return visibleUsers.filter((u) => {
       if (roleFilter === 'employee' && u.role !== 'employee') return false;
       if (roleFilter === 'manager' && u.role !== 'manager') return false;
       if (roleFilter === 'admin' && u.role !== 'admin') return false;
@@ -221,16 +226,16 @@ export default function AdminUsersView({
       }
       return true;
     });
-  }, [users, roleFilter, searchQuery]);
+  }, [visibleUsers, roleFilter, searchQuery]);
 
   const assignableStaff = useMemo(
-    () => users.filter((u) => u.role !== 'admin' && u.id !== editingManagerId),
-    [users, editingManagerId]
+    () => visibleUsers.filter((u) => u.role !== 'admin' && u.id !== editingManagerId),
+    [visibleUsers, editingManagerId]
   );
 
   const otherManagersForStaff = useMemo(() => {
     const map = new Map<string, string[]>();
-    for (const mgr of users) {
+    for (const mgr of visibleUsers) {
       if (mgr.role !== 'manager' || mgr.id === editingManagerId) continue;
       for (const sid of sanitizeManagedAgentIds(mgr.managedAgentIds)) {
         const list = map.get(sid) || [];
@@ -328,7 +333,7 @@ export default function AdminUsersView({
 
   const renderRoleSwitcher = (u: CRMUser, isSelf: boolean) => {
     const targetIsSuper = isSuperAdminUser(u);
-    if (isSelf || targetIsSuper) {
+    if (isSelf || targetIsSuper || (u.role === 'admin' && !actorIsSuperAdmin)) {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
           <Shield className="w-3 h-3" />
@@ -336,7 +341,9 @@ export default function AdminUsersView({
             ? isSelf
               ? 'Super Admin (You)'
               : 'Super Admin'
-            : 'Admin (You)'}
+            : isSelf
+              ? 'Admin (You)'
+              : 'Admin (Protected)'}
         </span>
       );
     }
@@ -365,17 +372,19 @@ export default function AdminUsersView({
         >
           Manager
         </button>
-        <button
-          type="button"
-          onClick={() => u.role !== 'admin' && onUpdateUserRole(u.id, 'admin')}
-          className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-            u.role === 'admin'
-              ? 'bg-[#0B1B3D] text-white shadow-2xs'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Admin
-        </button>
+        {actorIsSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => u.role !== 'admin' && onUpdateUserRole(u.id, 'admin')}
+            className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              u.role === 'admin'
+                ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Admin
+          </button>
+        )}
       </div>
     );
   };
@@ -655,6 +664,11 @@ export default function AdminUsersView({
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                       {renderRoleSwitcher(u, isSelf)}
 
+                      {u.role === 'admin' && !isSelf && !actorIsSuperAdmin ? (
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          Super Admin managed
+                        </span>
+                      ) : (
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -728,6 +742,7 @@ export default function AdminUsersView({
                           </button>
                         )}
                       </div>
+                      )}
                     </div>
 
                     {/* Inline Company SIM Editor */}
@@ -982,6 +997,11 @@ export default function AdminUsersView({
                         </td>
 
                         <td className="py-3 px-4 align-middle">
+                          {u.role === 'admin' && !isSelf && !actorIsSuperAdmin ? (
+                            <div className="text-right text-[11px] font-semibold text-slate-400">
+                              Super Admin managed
+                            </div>
+                          ) : (
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
@@ -1050,6 +1070,7 @@ export default function AdminUsersView({
                               </button>
                             )}
                           </div>
+                          )}
                         </td>
                       </tr>
                       {editingSimUserId === u.id && (
@@ -1220,7 +1241,7 @@ export default function AdminUsersView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">Role</label>
-                  <div className="grid grid-cols-3 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                  <div className={`grid ${actorIsSuperAdmin ? 'grid-cols-3' : 'grid-cols-2'} bg-slate-100 p-0.5 rounded-xl border border-slate-200`}>
                     <button
                       type="button"
                       onClick={() => {
@@ -1251,21 +1272,23 @@ export default function AdminUsersView({
                       <UserCog className="w-3 h-3" />
                       Manager
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRole('admin');
-                        setTargetCalls(0);
-                      }}
-                      className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                        role === 'admin'
-                          ? 'bg-[#0B1B3D] text-white shadow-2xs'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      <Shield className="w-3 h-3" />
-                      Admin
-                    </button>
+                    {actorIsSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRole('admin');
+                          setTargetCalls(0);
+                        }}
+                        className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          role === 'admin'
+                            ? 'bg-[#0B1B3D] text-white shadow-2xs'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        <Shield className="w-3 h-3" />
+                        Admin
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div>

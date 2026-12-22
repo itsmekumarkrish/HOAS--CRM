@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, requireAuth } from '@/lib/auth';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow, mapUserRowForAdmin, touchDataSyncVersion } from '@/lib/db';
+import {
+  ensureDbReady,
+  getSql,
+  hasDatabaseConfigured,
+  mapUserRow,
+  mapUserRowForAdmin,
+  mapUsersForActor,
+  touchDataSyncVersion,
+} from '@/lib/db';
 import { encryptPasswordForAdmin } from '@/lib/password';
 import { isSuperAdminUser, resolveManagerPermissions, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { INITIAL_USERS } from '@/lib/mockData';
@@ -25,10 +33,9 @@ export async function GET(request: Request) {
       string,
       unknown
     >[];
-    const isAdmin = auth.user.role === 'admin';
     return NextResponse.json({
       success: true,
-      data: rows.map(isAdmin ? mapUserRowForAdmin : mapUserRow),
+      data: mapUsersForActor(rows, auth.user),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load users';
@@ -48,6 +55,12 @@ export async function POST(request: Request) {
     const rawPassword = String(body.password || '').trim();
     const role: UserRole =
       body.role === 'admin' ? 'admin' : body.role === 'manager' ? 'manager' : 'employee';
+    if (role === 'admin' && !isSuperAdminUser(auth.user)) {
+      return NextResponse.json(
+        { success: false, error: 'Only Super Admin can create Admin accounts.' },
+        { status: 403 }
+      );
+    }
     const isNewSuperAdmin = isSuperAdminUser({ id, username, role });
     const permissions =
       role === 'manager'
@@ -170,13 +183,38 @@ export async function PATCH(request: Request) {
       SELECT id, username, role, leads_assign_enabled FROM crm_users WHERE id = ${id} LIMIT 1
     `) as { id?: string; username?: string; role?: string; leads_assign_enabled?: boolean }[];
     const existingTarget = existingTargetRows[0];
+    const existingTargetRole: UserRole =
+      existingTarget?.role === 'admin'
+        ? 'admin'
+        : existingTarget?.role === 'manager'
+          ? 'manager'
+          : 'employee';
     const targetIsSuperAdmin = existingTarget
       ? isSuperAdminUser({
           id: String(existingTarget.id || ''),
           username: String(existingTarget.username || ''),
-          role: existingTarget.role === 'admin' ? 'admin' : 'employee',
+          role: existingTargetRole,
         })
       : isSuperAdminUser({ id, role: 'admin' });
+
+    if (targetIsSuperAdmin && !actorIsSuperAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Super Admin account cannot be viewed or modified.' },
+        { status: 403 }
+      );
+    }
+    if (existingTargetRole === 'admin' && id !== auth.user.id && !actorIsSuperAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Only Super Admin can manage Admin accounts.' },
+        { status: 403 }
+      );
+    }
+    if (body.role === 'admin' && !actorIsSuperAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Only Super Admin can assign the Admin role.' },
+        { status: 403 }
+      );
+    }
 
     if (body.leadsAssignEnabled !== undefined) {
       if (!actorIsSuperAdmin) {

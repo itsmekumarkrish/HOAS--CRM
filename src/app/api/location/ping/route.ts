@@ -14,7 +14,7 @@ import {
   resolveEffectiveFieldTracking,
   reverseGeocodeBestEffort,
 } from '@/lib/fieldTracking';
-import { getScopedUsersForActor, hasManagerPermission, sanitizeManagedAgentIds } from '@/lib/permissions';
+import { getScopedUsersForActor, hasManagerPermission, isSuperAdminUser, sanitizeManagedAgentIds } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
 import { FieldTrackingMode, LocationStatus } from '@/types/crm';
 
@@ -338,6 +338,9 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 });
     }
     const target = mapUserRow(targetRows[0]);
+    if (isSuperAdminUser(target) && !isSuperAdminUser(auth.user)) {
+      return NextResponse.json({ success: false, error: 'Super Admin account is protected.' }, { status: 403 });
+    }
     const allowedTeamIds = new Set(sanitizeManagedAgentIds(auth.user.managedAgentIds));
     if (!isAdmin && target.id !== auth.user.id && !allowedTeamIds.has(target.id)) {
       return NextResponse.json({ success: false, error: 'Forbidden for this employee' }, { status: 403 });

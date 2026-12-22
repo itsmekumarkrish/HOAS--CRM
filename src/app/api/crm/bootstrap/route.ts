@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { hydrateCallRecordingUrls } from '@/lib/b2';
 import {
+  collectSuperAdminIdentitySets,
   ensureDbReady,
   getDataSyncVersion,
   getSql,
@@ -11,9 +12,9 @@ import {
   mapInvoiceRequestRow,
   mapLeadRow,
   mapSiteVisitRow,
-  mapUserRow,
-  mapUserRowForAdmin,
+  mapUsersForActor,
 } from '@/lib/db';
+import { isSuperAdminUser } from '@/lib/permissions';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 
 export const dynamic = 'force-dynamic';
@@ -53,9 +54,27 @@ export async function GET(request: Request) {
         getDataSyncVersion(sql),
       ]);
 
-    const calls = await hydrateCallRecordingUrls(
+    const rawUsers = userRows as Record<string, unknown>[];
+    const actorIsSuper = isSuperAdminUser(auth.user);
+    const superSets = actorIsSuper ? null : collectSuperAdminIdentitySets(rawUsers);
+
+    let calls = await hydrateCallRecordingUrls(
       (callRows as Record<string, unknown>[]).map(mapCallRow)
     );
+    let attendance = (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow);
+
+    if (superSets) {
+      calls = calls.filter(
+        (c) =>
+          !superSets.ids.has(c.agentId) &&
+          !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
+      );
+      attendance = attendance.filter(
+        (a) =>
+          !superSets.ids.has(a.userId) &&
+          !superSets.namesLower.has((a.userName || '').trim().toLowerCase())
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -63,12 +82,10 @@ export async function GET(request: Request) {
       buildId: BUILD_ID,
       serverNowMs: Date.now(),
       dataVersion,
-      users: (userRows as Record<string, unknown>[]).map(
-        auth.user.role === 'admin' ? mapUserRowForAdmin : mapUserRow
-      ),
+      users: mapUsersForActor(rawUsers, auth.user),
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls,
-      attendance: (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow),
+      attendance,
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
       siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),
     });

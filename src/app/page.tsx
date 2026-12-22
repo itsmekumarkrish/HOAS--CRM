@@ -1367,19 +1367,47 @@ export default function HomePage() {
       currentUser.locationStatus === 'permission_denied' ||
       currentUser.locationStatus === 'mock_gps');
 
-  const dashboardTeamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamDashboard');
-  const analyticsTeamUsers = isAdmin
+  const actorIsSuperAdmin = isSuperAdminUser(currentUser);
+  const scopedAllUsers = actorIsSuperAdmin
     ? users
-    : getScopedUsersForActor(currentUser, users, 'viewAnalyticsLeaderboard');
-  const callTeamUsers = getScopedUsersForActor(currentUser, users, 'viewTeamCalls');
-  const leadTeamUsers = getScopedUsersForActor(currentUser, users, 'manageTeamLeads');
+    : users.filter((u) => !isSuperAdminUser(u));
+  const superAdminUsers = actorIsSuperAdmin
+    ? []
+    : users.filter((u) => isSuperAdminUser(u));
+  const superAdminIds = new Set<string>(['admin-1', ...superAdminUsers.map((u) => u.id)]);
+  const superAdminNamesLower = new Set<string>(
+    superAdminUsers.map((u) => u.name.trim().toLowerCase())
+  );
+
+  const dashboardTeamUsers = getScopedUsersForActor(currentUser, scopedAllUsers, 'viewTeamDashboard');
+  const analyticsTeamUsers = isAdmin
+    ? scopedAllUsers
+    : getScopedUsersForActor(currentUser, scopedAllUsers, 'viewAnalyticsLeaderboard');
+  const callTeamUsers = getScopedUsersForActor(currentUser, scopedAllUsers, 'viewTeamCalls');
+  const leadTeamUsers = getScopedUsersForActor(currentUser, scopedAllUsers, 'manageTeamLeads');
 
   // Scope leads & calls per user role and granted Manager permissions
-  const visibleLeads = getVisibleLeadsForActor(currentUser, users, leads, siteVisits);
+  const visibleLeads = getVisibleLeadsForActor(currentUser, scopedAllUsers, leads, siteVisits);
+
+  const nonSuperCalls = actorIsSuperAdmin
+    ? calls
+    : calls.filter(
+        (c) =>
+          !superAdminIds.has(c.agentId) &&
+          !superAdminNamesLower.has((c.agentName || '').trim().toLowerCase())
+      );
 
   const visibleCalls = isAdmin
-    ? calls
-    : calls.filter((c) => matchesScopedUser(callTeamUsers, c.agentId, c.agentName));
+    ? nonSuperCalls
+    : nonSuperCalls.filter((c) => matchesScopedUser(callTeamUsers, c.agentId, c.agentName));
+
+  const visibleAttendance = actorIsSuperAdmin
+    ? attendanceRecords
+    : attendanceRecords.filter(
+        (a) =>
+          !superAdminIds.has(a.userId) &&
+          !superAdminNamesLower.has((a.userName || '').trim().toLowerCase())
+      );
 
   const dashboardLeads = isAdmin
     ? leads
@@ -3072,7 +3100,7 @@ export default function HomePage() {
         {activeTab === 'dashboard' && (
           <RunoDashboard
             currentUser={currentUser}
-            users={users}
+            users={scopedAllUsers}
             leads={dashboardLeads}
             calls={dashboardCalls}
             dateRange={dateRange}
@@ -3170,8 +3198,8 @@ export default function HomePage() {
         {activeTab === 'attendance' && (
           <RunoAttendanceView
             currentUser={currentUser}
-            allUsers={users}
-            records={attendanceRecords}
+            allUsers={scopedAllUsers}
+            records={visibleAttendance}
             onCheckIn={handleCheckIn}
             onStartBreak={handleStartBreak}
             onEndBreak={handleEndBreak}
@@ -3197,7 +3225,7 @@ export default function HomePage() {
             calls={analyticsCalls}
             leads={analyticsLeads}
             users={analyticsTeamUsers}
-            attendanceRecords={attendanceRecords}
+            attendanceRecords={visibleAttendance}
             siteVisits={siteVisits}
             dateRange={dateRange}
             onChangeDateRange={setDateRange}
@@ -3220,7 +3248,7 @@ export default function HomePage() {
         )}
         {isAdmin && activeTab === 'users' && (
           <AdminUsersView
-            users={users}
+            users={scopedAllUsers}
             currentUserId={currentUser.id}
             onAddUser={handleAddUser}
             onUpdateUserRole={handleUpdateUserRole}
@@ -3243,7 +3271,7 @@ export default function HomePage() {
           />
         )}
         {activeTab === 'mobile_guide' && (
-          <AndroidAppGuideView currentUser={currentUser} users={users} />
+          <AndroidAppGuideView currentUser={currentUser} users={scopedAllUsers} />
         )}
         {/* Fallback dashboard if user hits an unpermitted tab URL */}
         {((!canViewAnalytics && (activeTab === 'team' || activeTab === 'analytics')) ||
@@ -3252,7 +3280,7 @@ export default function HomePage() {
           (!isAdmin && (activeTab === 'users' || activeTab === 'cloud'))) && (
             <RunoDashboard
               currentUser={currentUser}
-              users={users}
+              users={scopedAllUsers}
               leads={dashboardLeads}
               calls={dashboardCalls}
               dateRange={dateRange}

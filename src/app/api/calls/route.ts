@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isSuperAdminCallTarget, requireAuth } from '@/lib/auth';
 import { hydrateCallRecordingUrls, normalizeRecordingUrlForStorage } from '@/lib/b2';
-import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
+import { collectSuperAdminIdentitySets, ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
+import { isSuperAdminUser } from '@/lib/permissions';
 import { DriveSyncEvent, prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
 import { INITIAL_CALL_LOGS } from '@/lib/mockData';
 import { CallLog } from '@/types/crm';
@@ -32,11 +33,19 @@ export async function GET(request: Request) {
 
     await ensureDbReady();
     const sql = getSql();
-    const rows = (await sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`) as Record<
-      string,
-      unknown
-    >[];
-    let calls = rows.map(mapCallRow);
+    const [rows, userRows] = await Promise.all([
+      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`SELECT id, username, name, role FROM crm_users`,
+    ]);
+    let calls = (rows as Record<string, unknown>[]).map(mapCallRow);
+    if (!isSuperAdminUser(auth.user)) {
+      const superSets = collectSuperAdminIdentitySets(userRows as Record<string, unknown>[]);
+      calls = calls.filter(
+        (c) =>
+          !superSets.ids.has(c.agentId) &&
+          !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
+      );
+    }
 
     if (filter === 'never_attended') {
       calls = calls.filter((c) => c.callType === 'missed' && !c.isAttended);
