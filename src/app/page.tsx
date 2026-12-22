@@ -1722,7 +1722,7 @@ export default function HomePage() {
       id: `lead-${Date.now()}`,
       name: call.callerName || `Caller (${call.callerNumber.slice(-4)})`,
       phone: call.callerNumber,
-      propertyInterest: 'HOAS CRM - Enquiry',
+      propertyInterest: `${BRAND.crmLabel} - Enquiry`,
       budget: '₹75L - ₹1 Cr',
       status: 'new' as LeadStatus,
       source: 'Direct Missed Call' as const,

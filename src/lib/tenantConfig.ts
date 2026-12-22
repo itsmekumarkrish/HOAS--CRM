@@ -10,6 +10,8 @@ const isSecureStayBrand = `${rawShortName} ${rawAppName}`
   .toLowerCase()
   .replace(/[^a-z0-9]/g, '')
   .includes('securestay');
+const isHoasBrand =
+  rawShortName.toLowerCase() === 'hoas' || rawAppName.toLowerCase().includes('hoas');
 const customLogoEnv = (process.env.NEXT_PUBLIC_LOGO_URL || '').trim();
 
 export const INDUSTRY_KEY: 'real_estate' | 'software' =
@@ -142,9 +144,13 @@ export const INDUSTRY_UI = IS_SOFTWARE_SALES
       visitModalResultLabel: 'Visit Result *',
       visitModalUpdateBtn: 'Save Visit Report',
       visitProductLabel: 'Project / Property',
-      visitProductPlaceholder: 'e.g. Keyown Habitat - 3 BHK / Plot',
+      visitProductPlaceholder: isHoasBrand
+        ? 'e.g. Keyown Habitat - 3 BHK / Plot'
+        : `e.g. ${rawShortName} - 3 BHK / Plot`,
       visitLocationLabel: 'Visit Location (Visible to Employee)',
-      visitLocationPlaceholder: 'Site address or landmark (e.g. Keyown Greens Main Gate)',
+      visitLocationPlaceholder: isHoasBrand
+        ? 'Site address or landmark (e.g. Keyown Greens Main Gate)'
+        : `Site address or landmark (e.g. ${rawShortName} Main Gate)`,
       visitUrlPlaceholder: 'Paste Google Maps share link (https://maps.app.goo.gl/...)',
       visitNotesLabel: 'Pickup / Location Instructions',
       visitNotesPlaceholder: 'Meeting point, gate details, customer preferences...',
@@ -222,7 +228,7 @@ export const INDUSTRY_UI = IS_SOFTWARE_SALES
       defaultWhatsAppGreeting:
         `Hello! Reaching out from ${rawShortName} regarding your property inquiry. How may I assist you today?`,
       brochureTemplateText: `Hi, please find the ${rawShortName} project brochure here: ${(process.env.NEXT_PUBLIC_WHATSAPP_BROCHURE_URL || '[link]').trim()}`,
-      locationTemplateText: `Hi, here is our project location: ${(process.env.NEXT_PUBLIC_WHATSAPP_LOCATION_URL || 'https://maps.google.com/?q=HOAS+Habitat').trim()}`,
+      locationTemplateText: `Hi, here is our project location: ${(process.env.NEXT_PUBLIC_WHATSAPP_LOCATION_URL || (isHoasBrand ? 'https://maps.google.com/?q=HOAS+Habitat' : `https://maps.google.com/?q=${encodeURIComponent(rawShortName)}`)).trim()}`,
       locationTemplateLabel: 'Location',
       planTemplateText: `Hi, please find our flexible payment plan details here: ${(process.env.NEXT_PUBLIC_WHATSAPP_PAYMENT_PLAN_URL || '[link]').trim()}`,
       planTemplateLabel: 'Payment Plan',
