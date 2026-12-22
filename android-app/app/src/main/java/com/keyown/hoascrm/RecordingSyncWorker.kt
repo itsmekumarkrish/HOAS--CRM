@@ -70,6 +70,9 @@ class RecordingSyncWorker(
             // Wait until logged-in staff identity is synced from WebView (never upload as "Telecaller")
             return@withContext Result.retry()
         }
+        if (!prefs.isCallSyncEnabled()) {
+            return@withContext Result.success()
+        }
         PresenceReporter.reportBackgroundHealth(applicationContext)
         val hasCallLogPerm = ContextCompat.checkSelfPermission(
             applicationContext,
@@ -544,6 +547,7 @@ class RecordingSyncWorker(
         const val ACTION_CALL_SYNCED = "com.keyown.hoascrm.CALL_SYNCED"
 
         fun enqueueCatchUpSync(context: Context) {
+            if (!PrefsManager(context).isCallSyncEnabled()) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -559,6 +563,7 @@ class RecordingSyncWorker(
         }
 
         fun ensurePeriodicSync(context: Context) {
+            if (!PrefsManager(context).isCallSyncEnabled()) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -571,6 +576,13 @@ class RecordingSyncWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 periodic
             )
+        }
+
+        fun cancelAll(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            wm.cancelUniqueWork("hoas_call_sync")
+            wm.cancelUniqueWork("hoas_call_catchup_sync")
+            wm.cancelUniqueWork("hoas_call_periodic_sync")
         }
     }
 }

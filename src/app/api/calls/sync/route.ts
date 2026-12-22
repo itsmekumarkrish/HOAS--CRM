@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { metric } from '@vercel/functions';
-import { getAuthenticatedUser, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
+import { getAuthenticatedUser, isSuperAdminCallTarget, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import {
   hydrateCallRecordingUrls,
   isB2Configured,
@@ -52,6 +52,8 @@ export async function POST(request: Request) {
     let agentName = authUser?.name || '';
     let batch: SyncCallItem[] = [];
 
+    let audioFile: File | null = null;
+
     // Support both multipart/form-data (Android uploading audio + call JSON) and JSON batch
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
@@ -84,26 +86,9 @@ export async function POST(request: Request) {
         ];
       }
 
-      const audioFile = formData.get('file') || formData.get('recording');
-      if (audioFile instanceof File && audioFile.size > 0 && batch.length > 0) {
-        const check = validateUploadFile(audioFile, 'audio');
-        if (!check.ok) {
-          return NextResponse.json({ success: false, error: check.error }, { status: 400 });
-        }
-        if (isB2Configured()) {
-          const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '') || 'unknown';
-          const safeAgent = sanitizePathSegment(agentId || 'agent', 'agent');
-          const suffix = crypto.randomBytes(4).toString('hex');
-          const key = `recordings/${safeAgent}/${Date.now()}_${suffix}_${phone}.${check.ext}`;
-          const uploaded = await uploadRecordingToB2({
-            key,
-            body: Buffer.from(await audioFile.arrayBuffer()),
-            contentType: check.contentType,
-          });
-          batch[0].recordingUrl = uploaded.canonicalUrl;
-          batch[0].hasRecording = true;
-          metric('recordings.upload', 1, { outcome: 'success', storage: 'b2', source: 'android_sync' });
-        }
+      const candidate = formData.get('file') || formData.get('recording');
+      if (candidate instanceof File && candidate.size > 0) {
+        audioFile = candidate;
       }
     } else {
       const body = await request.json();
@@ -115,11 +100,44 @@ export async function POST(request: Request) {
       batch = Array.isArray(body.batch) ? body.batch : [];
     }
 
+    if (await isSuperAdminCallTarget(authUser, agentId)) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        skippedSuperAdmin: true,
+        reason: 'Call syncing is disabled for Super Admin.',
+        synced: 0,
+        newCount: 0,
+        data: [],
+      });
+    }
+
     if (!Array.isArray(batch)) {
       return NextResponse.json(
         { success: false, error: 'batch must be an array of call records' },
         { status: 400 }
       );
+    }
+
+    if (audioFile && batch.length > 0) {
+      const check = validateUploadFile(audioFile, 'audio');
+      if (!check.ok) {
+        return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+      }
+      if (isB2Configured()) {
+        const phone = (batch[0].callerNumber || batch[0].number || 'unknown').replace(/[^\d+]/g, '') || 'unknown';
+        const safeAgent = sanitizePathSegment(agentId || 'agent', 'agent');
+        const suffix = crypto.randomBytes(4).toString('hex');
+        const key = `recordings/${safeAgent}/${Date.now()}_${suffix}_${phone}.${check.ext}`;
+        const uploaded = await uploadRecordingToB2({
+          key,
+          body: Buffer.from(await audioFile.arrayBuffer()),
+          contentType: check.contentType,
+        });
+        batch[0].recordingUrl = uploaded.canonicalUrl;
+        batch[0].hasRecording = true;
+        metric('recordings.upload', 1, { outcome: 'success', storage: 'b2', source: 'android_sync' });
+      }
     }
 
     const normalized: CallLog[] = batch.map((item, idx) => {

@@ -26,7 +26,9 @@ class FollowUpSyncWorker(
             return Result.success()
         }
         // Always catch up any calls missed due to back-to-back dialing or OEM battery restrictions
-        RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
+        if (prefs.isCallSyncEnabled()) {
+            RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
+        }
 
         val agentName = prefs.getAgentName().trim()
         val agentRole = prefs.getAgentRole().trim()

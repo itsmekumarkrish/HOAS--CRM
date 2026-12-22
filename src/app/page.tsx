@@ -156,6 +156,7 @@ export default function HomePage() {
   const triggerNativeCallSync = (minIntervalMs = 4000) => {
     if (typeof window === 'undefined') return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (currentUserRef.current && isSuperAdminUser(currentUserRef.current)) return;
     const now = Date.now();
     if (minIntervalMs > 0 && now - lastNativeSyncAtRef.current < minIntervalMs) return;
     const bridge = (window as unknown as {
@@ -182,9 +183,12 @@ export default function HomePage() {
           companyPhone: string,
           workSimSlot: number
         ) => void;
+        setCallSyncEnabled?: (enabled: boolean) => void;
       };
     }).HoasAndroidBridge;
     if (!bridge) return;
+    const callSyncAllowed = !isSuperAdminUser(user);
+    bridge.setCallSyncEnabled?.(callSyncAllowed);
     const effectiveToken = token ?? authTokenRef.current ?? '';
     const companyPhone = user.phone || '';
     const workSimSlot = typeof user.workSimSlot === 'number' ? user.workSimSlot : 0;
@@ -196,6 +200,7 @@ export default function HomePage() {
         bridge.setAgentSessionWithToken?.(user.id, user.name, effectiveToken);
       }
     }
+    bridge.setCallSyncEnabled?.(callSyncAllowed);
   };
 
   const getAndroidBgSyncStatus = (): string | undefined => {
@@ -855,9 +860,10 @@ export default function HomePage() {
       activeDialRef.current = null;
       setAgentStatus('online');
       sendPresenceHeartbeat('online');
+      const activeUser = currentUserRef.current;
+      if (activeUser && isSuperAdminUser(activeUser)) return;
       const syncedId = payload.id || `android-${Date.now()}`;
       const hasRec = Boolean(payload.recordingUrl);
-      const activeUser = currentUserRef.current;
       const callerNum = payload.callerNumber || 'Unknown';
       const phoneKey = normalizePhone10(callerNum);
       const matchedLead = phoneKey
@@ -969,6 +975,15 @@ export default function HomePage() {
   // Flush offline sync queue to /api/calls/sync when online
   const flushSyncQueue = async (queueToSync: CallLog[], user: CRMUser | null) => {
     if (!queueToSync.length || !user) return;
+    if (isSuperAdminUser(user)) {
+      setPendingSyncQueue([]);
+      try {
+        localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return;
+    }
     try {
       const res = await fetch('/api/calls/sync', {
         method: 'POST',

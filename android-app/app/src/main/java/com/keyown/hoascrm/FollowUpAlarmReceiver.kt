@@ -39,7 +39,7 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
                 FollowUpReminderScheduler.syncFromJson(context, savedJson)
                 FollowUpReminderScheduler.ensurePeriodicSync(context)
                 FollowUpReminderScheduler.triggerImmediateSync(context)
-                if (prefs.hasValidAgentSession()) {
+                if (prefs.hasValidAgentSession() && prefs.isCallSyncEnabled()) {
                     RecordingSyncWorker.ensurePeriodicSync(context)
                     RecordingSyncWorker.enqueueCatchUpSync(context)
                     CallSyncService.start(context)

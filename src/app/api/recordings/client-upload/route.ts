@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { metric } from '@vercel/functions';
-import { getAuthenticatedUser, resolveAudioUploadMeta } from '@/lib/auth';
+import { getAuthenticatedUser, isSuperAdminCallTarget, resolveAudioUploadMeta } from '@/lib/auth';
 import {
   createPresignedRecordingUpload,
   isB2Configured,
@@ -46,6 +46,12 @@ export async function POST(request: Request) {
     const key = sanitizeRecordingObjectKey(rawPathname);
 
     const pathAgent = key.split('/')[1] || '';
+    if (await isSuperAdminCallTarget(authUser, pathAgent)) {
+      return NextResponse.json(
+        { error: 'Call recording sync is disabled for Super Admin.' },
+        { status: 403 }
+      );
+    }
     if (!authUser) {
       if (!hasDatabaseConfigured() || !pathAgent || pathAgent === 'agent-1') {
         throw new Error('Authentication required for recording upload.');

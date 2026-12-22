@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/auth';
+import { isSuperAdminCallTarget, requireAuth } from '@/lib/auth';
 import { hydrateCallRecordingUrls, normalizeRecordingUrlForStorage } from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, syncLeadAndCallLink, touchDataSyncVersion } from '@/lib/db';
 import { DriveSyncEvent, prepareCallDriveEvent, scheduleLiveDriveSync } from '@/lib/googleDriveBackup';
@@ -82,6 +82,12 @@ export async function POST(request: Request) {
     const isAttended = body.isAttended !== undefined ? Boolean(body.isAttended) : true;
     const agentId = String(body.agentId || 'admin-1');
     const agentName = String(body.agentName || 'Admin Manager');
+    if (await isSuperAdminCallTarget(auth.user, agentId)) {
+      return NextResponse.json(
+        { success: false, error: 'Call syncing is disabled for Super Admin.' },
+        { status: 403 }
+      );
+    }
     const simSlot = Number(body.simSlot) === 2 ? 2 : 1;
     const recordingUrl = normalizeRecordingUrlForStorage(
       body.recordingUrl ? String(body.recordingUrl) : null

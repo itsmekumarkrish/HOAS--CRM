@@ -55,30 +55,30 @@ class CallStateReceiver : BroadcastReceiver() {
                     prefs.setCallState("IDLE")
                     prefs.clearActiveCallStart()
 
-                    val constraints = Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
+                    if (prefs.hasValidAgentSession() && prefs.isCallSyncEnabled()) {
+                        val constraints = Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build()
 
-                    val syncRequest = OneTimeWorkRequestBuilder<RecordingSyncWorker>()
-                        // Wait 3.5 seconds so Android CallLog and OEM recorder finish writing the file
-                        .setInitialDelay(3500, TimeUnit.MILLISECONDS)
-                        .setConstraints(constraints)
-                        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-                        .setInputData(
-                            workDataOf(
-                                "callStartMs" to callStartMs,
-                                "callEndMs" to callEndMs,
-                                "fromCallEnd" to true
+                        val syncRequest = OneTimeWorkRequestBuilder<RecordingSyncWorker>()
+                            // Wait 3.5 seconds so Android CallLog and OEM recorder finish writing the file
+                            .setInitialDelay(3500, TimeUnit.MILLISECONDS)
+                            .setConstraints(constraints)
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+                            .setInputData(
+                                workDataOf(
+                                    "callStartMs" to callStartMs,
+                                    "callEndMs" to callEndMs,
+                                    "fromCallEnd" to true
+                                )
                             )
-                        )
-                        .build()
+                            .build()
 
-                    WorkManager.getInstance(context).enqueueUniqueWork(
-                        "hoas_call_sync",
-                        ExistingWorkPolicy.REPLACE,
-                        syncRequest
-                    )
-                    if (prefs.hasValidAgentSession()) {
+                        WorkManager.getInstance(context).enqueueUniqueWork(
+                            "hoas_call_sync",
+                            ExistingWorkPolicy.REPLACE,
+                            syncRequest
+                        )
                         RecordingSyncWorker.ensurePeriodicSync(context)
                         if (!CallSyncService.isRunning) {
                             CallSyncService.start(context)

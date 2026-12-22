@@ -378,10 +378,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (PrefsManager(this).hasValidAgentSession()) {
-            CallSyncService.start(this)
-            RecordingSyncWorker.ensurePeriodicSync(this)
-            RecordingSyncWorker.enqueueCatchUpSync(this)
+        val resumePrefs = PrefsManager(this)
+        if (resumePrefs.hasValidAgentSession()) {
+            if (resumePrefs.isCallSyncEnabled()) {
+                CallSyncService.start(this)
+                RecordingSyncWorker.ensurePeriodicSync(this)
+                RecordingSyncWorker.enqueueCatchUpSync(this)
+            } else {
+                CallSyncService.stop(this)
+                RecordingSyncWorker.cancelAll(this)
+            }
             FollowUpReminderScheduler.triggerImmediateSync(this)
         }
         deliverPendingPostCallIfReady()
@@ -515,15 +521,34 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun syncCallsNow() {
+            if (!PrefsManager(context).isCallSyncEnabled()) return
             RecordingSyncWorker.enqueueCatchUpSync(context)
+        }
+
+        @JavascriptInterface
+        fun setCallSyncEnabled(enabled: Boolean) {
+            val prefs = PrefsManager(context)
+            prefs.setCallSyncEnabled(enabled)
+            if (!enabled) {
+                prefs.clearPendingPostCallJson()
+                CallSyncService.stop(context)
+                RecordingSyncWorker.cancelAll(context)
+            } else if (prefs.hasValidAgentSession()) {
+                activateBackgroundSyncIfReady(prefs)
+            }
         }
 
         private fun activateBackgroundSyncIfReady(prefs: PrefsManager) {
             if (!prefs.hasValidAgentSession()) return
+            FollowUpReminderScheduler.triggerImmediateSync(context)
+            if (!prefs.isCallSyncEnabled()) {
+                CallSyncService.stop(context)
+                RecordingSyncWorker.cancelAll(context)
+                return
+            }
             CallSyncService.start(context)
             RecordingSyncWorker.ensurePeriodicSync(context)
             RecordingSyncWorker.enqueueCatchUpSync(context)
-            FollowUpReminderScheduler.triggerImmediateSync(context)
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                 !SimResolver.isIgnoringBatteryOptimizations(context) &&

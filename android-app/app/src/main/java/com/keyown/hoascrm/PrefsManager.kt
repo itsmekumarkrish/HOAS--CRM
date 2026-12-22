@@ -66,6 +66,16 @@ class PrefsManager(context: Context) {
 
     fun getAgentRole(): String = prefs.getString("agent_role", "employee") ?: "employee"
 
+    fun setCallSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("call_sync_enabled", enabled).apply()
+    }
+
+    fun isCallSyncEnabled(): Boolean {
+        val id = getAgentId().trim()
+        if (id.equals("admin-1", ignoreCase = true)) return false
+        return prefs.getBoolean("call_sync_enabled", true)
+    }
+
     fun setPendingRemindersJson(json: String) {
         prefs.edit().putString("pending_followup_reminders_json", json).apply()
     }
@@ -189,6 +199,7 @@ class PrefsManager(context: Context) {
             .remove("agent_token")
             .remove("company_phone")
             .remove("work_sim_slot")
+            .remove("call_sync_enabled")
             .remove("pending_post_call_json")
             .remove("should_track_location")
             .remove("track_fast_live")

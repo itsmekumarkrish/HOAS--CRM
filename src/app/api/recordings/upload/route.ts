@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { metric } from '@vercel/functions';
-import { requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
+import { isSuperAdminCallTarget, requireAuth, sanitizePathSegment, validateUploadFile } from '@/lib/auth';
 import { isB2Configured, uploadRecordingToB2 } from '@/lib/b2';
 import {
   ensureDbReady,
@@ -24,6 +24,13 @@ export async function POST(request: Request) {
     const callId = formData.get('callId')?.toString();
     const callerNumber = formData.get('callerNumber')?.toString() || 'unknown';
     const agentId = formData.get('agentId')?.toString() || auth.user.id;
+
+    if (await isSuperAdminCallTarget(auth.user, agentId)) {
+      return NextResponse.json(
+        { success: false, error: 'Call recording sync is disabled for Super Admin.' },
+        { status: 403 }
+      );
+    }
 
     if (!(file instanceof File)) {
       return NextResponse.json(

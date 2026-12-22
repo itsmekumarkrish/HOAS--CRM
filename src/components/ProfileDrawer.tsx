@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord, CallLog, CRMUser, PresenceStatus } from '@/types/crm';
 import { PRESENCE_BADGE } from '@/lib/presence';
+import { isSuperAdminUser } from '@/lib/permissions';
 import { filterCallsByDateRange, toIstIsoDate } from '@/lib/dateFilter';
 import {
   getWebPushStatus,
@@ -699,43 +700,49 @@ export default function ProfileDrawer({
               </div>
             )}
             {pushStatus === 'android_app' && (
-              <div
-                className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${androidBatteryUnrestricted && androidBgSyncRunning
-                  ? 'bg-emerald-50/70 border-emerald-200'
-                  : 'bg-amber-50 border-amber-200'
-                  }`}
-              >
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${androidBatteryUnrestricted && androidBgSyncRunning
-                      ? 'bg-emerald-500'
-                      : 'bg-amber-500'
-                      }`}
-                  />
-                  {androidBatteryUnrestricted && androidBgSyncRunning
-                    ? '24/7 Background Sync Active'
-                    : !androidBatteryUnrestricted
-                      ? 'Battery saver may pause closed sync'
-                      : 'Background sync paused — reopen or allow battery'}
-                </span>
-                {!androidBatteryUnrestricted && androidBridge?.requestIgnoreBatteryOptimizations ? (
-                  <button
-                    type="button"
-                    onClick={() => androidBridge.requestIgnoreBatteryOptimizations?.()}
-                    className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
-                  >
-                    Allow 24/7
-                  </button>
-                ) : androidBridge?.syncCallsNow ? (
-                  <button
-                    type="button"
-                    onClick={() => androidBridge.syncCallsNow?.()}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer shrink-0"
-                  >
-                    Sync Now
-                  </button>
-                ) : null}
-              </div>
+              isSuperAdminUser(currentUser) ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                  <span>Super Admin · Phone call &amp; recording sync disabled</span>
+                </div>
+              ) : (
+                <div
+                  className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${androidBatteryUnrestricted && androidBgSyncRunning
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-amber-50 border-amber-200'
+                    }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${androidBatteryUnrestricted && androidBgSyncRunning
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500'
+                        }`}
+                    />
+                    {androidBatteryUnrestricted && androidBgSyncRunning
+                      ? '24/7 Background Sync Active'
+                      : !androidBatteryUnrestricted
+                        ? 'Battery saver may pause closed sync'
+                        : 'Background sync paused — reopen or allow battery'}
+                  </span>
+                  {!androidBatteryUnrestricted && androidBridge?.requestIgnoreBatteryOptimizations ? (
+                    <button
+                      type="button"
+                      onClick={() => androidBridge.requestIgnoreBatteryOptimizations?.()}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
+                    >
+                      Allow 24/7
+                    </button>
+                  ) : androidBridge?.syncCallsNow ? (
+                    <button
+                      type="button"
+                      onClick={() => androidBridge.syncCallsNow?.()}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 cursor-pointer shrink-0"
+                    >
+                      Sync Now
+                    </button>
+                  ) : null}
+                </div>
+              )
             )}
             {pushStatus === 'android_app' && (androidLastSyncDiag || detectedSims.length > 0) && (
               <div className="text-[10px] text-slate-500 px-1 flex flex-wrap items-center justify-between gap-1">

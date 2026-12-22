@@ -31,7 +31,8 @@ class CallSyncService : Service() {
     private var isObserverRegistered = false
 
     private val debouncedCallLogSync = Runnable {
-        if (PrefsManager(applicationContext).hasValidAgentSession()) {
+        val prefs = PrefsManager(applicationContext)
+        if (prefs.hasValidAgentSession() && prefs.isCallSyncEnabled()) {
             RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
         }
     }
@@ -39,7 +40,7 @@ class CallSyncService : Service() {
     private val periodicSafetySync = object : Runnable {
         override fun run() {
             val prefs = PrefsManager(applicationContext)
-            if (!prefs.hasValidAgentSession()) {
+            if (!prefs.hasValidAgentSession() || !prefs.isCallSyncEnabled()) {
                 stopSelf()
                 return
             }
@@ -65,7 +66,7 @@ class CallSyncService : Service() {
             return START_NOT_STICKY
         }
         val prefs = PrefsManager(applicationContext)
-        if (!prefs.hasValidAgentSession()) {
+        if (!prefs.hasValidAgentSession() || !prefs.isCallSyncEnabled()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -79,7 +80,7 @@ class CallSyncService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val prefs = PrefsManager(applicationContext)
-        if (prefs.hasValidAgentSession()) {
+        if (prefs.hasValidAgentSession() && prefs.isCallSyncEnabled()) {
             RecordingSyncWorker.ensurePeriodicSync(applicationContext)
             RecordingSyncWorker.enqueueCatchUpSync(applicationContext)
             PresenceReporter.reportBackgroundHealth(applicationContext)
@@ -193,7 +194,7 @@ class CallSyncService : Service() {
 
         fun start(context: Context) {
             val prefs = PrefsManager(context)
-            if (!prefs.hasValidAgentSession()) return
+            if (!prefs.hasValidAgentSession() || !prefs.isCallSyncEnabled()) return
             val intent = Intent(context, CallSyncService::class.java)
             try {
                 ContextCompat.startForegroundService(context, intent)

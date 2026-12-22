@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapUserRow } from '@/lib/db';
+import { isSuperAdminUser } from '@/lib/permissions';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { APK_VERIFIED_COOKIE, isOfficialAndroidUserAgent } from '@/lib/apkAuthEdge';
 import { getExpectedAppClientKey, isEnforceApkOnly } from '@/lib/tenantConfig';
@@ -193,6 +194,36 @@ export async function getAuthenticatedUser(request: Request): Promise<CRMUser | 
     return null;
   }
   return user;
+}
+
+export async function isSuperAdminCallTarget(
+  authUser: CRMUser | null | undefined,
+  agentId?: string | null
+): Promise<boolean> {
+  if (isSuperAdminUser(authUser)) return true;
+  const cleanId = String(agentId || '').trim();
+  if (!cleanId) return false;
+  if (cleanId === 'admin-1') return true;
+  if (!hasDatabaseConfigured()) return false;
+  try {
+    await ensureDbReady();
+    const sql = getSql();
+    const rows = (await sql`
+      SELECT id, username, role
+      FROM crm_users
+      WHERE id = ${cleanId}
+      LIMIT 1
+    `) as { id?: string; username?: string; role?: string }[];
+    const row = rows[0];
+    if (!row) return false;
+    return isSuperAdminUser({
+      id: String(row.id || ''),
+      username: String(row.username || ''),
+      role: row.role === 'admin' ? 'admin' : row.role === 'manager' ? 'manager' : 'employee',
+    });
+  } catch {
+    return false;
+  }
 }
 
 export async function requireAuth(
