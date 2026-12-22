@@ -975,7 +975,12 @@ export default function HomePage() {
   // Flush offline sync queue to /api/calls/sync when online
   const flushSyncQueue = async (queueToSync: CallLog[], user: CRMUser | null) => {
     if (!queueToSync.length || !user) return;
-    if (isSuperAdminUser(user)) {
+    const superIds = new Set<string>(['admin-1', ...users.filter((u) => isSuperAdminUser(u)).map((u) => u.id)]);
+    const allowedQueue = queueToSync.filter((c) => {
+      const ownerId = c.agentId || user.id;
+      return !superIds.has(ownerId);
+    });
+    if (!allowedQueue.length) {
       setPendingSyncQueue([]);
       try {
         localStorage.removeItem(SYNC_QUEUE_STORAGE_KEY);
@@ -984,15 +989,17 @@ export default function HomePage() {
       }
       return;
     }
+    const targetOwnerId = allowedQueue[0].agentId || user.id;
+    const targetOwnerName = allowedQueue[0].agentName || user.name;
     try {
       const res = await fetch('/api/calls/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deviceId: 'web-browser',
-          agentId: user.id,
-          agentName: user.name,
-          batch: queueToSync.map((c) => ({
+          agentId: targetOwnerId,
+          agentName: targetOwnerName,
+          batch: allowedQueue.map((c) => ({
             id: c.id,
             leadId: c.leadId,
             number: c.callerNumber,
@@ -1486,6 +1493,38 @@ export default function HomePage() {
     setIsPostCallModalOpen(true);
   };
 
+  const resolveLeadOwnerForCall = (
+    explicitAgentName?: string | null,
+    phoneNumber?: string
+  ): string => {
+    const pickAssignable = (name?: string | null): string | null => {
+      const clean = String(name || '').trim();
+      if (!clean) return null;
+      const matched = users.find((u) => u.name.trim().toLowerCase() === clean.toLowerCase());
+      if (matched) {
+        return isLeadAssignableUser(matched) ? matched.name : null;
+      }
+      return clean;
+    };
+
+    const direct = pickAssignable(explicitAgentName);
+    if (direct) return direct;
+
+    const cleanPhone10 = String(phoneNumber || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone10.length >= 7) {
+      const matchingStaffCall = calls.find(
+        (c) =>
+          c.callerNumber.replace(/\D/g, '').slice(-10) === cleanPhone10 &&
+          Boolean(pickAssignable(c.agentName))
+      );
+      const fromHistory = pickAssignable(matchingStaffCall?.agentName);
+      if (fromHistory) return fromHistory;
+    }
+
+    if (isLeadAssignableUser(currentUser)) return currentUser.name;
+    return users.find((u) => isLeadAssignableUser(u))?.name || currentUser.name;
+  };
+
   const handleSavePostCall = (callData: PostCallSaveData) => {
     const nowIso = new Date().toISOString();
     const targetId = callData.id || postCallPrefill?.id || `call-${Date.now()}`;
@@ -1626,7 +1665,7 @@ export default function HomePage() {
         disposition: callData.disposition,
         trustScore: callData.trustScore ?? undefined,
         source: callData.leadSource || 'Direct Call',
-        assignedAgent: currentUser.name,
+        assignedAgent: resolveLeadOwnerForCall(existingCall?.agentName, callData.callerNumber),
         tags: callData.tags.length ? callData.tags : ['New Leads'],
         createdAt: nowIso,
         lastCallTimestamp: newCall.timestamp,
@@ -1687,7 +1726,7 @@ export default function HomePage() {
       budget: '₹75L - ₹1 Cr',
       status: 'new' as LeadStatus,
       source: 'Direct Missed Call' as const,
-      assignedAgent: currentUser.name,
+      assignedAgent: resolveLeadOwnerForCall(call.agentName, call.callerNumber),
       tags: ['New Leads', ...call.tags],
       createdAt: new Date().toISOString(),
       lastCallTimestamp: call.timestamp,

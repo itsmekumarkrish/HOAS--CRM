@@ -93,14 +93,21 @@ export async function POST(request: Request) {
     } else {
       const body = await request.json();
       deviceId = body.deviceId || 'web-browser';
-      if (!authUser) {
-        agentId = body.agentId ? String(body.agentId) : '';
-        agentName = body.agentName ? String(body.agentName) : '';
+      const canOverrideTarget =
+        !authUser ||
+        ((authUser.role === 'admin' || authUser.role === 'manager') &&
+          deviceId === 'web-browser' &&
+          Boolean(body.agentId));
+      if (canOverrideTarget) {
+        agentId = body.agentId ? String(body.agentId) : agentId;
+        agentName = body.agentName ? String(body.agentName) : agentName;
       }
       batch = Array.isArray(body.batch) ? body.batch : [];
     }
 
-    if (await isSuperAdminCallTarget(authUser, agentId)) {
+    const effectiveActorForBlock =
+      authUser && agentId && agentId !== authUser.id ? null : authUser;
+    if (await isSuperAdminCallTarget(effectiveActorForBlock, agentId)) {
       return NextResponse.json({
         success: true,
         skipped: true,
