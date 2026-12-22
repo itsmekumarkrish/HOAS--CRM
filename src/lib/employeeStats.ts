@@ -137,7 +137,7 @@ export function computeEmployeeReports(
             : 100;
       const targetCalls = dailyTarget * Math.max(1, targetDays);
       const targetPct =
-        targetCalls > 0 ? Math.min(100, Math.round((totalCalls / targetCalls) * 100)) : 0;
+        targetCalls > 0 ? Math.min(100, Math.round((connectedCalls / targetCalls) * 100)) : 0;
 
       const interestedCount = useLeadSnapshotsForOutcomes
         ? agentLeads.filter((l) => l.disposition === 'interested_hot').length

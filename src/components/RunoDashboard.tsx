@@ -303,11 +303,11 @@ export default function RunoDashboard({
     me.todayCalls > 0 ? Math.round((me.connectedCalls / me.todayCalls) * 100) : 0;
   const progressPct = isSingleDay
     ? me.targetCalls > 0
-      ? Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))
+      ? Math.min(100, Math.round((me.connectedCalls / me.targetCalls) * 100))
       : 0
     : connectRatePct;
   const notConnectedCalls = Math.max(0, me.todayCalls - me.connectedCalls);
-  const remainingTarget = Math.max(0, me.targetCalls - me.todayCalls);
+  const remainingTarget = Math.max(0, me.targetCalls - me.connectedCalls);
 
   // Circumference of the circular progress ring (r=42)
   const radius = 42;
@@ -391,17 +391,11 @@ export default function RunoDashboard({
       deskPillStyle: 'bg-blue-50 text-blue-700 border-blue-200/80',
       deskBarColor: 'bg-blue-600',
       cardStyle: unifiedCardStyle,
-      pill:
-        me.targetCalls > 0
-          ? `${Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))}% goal`
-          : 'No target',
+      pill: `${connectRatePct}% conn`,
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
-      barPct:
-        me.targetCalls > 0
-          ? Math.min(100, Math.round((me.todayCalls / me.targetCalls) * 100))
-          : 0,
-      sub: me.targetCalls > 0 ? `Target: ${me.targetCalls} calls` : 'Target: Not assigned (0)',
+      barPct: connectRatePct,
+      sub: `${me.connectedCalls} connected calls`,
       onClick: () => onNavigate('calls', 'all'),
     },
     {
@@ -413,11 +407,17 @@ export default function RunoDashboard({
       deskPillStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
       deskBarColor: 'bg-emerald-500',
       cardStyle: unifiedCardStyle,
-      pill: `${connectRatePct}% rate`,
+      pill:
+        me.targetCalls > 0
+          ? `${Math.min(100, Math.round((me.connectedCalls / me.targetCalls) * 100))}% goal`
+          : `${connectRatePct}% rate`,
       pillStyle: unifiedPillStyle,
       barColor: unifiedBarColor,
-      barPct: connectRatePct,
-      sub: `${me.connectedCalls} answered calls`,
+      barPct:
+        me.targetCalls > 0
+          ? Math.min(100, Math.round((me.connectedCalls / me.targetCalls) * 100))
+          : connectRatePct,
+      sub: me.targetCalls > 0 ? `Target: ${me.targetCalls} connected` : 'Target: Not assigned (0)',
       onClick: () => onNavigate('calls', 'connected'),
     },
     {
@@ -452,7 +452,7 @@ export default function RunoDashboard({
         me.targetCalls > 0
           ? Math.min(100, Math.round((remainingTarget / me.targetCalls) * 100))
           : 0,
-      sub: me.targetCalls > 0 ? `Left for ${me.targetCalls} goal` : 'No call target',
+      sub: me.targetCalls > 0 ? `Left for ${me.targetCalls} connected` : 'No call target',
       onClick: () => onNavigate('leads', remainingTargetBucket),
     },
     {
@@ -917,7 +917,7 @@ export default function RunoDashboard({
                 </svg>
                 {/* Center text */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-xl font-extrabold tabular-nums text-white">{me.todayCalls}</span>
+                  <span className="text-xl font-extrabold tabular-nums text-white">{me.connectedCalls}</span>
                   <span className="text-[10px] text-blue-300 font-semibold">
                     {isSingleDay
                       ? me.targetCalls > 0
@@ -931,8 +931,8 @@ export default function RunoDashboard({
               {/* Quick stats */}
               <div className="flex-1 grid grid-cols-2 gap-1.5">
                 <div className="bg-white/10 rounded-xl p-2 text-center">
-                  <div className="text-base font-extrabold tabular-nums leading-tight">{me.connectedCalls}</div>
-                  <div className="text-[10px] text-blue-300 font-semibold">Connected</div>
+                  <div className="text-base font-extrabold tabular-nums leading-tight">{me.todayCalls}</div>
+                  <div className="text-[10px] text-blue-300 font-semibold">Dialed</div>
                 </div>
                 <div className="bg-white/10 rounded-xl p-2 text-center">
                   <div className="text-base font-extrabold tabular-nums leading-tight">{me.siteVisitsScheduled}</div>
@@ -960,8 +960,8 @@ export default function RunoDashboard({
                 <span className="text-white font-bold">
                   {isSingleDay
                     ? me.targetCalls > 0
-                      ? `${me.todayCalls}/${me.targetCalls} calls`
-                      : `${me.todayCalls} calls (No target)`
+                      ? `${me.connectedCalls}/${me.targetCalls} connected`
+                      : `${me.connectedCalls} connected (No target)`
                     : `${me.connectedCalls}/${me.todayCalls} connected`}
                 </span>
               </div>
@@ -1311,7 +1311,7 @@ export default function RunoDashboard({
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-xl font-extrabold tabular-nums leading-none">{me.todayCalls}</span>
+                  <span className="text-xl font-extrabold tabular-nums leading-none">{me.connectedCalls}</span>
                   <span className="text-[10px] text-blue-200 font-semibold mt-0.5">
                     {isSingleDay
                       ? me.targetCalls > 0
@@ -1324,8 +1324,8 @@ export default function RunoDashboard({
 
               <div className="flex-1 grid grid-cols-2 gap-2">
                 <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
-                  <div className="text-[10px] text-blue-200 font-medium">Connected</div>
-                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.connectedCalls}</div>
+                  <div className="text-[10px] text-blue-200 font-medium">Dialed</div>
+                  <div className="text-base font-extrabold tabular-nums mt-0.5">{me.todayCalls}</div>
                 </div>
                 <div className="bg-white/10 border border-white/10 rounded-xl px-3 py-2">
                   <div className="text-[10px] text-blue-200 font-medium">{INDUSTRY_UI.visitPlural}</div>
@@ -1354,8 +1354,8 @@ export default function RunoDashboard({
                   <span className="text-white font-bold tabular-nums">
                     {isSingleDay
                       ? me.targetCalls > 0
-                        ? `${me.todayCalls} / ${me.targetCalls} calls`
-                        : `${me.todayCalls} calls (No target)`
+                        ? `${me.connectedCalls} / ${me.targetCalls} connected`
+                        : `${me.connectedCalls} connected (No target)`
                       : `${me.connectedCalls} / ${me.todayCalls} connected`}
                   </span>
                 </div>
@@ -1743,7 +1743,7 @@ export default function RunoDashboard({
                           {renderBgSyncBadge(empUser)}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
-                          <span className="font-semibold text-slate-700">{agent.connectedCalls} connected</span>
+                          <span className="font-semibold text-slate-700">{agent.totalCalls} dialed</span>
                           <span>· {talkFmt}</span>
                           {agent.assessmentsCount > 0 && (
                             <span className="text-violet-700 font-semibold">· {agent.assessmentsCount} {INDUSTRY_UI.visitPluralLower}</span>
@@ -1762,10 +1762,10 @@ export default function RunoDashboard({
 
                       <div className="shrink-0 text-right">
                         <div className="text-base font-extrabold tabular-nums text-slate-900 leading-none">
-                          {agent.totalCalls}
+                          {agent.connectedCalls}
                         </div>
                         <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
-                          {agent.targetCalls > 0 ? `/${agent.targetCalls}` : 'No target'}
+                          {agent.targetCalls > 0 ? `/${agent.targetCalls} conn` : 'No target'}
                         </div>
                       </div>
                     </button>

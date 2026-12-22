@@ -324,7 +324,7 @@ export default function AnalyticsView({
       '',
       ...agentStats.map(
         (a) =>
-          `• ${a.name}: ${a.totalCalls}/${a.targetCalls} calls · ${a.connectedCalls} connected · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} ${INDUSTRY_UI.visitPluralLower} · ${a.paidCount} paid`
+          `• ${a.name}: ${a.connectedCalls}/${a.targetCalls} connected (${a.totalCalls} dialed) · ${formatDuration(a.talkDurationSeconds)} · ${a.assessmentsCount} ${INDUSTRY_UI.visitPluralLower} · ${a.paidCount} paid`
       ),
     ].join('\n');
     try {
@@ -558,19 +558,19 @@ export default function AnalyticsView({
                         )}
                       </div>
                       <div className="text-[11px] text-slate-500 font-medium">
-                        Connect rate: <strong className="text-slate-700">{agent.connectRatePct}%</strong> · Leads owned: <strong className="text-slate-700">{agent.leadsOwned}</strong>
+                        Dialed: <strong className="text-slate-700">{agent.totalCalls}</strong> · Connect rate: <strong className="text-slate-700">{agent.connectRatePct}%</strong> · Leads: <strong className="text-slate-700">{agent.leadsOwned}</strong>
                       </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
-                      {agent.totalCalls}{' '}
+                      {agent.connectedCalls}{' '}
                       <span className="text-xs font-semibold text-slate-400">
                         {agent.targetCalls > 0 ? `/ ${agent.targetCalls}` : '(No target)'}
                       </span>
                     </div>
                     <div className="text-[10px] font-bold text-blue-700">
-                      {agent.targetCalls > 0 ? `${agent.targetPct}% Target` : 'Admin / Supervisory'}
+                      {agent.targetCalls > 0 ? `${agent.targetPct}% Target (Connected)` : 'Admin / Supervisory'}
                     </div>
                   </div>
                 </div>

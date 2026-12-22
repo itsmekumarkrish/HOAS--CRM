@@ -602,18 +602,18 @@ export default function ProfileDrawer({
             </p>
             <div className="grid grid-cols-2 gap-2">
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Calls Today</div>
+                <div className="text-[10px] font-semibold text-slate-500">Calls Today (Dialed)</div>
                 <div className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {todayCalls.length}{' '}
-                  <span className="text-[11px] font-semibold text-slate-400">
-                    {currentUser.targetCalls > 0 ? `/ ${currentUser.targetCalls}` : '/ 0'}
-                  </span>
+                  {todayCalls.length}
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
                 <div className="text-[10px] font-semibold text-slate-500">Connected</div>
                 <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">
-                  {connectedCount}
+                  {connectedCount}{' '}
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {currentUser.targetCalls > 0 ? `/ ${currentUser.targetCalls}` : '/ 0'}
+                  </span>
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">

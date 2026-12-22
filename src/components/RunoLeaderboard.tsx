@@ -197,13 +197,13 @@ export default function RunoLeaderboard({
                     )}
                   </div>
                   <div className="text-[11px] font-semibold text-slate-500">
-                    {agent.connectedCalls} connected · {agent.connectRatePct}% rate
+                    {agent.totalCalls} dialed · {agent.connectRatePct}% rate
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="text-lg font-extrabold tabular-nums text-slate-900">{agent.totalCalls}</div>
+                  <div className="text-lg font-extrabold tabular-nums text-slate-900">{agent.connectedCalls}</div>
                   <div className="text-[11px] text-slate-500">
-                    {agent.targetCalls > 0 ? `/ ${agent.targetCalls}` : 'No target'}
+                    {agent.targetCalls > 0 ? `/ ${agent.targetCalls} conn` : 'No target'}
                   </div>
                 </div>
               </div>
