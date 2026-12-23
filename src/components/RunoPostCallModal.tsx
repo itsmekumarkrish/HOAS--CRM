@@ -1183,17 +1183,8 @@ export default function RunoPostCallModal({
                   Rate customer trust &amp; call satisfaction after this call (0% low – 100% ready to pay).
                 </p>
 
-                {/* Visual Gradient Progress + Interactive Range Slider */}
+                {/* Single Interactive Color-Filled Range Slider */}
                 <div className="space-y-1.5">
-                  <div className="relative w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-200 ${trustScore !== null ? trustMeta.barClass : 'bg-slate-300/60'
-                        }`}
-                      style={{
-                        width: `${trustScore !== null ? Math.max(trustScore, trustScore > 0 ? 4 : 0) : 0}%`,
-                      }}
-                    />
-                  </div>
                   <input
                     type="range"
                     min={0}
@@ -1201,11 +1192,14 @@ export default function RunoPostCallModal({
                     step={5}
                     value={trustScore ?? 0}
                     aria-label="Customer Trust Score Percentage"
+                    style={{
+                      background: `linear-gradient(to right, ${trustScore !== null ? trustMeta.fillHex : '#CBD5E1'} ${trustScore ?? 0}%, #E2E8F0 ${trustScore ?? 0}%)`,
+                    }}
                     onChange={(e) => {
                       setTrustScore(Number(e.target.value));
                       if (trustError) setTrustError('');
                     }}
-                    className="w-full accent-[#0B1B3D] cursor-pointer h-2"
+                    className="w-full h-2.5 rounded-full appearance-none accent-[#0B1B3D] cursor-pointer focus:outline-none"
                   />
                   <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
                     <span>0% Low</span>

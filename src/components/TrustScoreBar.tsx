@@ -9,6 +9,7 @@ interface TrustScoreBarProps {
   label?: string;
   showUnmarked?: boolean;
   hideValue?: boolean;
+  hideBar?: boolean;
   className?: string;
 }
 
@@ -17,6 +18,7 @@ export function getTrustScoreMeta(score?: number | null): {
   barClass: string;
   badgeClass: string;
   textClass: string;
+  fillHex: string;
 } {
   if (score === undefined || score === null || !Number.isFinite(score)) {
     return {
@@ -24,6 +26,7 @@ export function getTrustScoreMeta(score?: number | null): {
       barClass: 'bg-slate-300',
       badgeClass: 'bg-slate-100 text-slate-500 border-slate-200',
       textClass: 'text-slate-500',
+      fillHex: '#94A3B8',
     };
   }
   const safe = Math.max(0, Math.min(100, Math.round(score)));
@@ -33,6 +36,7 @@ export function getTrustScoreMeta(score?: number | null): {
       barClass: 'bg-emerald-500',
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       textClass: 'text-emerald-700',
+      fillHex: '#10B981',
     };
   }
   if (safe >= 40) {
@@ -41,6 +45,7 @@ export function getTrustScoreMeta(score?: number | null): {
       barClass: 'bg-amber-500',
       badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
       textClass: 'text-amber-700',
+      fillHex: '#F59E0B',
     };
   }
   return {
@@ -48,6 +53,7 @@ export function getTrustScoreMeta(score?: number | null): {
     barClass: 'bg-rose-500',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     textClass: 'text-rose-700',
+    fillHex: '#F43F5E',
   };
 }
 
@@ -57,6 +63,7 @@ export default function TrustScoreBar({
   label = 'Trust Score',
   showUnmarked = false,
   hideValue = false,
+  hideBar = false,
   className = '',
 }: TrustScoreBarProps) {
   const hasScore = score !== undefined && score !== null && Number.isFinite(score);
@@ -104,12 +111,14 @@ export default function TrustScoreBar({
           </span>
         </div>
       </div>
-      <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all duration-300 ${meta.barClass}`}
-          style={{ width: `${hasScore ? Math.max(safeScore, 4) : 0}%` }}
-        />
-      </div>
+      {!hideBar && (
+        <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${meta.barClass}`}
+            style={{ width: `${hasScore ? Math.max(safeScore, 4) : 0}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -48,7 +48,7 @@ import {
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { buildVisitMapHref } from '@/lib/visitLocation';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
-import TrustScoreBar from '@/components/TrustScoreBar';
+import TrustScoreBar, { getTrustScoreMeta } from '@/components/TrustScoreBar';
 import PaymentProofControl from '@/components/PaymentProofControl';
 import RequestInvoiceModal, { RequestInvoiceModalPayload } from '@/components/RequestInvoiceModal';
 import CustomSelect from '@/components/CustomSelect';
@@ -174,6 +174,21 @@ function sourceBadge(source?: string) {
       {source}
     </span>
   );
+}
+
+/** Formats a call ISO timestamp into a compact IST date/time stamp for lead cards. */
+function formatLeadCallStamp(ts?: string): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 }
 
 function formatFriendlyFollowUpDate(dateIso?: string, timeStr?: string): string {
@@ -317,7 +332,7 @@ function LeadCard({
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
-  const [showAudio, setShowAudio] = useState(false);
+  const [showAllRecordings, setShowAllRecordings] = useState(false);
   const [showDisp, setShowDisp] = useState(false);
   const [draftTrust, setDraftTrust] = useState<number | null>(null);
   const disp = lead.disposition ? RUNO_DISPOSITIONS[lead.disposition] : null;
@@ -325,9 +340,10 @@ function LeadCard({
   const sortedCallsDesc = [...leadCalls].sort(
     (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
   );
-  const latestRecordedCall = sortedCallsDesc.find((c) => c.hasRecording && c.recordingUrl);
+  const recordedCalls = sortedCallsDesc.filter((c) => Boolean(c.hasRecording && c.recordingUrl));
+  const latestRecordedCall = recordedCalls[0];
   const effectiveRecordingUrl = latestRecordedCall?.recordingUrl;
-  const hasAnyRecording = Boolean(effectiveRecordingUrl || lead.hasRecording);
+  const hasAnyRecording = Boolean(effectiveRecordingUrl);
   const rawEffectiveTrustScore =
     sortedCallsDesc.find((c) => c.trustScore !== undefined && c.trustScore !== null)?.trustScore ??
     lead.trustScore;
@@ -373,13 +389,7 @@ function LeadCard({
               <>
                 <span className="text-blue-400/70">·</span>
                 <span className="text-slate-300 text-[10px]">
-                  {new Date(lead.lastCallTimestamp).toLocaleString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: true,
-                  })}
+                  {formatLeadCallStamp(lead.lastCallTimestamp)}
                 </span>
               </>
             )}
@@ -656,15 +666,53 @@ function LeadCard({
         </div>
       )}
 
-      {/* Audio player (expandable) */}
-      {showAudio && hasAnyRecording && (
-        <div className="pt-1">
+      {/* Call Recording(s) directly on the card */}
+      {hasAnyRecording && latestRecordedCall && (
+        <div className="bg-blue-50/80 border border-blue-200/80 rounded-xl p-2 space-y-2">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-blue-900 truncate">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0" />
+              <span className="truncate">
+                Call Recording · {formatLeadCallStamp(latestRecordedCall.timestamp)}
+              </span>
+            </span>
+            {recordedCalls.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllRecordings((prev) => !prev)}
+                className="text-[10px] font-extrabold text-blue-700 hover:text-blue-900 shrink-0 cursor-pointer"
+              >
+                {showAllRecordings
+                  ? 'Hide older ⌃'
+                  : `Latest + ${recordedCalls.length - 1} more ▾`}
+              </button>
+            ) : (
+              <span className="text-[10px] font-bold text-blue-600 shrink-0">1 of 1</span>
+            )}
+          </div>
           <CallAudioPlayer
-            recordingUrl={effectiveRecordingUrl}
-            fileName={`REC_${lead.name.replace(/\s/g, '_')}.mp3`}
-            durationSeconds={latestRecordedCall?.durationSeconds ?? 0}
+            recordingUrl={latestRecordedCall.recordingUrl}
+            fileName={`REC_${lead.name.replace(/\s/g, '_')}_1.mp3`}
+            durationSeconds={latestRecordedCall.durationSeconds ?? 0}
             compact
           />
+          {showAllRecordings && recordedCalls.length > 1 && (
+            <div className="space-y-1.5 pt-1 border-t border-blue-200/60">
+              {recordedCalls.slice(1).map((recCall, idx) => (
+                <div key={recCall.id} className="space-y-1">
+                  <div className="text-[10px] font-semibold text-blue-800/80 px-0.5">
+                    Earlier Call · {formatLeadCallStamp(recCall.timestamp)}
+                  </div>
+                  <CallAudioPlayer
+                    recordingUrl={recCall.recordingUrl}
+                    fileName={`REC_${lead.name.replace(/\s/g, '_')}_${idx + 2}.mp3`}
+                    durationSeconds={recCall.durationSeconds ?? 0}
+                    compact
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -695,20 +743,31 @@ function LeadCard({
             </div>
           </div>
 
-          {onTrustScoreChange && (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2">
+          {onTrustScoreChange && (() => {
+            const currentTrust = draftTrust ?? effectiveTrustScore;
+            const sliderValue = currentTrust ?? 0;
+            const sliderFillHex =
+              currentTrust !== undefined && currentTrust !== null
+                ? getTrustScoreMeta(currentTrust).fillHex
+                : '#CBD5E1';
+            return (
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2.5">
               <TrustScoreBar
-                score={draftTrust ?? effectiveTrustScore}
+                score={currentTrust}
                 label="Mark Trust Score"
                 showUnmarked
+                hideBar
               />
               <input
                 type="range"
                 min={0}
                 max={100}
                 step={5}
-                value={draftTrust ?? effectiveTrustScore ?? 0}
+                value={sliderValue}
                 aria-label={`Trust Score for ${lead.name}`}
+                style={{
+                  background: `linear-gradient(to right, ${sliderFillHex} ${sliderValue}%, #E2E8F0 ${sliderValue}%)`,
+                }}
                 onChange={(e) => setDraftTrust(Number(e.target.value))}
                 onPointerUp={() => {
                   if (draftTrust !== null) {
@@ -731,7 +790,7 @@ function LeadCard({
                     onTrustScoreChange(lead.id, committed);
                   }
                 }}
-                className="w-full accent-[#0B1B3D] cursor-pointer h-1.5"
+                className="w-full h-2 rounded-full appearance-none accent-[#0B1B3D] cursor-pointer focus:outline-none"
               />
               <div className="flex items-center gap-1 flex-wrap">
                 {[0, 20, 40, 60, 80, 100].map((val) => {
@@ -755,7 +814,8 @@ function LeadCard({
                 })}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           <button
             onClick={() => setShowDisp(false)}
@@ -796,18 +856,6 @@ function LeadCard({
             title="View 1st, 2nd, 3rd Call History"
           >
             <History className="w-3.5 h-3.5" />
-          </button>
-        )}
-        {hasAnyRecording && (
-          <button
-            onClick={() => setShowAudio(!showAudio)}
-            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${showAudio
-              ? 'bg-blue-600 text-white border-blue-600'
-              : 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
-              }`}
-            title="Play Latest Recording"
-          >
-            <Mic className="w-3.5 h-3.5" />
           </button>
         )}
         {!isPaidLead && (

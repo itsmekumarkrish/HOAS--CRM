@@ -199,6 +199,8 @@ export default function CallAudioPlayer({
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
     if (playerIdRef.current !== null) {
       releaseGlobalAudioPlayback(playerIdRef.current);
@@ -278,10 +280,13 @@ export default function CallAudioPlayer({
       if (activeGlobalPlayer?.id !== playerId) return;
       await audioRef.current.play();
       setIsPlaying(true);
-    } catch {
+    } catch (err) {
       setIsDecoding(false);
       setIsPlaying(false);
       releaseGlobalAudioPlayback(playerId);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       setAudioError(true);
     }
   };
@@ -438,17 +443,15 @@ export default function CallAudioPlayer({
       {activeUrl && (
         <audio
           ref={audioRef}
-          src={
-            activeUrl.startsWith('b2://') || isAmrAudioReference(fileName, activeUrl)
-              ? undefined
-              : activeUrl
-          }
           preload="none"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setTotalDuration(Math.round(d));
           }}
           onError={() => {
+            if (!audioRef.current?.currentSrc && !audioRef.current?.getAttribute('src')) {
+              return;
+            }
             setIsPlaying(false);
             if (!retriedSign && activeUrl.includes('backblazeb2.com')) {
               setRetriedSign(true);
@@ -457,6 +460,9 @@ export default function CallAudioPlayer({
                 .then((data: { url?: string } | null) => {
                   if (data?.url && data.url !== activeUrl) {
                     setActiveUrl(data.url);
+                    if (audioRef.current) {
+                      audioRef.current.src = data.url;
+                    }
                     setAudioError(false);
                   } else {
                     setAudioError(true);
