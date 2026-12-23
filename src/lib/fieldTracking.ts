@@ -297,3 +297,22 @@ export function buildDailyRouteSummary(
     stopCount: stats.stops.length,
   };
 }
+
+/** Downsamples a day's GPS trail for lightweight multi-employee map display while preserving start & end points. */
+export function downsampleRoutePoints(
+  pings: LocationPingEntry[],
+  maxPoints = 160
+): { lat: number; lng: number; recordedAt: string }[] {
+  const valid = filterValidRoutePings(pings);
+  if (valid.length <= maxPoints) {
+    return valid.map((p) => ({ lat: p.lat, lng: p.lng, recordedAt: p.recordedAt }));
+  }
+  const result: { lat: number; lng: number; recordedAt: string }[] = [];
+  const step = (valid.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i += 1) {
+    const idx = i === maxPoints - 1 ? valid.length - 1 : Math.round(i * step);
+    const p = valid[idx];
+    result.push({ lat: p.lat, lng: p.lng, recordedAt: p.recordedAt });
+  }
+  return result;
+}

@@ -12,6 +12,7 @@ import {
 } from '@/lib/db';
 import {
   buildDailyRouteSummary,
+  downsampleRoutePoints,
   resolveEffectiveFieldTracking,
   reverseGeocodeBestEffort,
 } from '@/lib/fieldTracking';
@@ -120,6 +121,13 @@ export async function GET(request: Request) {
       buildDailyRouteSummary(u.id, pingsByUser.get(u.id) || [])
     );
 
+    const teamRoutes = scopedUsers
+      .map((u) => ({
+        userId: u.id,
+        points: downsampleRoutePoints(pingsByUser.get(u.id) || []),
+      }))
+      .filter((tr) => tr.points.length > 0);
+
     const tamperRows = (await sql`
       SELECT * FROM crm_location_pings
       WHERE event_type IN ('gps_off', 'gps_on', 'mock_detected')
@@ -139,6 +147,7 @@ export async function GET(request: Request) {
       users: enrichedUsers,
       pings,
       dailySummaries,
+      teamRoutes,
       tamperEvents,
     });
   } catch (err: unknown) {

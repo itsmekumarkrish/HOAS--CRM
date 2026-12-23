@@ -292,3 +292,8 @@ export interface DailyRouteSummary {
   endLng?: number;
   stopCount: number;
 }
+
+export interface TeamRouteTrail {
+  userId: string;
+  points: { lat: number; lng: number; recordedAt: string }[];
+}
