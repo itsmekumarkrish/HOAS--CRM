@@ -1,7 +1,28 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Play, Pause, Download, VolumeX, Loader2 } from 'lucide-react';
+
+interface ActivePlayerEntry {
+  id: number;
+  pause: () => void;
+}
+
+let nextPlayerId = 1;
+let activeGlobalPlayer: ActivePlayerEntry | null = null;
+
+function claimGlobalAudioPlayback(id: number, pause: () => void) {
+  if (activeGlobalPlayer && activeGlobalPlayer.id !== id) {
+    activeGlobalPlayer.pause();
+  }
+  activeGlobalPlayer = { id, pause };
+}
+
+function releaseGlobalAudioPlayback(id: number) {
+  if (activeGlobalPlayer?.id === id) {
+    activeGlobalPlayer = null;
+  }
+}
 
 interface CallAudioPlayerProps {
   recordingUrl?: string;
@@ -141,6 +162,18 @@ export default function CallAudioPlayer({
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const decodedWavUrlRef = useRef<string | null>(null);
+  const playerIdRef = useRef<number | null>(null);
+  if (playerIdRef.current === null) {
+    playerIdRef.current = nextPlayerId++;
+  }
+
+  const pauseSelf = useCallback(() => {
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+    }
+    setIsPlaying(false);
+    setIsDecoding(false);
+  }, []);
 
   const isPlayableAudio = Boolean(
     activeUrl &&
@@ -167,10 +200,21 @@ export default function CallAudioPlayer({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    if (playerIdRef.current !== null) {
+      releaseGlobalAudioPlayback(playerIdRef.current);
+    }
   }, [durationSeconds, recordingUrl]);
 
   useEffect(() => {
+    const playerId = playerIdRef.current;
     return () => {
+      const audioEl = audioRef.current;
+      if (audioEl && !audioEl.paused) {
+        audioEl.pause();
+      }
+      if (playerId !== null) {
+        releaseGlobalAudioPlayback(playerId);
+      }
       if (decodedWavUrlRef.current) {
         URL.revokeObjectURL(decodedWavUrlRef.current);
         decodedWavUrlRef.current = null;
@@ -207,30 +251,37 @@ export default function CallAudioPlayer({
 
   const togglePlay = async () => {
     if (!isPlayableAudio || !audioRef.current || !activeUrl || isDecoding) return;
+    const playerId = playerIdRef.current ?? 0;
     if (isPlaying) {
       audioRef.current.pause();
       setIsPlaying(false);
+      releaseGlobalAudioPlayback(playerId);
       return;
     }
+    claimGlobalAudioPlayback(playerId, pauseSelf);
     try {
       const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
+      if (activeGlobalPlayer?.id !== playerId) return;
       if (isAmrAudioReference(fileName, targetUrl)) {
         if (!decodedWavUrlRef.current) {
           setIsDecoding(true);
           decodedWavUrlRef.current = await decodeAmrToWavUrl(targetUrl, activeUrl);
           setIsDecoding(false);
         }
+        if (activeGlobalPlayer?.id !== playerId || !audioRef.current) return;
         if (audioRef.current.src !== decodedWavUrlRef.current) {
           audioRef.current.src = decodedWavUrlRef.current;
         }
       } else if (audioRef.current.src !== targetUrl) {
         audioRef.current.src = targetUrl;
       }
+      if (activeGlobalPlayer?.id !== playerId) return;
       await audioRef.current.play();
       setIsPlaying(true);
     } catch {
       setIsDecoding(false);
       setIsPlaying(false);
+      releaseGlobalAudioPlayback(playerId);
       setAudioError(true);
     }
   };
@@ -418,10 +469,25 @@ export default function CallAudioPlayer({
             }
             setAudioError(true);
           }}
+          onPlay={() => {
+            if (playerIdRef.current !== null) {
+              claimGlobalAudioPlayback(playerIdRef.current, pauseSelf);
+            }
+            setIsPlaying(true);
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            if (playerIdRef.current !== null) {
+              releaseGlobalAudioPlayback(playerIdRef.current);
+            }
+          }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onEnded={() => {
             setIsPlaying(false);
             setCurrentTime(0);
+            if (playerIdRef.current !== null) {
+              releaseGlobalAudioPlayback(playerIdRef.current);
+            }
           }}
         />
       )}
