@@ -51,11 +51,13 @@ function OsmFieldMap({
   routePings,
   selectedUserId,
   onSelectUser,
+  googleMapsHref,
 }: {
   users: EnrichedFieldUser[];
   routePings: LocationPingEntry[];
   selectedUserId: string | null;
   onSelectUser: (uid: string) => void;
+  googleMapsHref?: string;
 }) {
   const geoUsers = users.filter(
     (u) => typeof u.lastLat === 'number' && typeof u.lastLng === 'number'
@@ -375,8 +377,8 @@ function OsmFieldMap({
       </div>
 
       {geoUsers.length === 0 && (
-        <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl px-4 py-3 text-center shadow-lg max-w-xs">
+        <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white/95 rounded-2xl px-4 py-3 text-center shadow-lg max-w-xs border border-slate-200">
             <MapPin className="w-5 h-5 text-blue-600 mx-auto mb-1" />
             <p className="text-xs font-bold text-slate-900">No Live Field Pins Yet</p>
             <p className="text-[11px] text-slate-500 mt-0.5">
@@ -386,9 +388,20 @@ function OsmFieldMap({
         </div>
       )}
 
-      <div className="absolute bottom-1.5 left-2 text-[9px] font-semibold bg-white/90 px-2 py-0.5 rounded-md text-slate-700 shadow-2xs">
+      <div className="absolute bottom-2 left-2 text-[9px] font-semibold bg-white/90 px-2 py-0.5 rounded-md text-slate-700 shadow-2xs">
         {mapLayer === 'satellite' ? '© Esri Satellite' : '© OpenStreetMap'} · Drag to pan
       </div>
+      {googleMapsHref && (
+        <a
+          href={googleMapsHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-1 rounded-xl bg-white/95 hover:bg-white text-blue-700 border border-blue-200 shadow-sm"
+        >
+          <span>Google Maps</span>
+          <ExternalLink className="w-2.5 h-2.5" />
+        </a>
+      )}
     </div>
   );
 }
@@ -581,74 +594,82 @@ export default function LiveFieldTeamView({
     [users]
   );
 
+  const selectedGoogleMapsHref =
+    selectedUser && typeof selectedUser.lastLat === 'number' && typeof selectedUser.lastLng === 'number'
+      ? `https://www.google.com/maps/search/?api=1&query=${selectedUser.lastLat},${selectedUser.lastLng}`
+      : undefined;
+
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-4">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-br from-[#0B1B3D] via-[#122959] to-[#163168] text-white rounded-3xl p-4 sm:p-5 shadow-md border border-blue-900/40 space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center justify-between sm:justify-start gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Navigation className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
-                <h2 className="text-base sm:text-xl font-extrabold tracking-tight truncate">
-                  Live Field Tracking
-                </h2>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live · 25s
-              </span>
-            </div>
-            <p className="text-[11px] sm:text-xs text-blue-200/90 mt-1">
-              Toggle GPS per rep (Always Field / Smart Auto / OFF) &amp; verify field visit selfies
-            </p>
+    <div className="w-full max-w-6xl mx-auto space-y-3">
+      {/* Compact Crisp Header Card */}
+      <div className="bg-white rounded-3xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <Navigation className="w-4 h-4 text-blue-600 shrink-0" />
+            <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
+              Field Team Live
+            </h2>
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Live · 25s
+            </span>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <input
               type="date"
               value={dateIst}
               onChange={(e) => setDateIst(e.target.value)}
-              className="flex-1 sm:flex-initial h-9 rounded-xl px-2.5 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none"
+              className="h-8 rounded-xl px-2.5 text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-800 outline-none focus:border-blue-400"
             />
             <button
               type="button"
               onClick={() => loadData(false)}
               disabled={loading}
-              className="h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+              title="Refresh live tracking"
+              aria-label="Refresh live tracking"
+              className="w-8 h-8 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-60 text-white inline-flex items-center justify-center cursor-pointer shadow-xs shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
-              Tracking On
-            </div>
-            <div className="text-lg font-extrabold mt-0.5 leading-tight">
-              {activeTrackedCount}{' '}
-              <span className="text-xs font-semibold text-blue-200">/ {users.length}</span>
-            </div>
+          <div className="bg-slate-50 rounded-xl px-2.5 py-2 border border-slate-200/80 flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold text-slate-500">Active</span>
+            <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+              {activeTrackedCount}
+              <span className="text-[11px] font-semibold text-slate-400">/{users.length}</span>
+            </span>
           </div>
-          <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
+          <div
+            className={`rounded-xl px-2.5 py-2 border flex items-center justify-between gap-1 ${
+              alertUsers.length > 0
+                ? 'bg-amber-50 border-amber-200'
+                : 'bg-slate-50 border-slate-200/80'
+            }`}
+          >
+            <span
+              className={`text-[10px] font-bold ${
+                alertUsers.length > 0 ? 'text-amber-700' : 'text-slate-500'
+              }`}
+            >
               GPS Alerts
-            </div>
-            <div
-              className={`text-lg font-extrabold mt-0.5 leading-tight ${
-                alertUsers.length > 0 ? 'text-amber-300' : 'text-emerald-300'
+            </span>
+            <span
+              className={`text-sm font-extrabold tabular-nums ${
+                alertUsers.length > 0 ? 'text-amber-700' : 'text-emerald-600'
               }`}
             >
               {alertUsers.length}
-            </div>
+            </span>
           </div>
-          <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
-              Visit Selfies
-            </div>
-            <div className="text-lg font-extrabold mt-0.5 leading-tight">{proofs.length}</div>
+          <div className="bg-slate-50 rounded-xl px-2.5 py-2 border border-slate-200/80 flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold text-slate-500">Selfies</span>
+            <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+              {proofs.length}
+            </span>
           </div>
         </div>
       </div>
@@ -660,40 +681,40 @@ export default function LiveFieldTeamView({
         </div>
       )}
 
-      {/* GPS Tamper / Turned OFF Alert Strip (Active Field Staff Only) */}
+      {/* Slim Single-Line Active GPS Alert Strip */}
       {(alertUsers.length > 0 || tamperEvents.length > 0) && (
-        <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-amber-900 text-xs font-extrabold">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Active Field GPS Alerts ({dateIst})</span>
-            </span>
-            <span className="text-[10px] font-semibold text-amber-700">Tap name to inspect</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-900 shrink-0">
+            <ShieldAlert className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+            <span>Active GPS Alert:</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
             {alertUsers.map((u) => {
               const isSevere =
                 u.locationStatus === 'gps_off' ||
                 u.locationStatus === 'mock_gps' ||
                 u.locationStatus === 'permission_denied';
+              const shortLabel =
+                u.locationStatus === 'foreground_only'
+                  ? 'Screen-Only'
+                  : LOCATION_STATUS_META[u.locationStatus || 'unknown'].label;
               return (
                 <button
                   key={u.id}
                   type="button"
                   onClick={() => selectUser(u.id)}
-                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-1 rounded-full border cursor-pointer transition-colors ${
                     isSevere
                       ? 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100'
-                      : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-100/60'
+                      : 'bg-white border-amber-300 text-amber-900 hover:bg-amber-100/60'
                   }`}
                 >
-                  <span>{u.name}:</span>
-                  <span>{LOCATION_STATUS_META[u.locationStatus || 'unknown'].label}</span>
+                  <span>{u.name.split(' ')[0]} · {shortLabel}</span>
                 </button>
               );
             })}
-            {tamperEvents.slice(0, 6).map((ev) => {
-              const empName = users.find((u) => u.id === ev.userId)?.name || ev.userId;
+            {tamperEvents.slice(0, 4).map((ev) => {
+              const empName = users.find((u) => u.id === ev.userId)?.name?.split(' ')[0] || ev.userId;
               const timeStr = new Date(ev.recordedAt).toLocaleTimeString('en-IN', {
                 timeZone: 'Asia/Kolkata',
                 hour: '2-digit',
@@ -702,9 +723,9 @@ export default function LiveFieldTeamView({
               return (
                 <span
                   key={ev.id}
-                  className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-rose-100 text-rose-800"
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800"
                 >
-                  {empName} · {ev.eventType.replace('_', ' ')} at {timeStr}
+                  {empName} · {ev.eventType.replace('_', ' ')} ({timeStr})
                 </span>
               );
             })}
@@ -712,31 +733,11 @@ export default function LiveFieldTeamView({
         </div>
       )}
 
-      {/* Map + Selected Employee Route */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">Live Team Map</h3>
-              <p className="text-[11px] text-slate-500">
-                Tap a rep chip or map pin to inspect live spot &amp; travel route
-              </p>
-            </div>
-            {selectedUser && typeof selectedUser.lastLat === 'number' && typeof selectedUser.lastLng === 'number' && (
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${selectedUser.lastLat},${selectedUser.lastLng}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shrink-0"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>Google Maps</span>
-              </a>
-            )}
-          </div>
-
+      {/* Map-First Card + Staff Controls */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-xs p-3 sm:p-3.5 space-y-2.5">
           {pinQuickList.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {pinQuickList.map((u) => {
                 const hasPin = typeof u.lastLat === 'number' && typeof u.lastLng === 'number';
                 const isSel = u.id === selectedUser?.id;
@@ -761,11 +762,15 @@ export default function LiveFieldTeamView({
                       }`}
                     />
                     <span>{u.name.split(' ')[0]}</span>
-                    {typeof u.lastBatteryPct === 'number' && (
+                    {typeof u.lastBatteryPct === 'number' ? (
                       <span className={isSel ? 'text-blue-200 text-[10px]' : 'text-slate-400 text-[10px]'}>
-                        {u.lastBatteryPct}%
+                        · {u.lastBatteryPct}%
                       </span>
-                    )}
+                    ) : !hasPin && u.effectiveShouldTrack ? (
+                      <span className={isSel ? 'text-amber-200 text-[10px]' : 'text-slate-400 text-[10px]'}>
+                        · Pending
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -777,6 +782,7 @@ export default function LiveFieldTeamView({
             routePings={pings}
             selectedUserId={selectedUserId}
             onSelectUser={selectUser}
+            googleMapsHref={selectedGoogleMapsHref}
           />
 
           {selectedUser && (
@@ -1023,26 +1029,25 @@ export default function LiveFieldTeamView({
       </div>
 
       {/* Live Field Visit Selfie Verification Feed */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-3">
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-3.5 sm:p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Camera className="w-4 h-4 text-violet-600" />
-            <div>
+          <div className="flex items-center gap-2 min-w-0">
+            <Camera className="w-4 h-4 text-violet-600 shrink-0" />
+            <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-900">
-                Field Visit Selfies (Server-Verified)
+                Field Visit Selfies
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Captured via live camera only with real GPS lock &amp; authoritative server IST time
+              <p className="text-[11px] text-slate-500 truncate">
+                Camera-only proofs with verified GPS &amp; server IST time
               </p>
             </div>
           </div>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[10px] font-extrabold shrink-0">
+            {proofs.length} today
+          </span>
         </div>
 
-        {proofs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
-            No field visit selfies logged yet. Field reps can tap <strong>Field Visit</strong> from their CRM Home screen.
-          </div>
-        ) : (
+        {proofs.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {proofs.map((p) => {
               const verColor =
@@ -1131,8 +1136,6 @@ export default function LiveFieldTeamView({
           </div>
         )}
       </div>
-
-      {/* Full Photo Lightbox */}
       {lightboxProof && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
