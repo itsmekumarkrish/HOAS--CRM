@@ -1151,7 +1151,7 @@ export default function LiveFieldTeamView({
               type="date"
               value={dateIst}
               onChange={(e) => setDateIst(e.target.value)}
-              className="h-8 rounded-xl px-2.5 text-[11px] font-bold bg-white/10 border border-white/20 text-white outline-none"
+              className="h-8 rounded-xl px-2.5 text-[11px] font-bold bg-white/10 border border-white/20 text-white outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95"
             />
             <button
               type="button"
@@ -1878,7 +1878,7 @@ export default function LiveFieldTeamView({
                   type="date"
                   value={dateIst}
                   onChange={(e) => setDateIst(e.target.value)}
-                  className="h-8 rounded-xl px-3 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none"
+                  className="h-8 rounded-xl px-3 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-95"
                 />
                 <button
                   type="button"
