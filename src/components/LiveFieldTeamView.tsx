@@ -993,11 +993,15 @@ export default function LiveFieldTeamView({
   const renderEmployeeChips = (darkSurface = false) => {
     if (pinQuickList.length === 0) return null;
     return (
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div
+        className={`flex items-center gap-2 ${
+          darkSurface ? 'flex-wrap' : 'overflow-x-auto no-scrollbar'
+        }`}
+      >
         <button
           type="button"
           onClick={selectAllTeamView}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-extrabold border shrink-0 transition-colors cursor-pointer ${
             showAllTeam
               ? darkSurface
                 ? 'bg-emerald-500 text-white border-emerald-400 shadow-2xs'
@@ -1007,7 +1011,7 @@ export default function LiveFieldTeamView({
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
           }`}
         >
-          <Users className="w-3 h-3" />
+          <Users className="w-3.5 h-3.5" />
           <span>All Team ({pinQuickList.length})</span>
         </button>
         {pinQuickList.map((u) => {
@@ -1020,7 +1024,7 @@ export default function LiveFieldTeamView({
               key={u.id}
               type="button"
               onClick={() => selectUser(u.id)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors cursor-pointer ${
                 isSel
                   ? darkSurface
                     ? 'bg-blue-600 text-white border-blue-400 shadow-2xs'
@@ -1042,15 +1046,15 @@ export default function LiveFieldTeamView({
               />
               <span>{u.name.split(' ')[0]}</span>
               {sum && sum.distanceMeters > 0 ? (
-                <span className={isSel || darkSurface ? 'text-blue-200 text-[10px]' : 'text-slate-500 text-[10px]'}>
+                <span className={isSel || darkSurface ? 'text-blue-200 text-[11px]' : 'text-slate-500 text-[11px]'}>
                   · {formatDistanceLabel(sum.distanceMeters)}
                 </span>
               ) : typeof u.lastBatteryPct === 'number' ? (
-                <span className={isSel || darkSurface ? 'text-blue-200 text-[10px]' : 'text-slate-400 text-[10px]'}>
+                <span className={isSel || darkSurface ? 'text-blue-200 text-[11px]' : 'text-slate-400 text-[11px]'}>
                   · {u.lastBatteryPct}%
                 </span>
               ) : !hasPin && u.effectiveShouldTrack ? (
-                <span className={isSel || darkSurface ? 'text-amber-200 text-[10px]' : 'text-slate-400 text-[10px]'}>
+                <span className={isSel || darkSurface ? 'text-amber-200 text-[11px]' : 'text-slate-400 text-[11px]'}>
                   · Pending
                 </span>
               ) : null}
@@ -1855,48 +1859,52 @@ export default function LiveFieldTeamView({
       {/* Full Screen Desktop & Mobile Live Team Map Overlay */}
       {isFullScreen && (
         <div className="fixed inset-0 z-[85] bg-slate-950 flex flex-col">
-          {/* Full Screen Top Toolbar */}
-          <div className="bg-gradient-to-r from-[#0B1B3D] via-[#122959] to-[#163168] text-white px-3.5 sm:px-5 py-2.5 border-b border-blue-900/60 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Navigation className="w-4 h-4 text-emerald-300 shrink-0" />
-              <span className="font-extrabold text-sm sm:text-base truncate">
-                Live Field Map · {dateIst}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live
-              </span>
+          {/* Full Screen Top Toolbar (2 Clean Rows — Never Clipped) */}
+          <div className="bg-gradient-to-r from-[#0B1B3D] via-[#122959] to-[#163168] text-white border-b border-blue-900/60 shrink-0">
+            <div className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Navigation className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span className="font-extrabold text-sm sm:text-base tracking-tight">
+                  Live Field Map
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Live
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  type="date"
+                  value={dateIst}
+                  onChange={(e) => setDateIst(e.target.value)}
+                  className="h-8 rounded-xl px-3 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => loadData(false)}
+                  disabled={loading}
+                  className="h-8 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsFullScreen(false)}
+                  className="h-8 px-3 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Exit Full Screen</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex-1 min-w-[200px] max-w-2xl">
-              {renderEmployeeChips(true)}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <input
-                type="date"
-                value={dateIst}
-                onChange={(e) => setDateIst(e.target.value)}
-                className="h-8 rounded-xl px-2.5 text-[11px] font-bold bg-white/10 border border-white/20 text-white outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => loadData(false)}
-                disabled={loading}
-                className="h-8 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Refresh</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsFullScreen(false)}
-                className="h-8 px-3 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Exit Full Screen</span>
-              </button>
-            </div>
+            {pinQuickList.length > 0 && (
+              <div className="px-4 sm:px-5 pb-2.5 pt-0.5 border-t border-white/10">
+                {renderEmployeeChips(true)}
+              </div>
+            )}
           </div>
 
           {/* Full Viewport Map Canvas */}
