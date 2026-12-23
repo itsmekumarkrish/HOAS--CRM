@@ -771,6 +771,7 @@ export default function LiveFieldTeamView({
   const lastProofFetchAtRef = useRef<number>(0);
   const userManuallySelectedRef = useRef<boolean>(false);
   const userChoseViewModeRef = useRef<boolean>(false);
+  const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
   const selectUser = useCallback((uid: string) => {
     userManuallySelectedRef.current = true;
@@ -778,6 +779,14 @@ export default function LiveFieldTeamView({
     setShowAllTeam(false);
     setSelectedUserId(uid);
   }, []);
+
+  const selectUserAndFocusMap = useCallback(
+    (uid: string) => {
+      selectUser(uid);
+      mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [selectUser]
+  );
 
   const selectAllTeamView = useCallback(() => {
     userChoseViewModeRef.current = true;
@@ -1260,7 +1269,10 @@ export default function LiveFieldTeamView({
 
       {/* Map-First Card + Staff Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-xs p-3 sm:p-3.5 space-y-2.5">
+        <div
+          ref={mapSectionRef}
+          className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-xs p-3 sm:p-3.5 space-y-2.5 scroll-mt-4"
+        >
           {renderEmployeeChips(false)}
 
           <OsmFieldMap
@@ -1690,23 +1702,20 @@ export default function LiveFieldTeamView({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {users.map((u) => {
-            const s = summaryByUserId.get(u.id);
-            const hasRoute = (s?.pingCount ?? 0) > 0;
-            const isSel = u.id === selectedUser?.id;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => selectUser(u.id)}
-                className={`text-left rounded-2xl border p-3 transition-colors cursor-pointer space-y-1.5 ${
-                  isSel
-                    ? 'border-blue-400 bg-blue-50/50'
-                    : hasRoute
-                      ? 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
-                      : 'border-slate-200/70 bg-white opacity-75 hover:opacity-100'
-                }`}
-              >
+          {[...users]
+            .sort((a, b) => {
+              const sa = summaryByUserId.get(a.id);
+              const sb = summaryByUserId.get(b.id);
+              const aHas = (sa?.pingCount ?? 0) > 0 ? 1 : 0;
+              const bHas = (sb?.pingCount ?? 0) > 0 ? 1 : 0;
+              if (aHas !== bHas) return bHas - aHas;
+              return (sb?.distanceMeters ?? 0) - (sa?.distanceMeters ?? 0);
+            })
+            .map((u) => {
+              const s = summaryByUserId.get(u.id);
+              const hasRoute = (s?.pingCount ?? 0) > 0;
+              const isSel = !showAllTeam && u.id === selectedUser?.id;
+              const cardHeader = (
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <UserAvatar
@@ -1729,22 +1738,51 @@ export default function LiveFieldTeamView({
                     {hasRoute ? formatDistanceLabel(s?.distanceMeters ?? 0) : '0 pings'}
                   </span>
                 </div>
-                {hasRoute ? (
+              );
+
+              if (!hasRoute) {
+                return (
+                  <div
+                    key={u.id}
+                    className="text-left rounded-2xl border border-slate-200/70 bg-slate-50/40 p-3 space-y-1.5 opacity-75"
+                  >
+                    {cardHeader}
+                    <div className="text-[10px] text-slate-400">
+                      No travel route saved on {dateIst}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => selectUserAndFocusMap(u.id)}
+                  className={`text-left rounded-2xl border p-3 transition-colors cursor-pointer space-y-1.5 ${
+                    isSel
+                      ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-300'
+                      : 'border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/30'
+                  }`}
+                >
+                  {cardHeader}
                   <div className="text-[10.5px] text-slate-600 space-y-0.5">
-                    <div className="font-semibold text-slate-700">
-                      {formatIstShortTime(s?.startAt)} → {formatIstShortTime(s?.endAt)} ·{' '}
-                      {s?.pingCount} pings · {s?.stopCount ?? 0} stops
+                    <div className="font-semibold text-slate-700 flex items-center justify-between gap-2">
+                      <span>
+                        {formatIstShortTime(s?.startAt)} → {formatIstShortTime(s?.endAt)} ·{' '}
+                        {s?.pingCount} pings · {s?.stopCount ?? 0} stops
+                      </span>
+                      <span className="text-[10px] font-extrabold text-blue-600 shrink-0">
+                        View Map ↑
+                      </span>
                     </div>
                     <div className="truncate text-slate-500">
                       {s?.endAddress || s?.startAddress || 'GPS route saved'}
                     </div>
                   </div>
-                ) : (
-                  <div className="text-[10px] text-slate-400">No travel route saved on {dateIst}</div>
-                )}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
         </div>
       </div>
 
