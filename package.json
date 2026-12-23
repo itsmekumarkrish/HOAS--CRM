@@ -17,6 +17,7 @@
     "@vercel/functions": "^3.12.1",
     "@vercel/schedules": "^0.0.3",
     "autoprefixer": "^10.7.1",
+    "benz-amr-recorder": "^1.1.5",
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",
     "next": "^15.1.7",

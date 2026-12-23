@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     const rawKey = (searchParams.get('key') || '').trim();
     const mode = (searchParams.get('mode') || '').trim().toLowerCase();
     const download = searchParams.get('download') === '1';
+    const proxy = searchParams.get('proxy') === '1';
     const fileName = (searchParams.get('name') || '').trim() || undefined;
 
     const b2Key = rawKey
@@ -42,6 +43,19 @@ export async function GET(request: Request) {
         downloadFileName: download ? fileName || 'Call_Recording.m4a' : undefined,
       });
       metric('recordings.playback_sign', 1, { outcome: 'success', storage: 'b2' });
+      if (proxy) {
+        const upstream = await fetch(signedUrl, { cache: 'no-store' });
+        if (!upstream.ok) {
+          return NextResponse.json({ success: false, error: 'Failed to stream recording' }, { status: 502 });
+        }
+        return new NextResponse(upstream.body, {
+          status: 200,
+          headers: {
+            'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
+            'Cache-Control': 'private, max-age=300',
+          },
+        });
+      }
       if (mode === 'json') {
         return NextResponse.json({ success: true, url: signedUrl });
       }

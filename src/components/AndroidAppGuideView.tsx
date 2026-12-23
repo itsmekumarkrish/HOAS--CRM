@@ -382,7 +382,8 @@ export default function AndroidAppGuideView({
             <div>
               <p className="font-bold text-slate-900">Turn On Auto-Call Recording &amp; Company SIM Filter</p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Keep native SIM call recording enabled in your Android Phone dialer settings. In <strong>APK v1.8.0+</strong>, a silent background service syncs only your assigned <strong>Company SIM</strong> calls &amp; recordings 24/7 — personal SIM calls are never recorded or uploaded.
+                Keep native SIM call recording enabled in your Android Phone dialer settings. On newer <strong>Vivo / iQOO</strong> phones (Android 13+), turn ON{' '}
+                <strong>Settings → Apps → Enable alternate phone and contacts</strong> so recordings save to <code>/Record/Call</code> instead of Google Dialer private storage. In <strong>APK v1.8.0+</strong>, a silent background service syncs only your assigned <strong>Company SIM</strong> calls &amp; recordings 24/7.
               </p>
             </div>
           </div>

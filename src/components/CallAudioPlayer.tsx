@@ -38,13 +38,90 @@ function resolveDownloadFileName(rawFileName: string, sourceUrl?: string): strin
   const cleanName = (rawFileName || 'Call_Recording.m4a').trim() || 'Call_Recording.m4a';
   if (!sourceUrl) return cleanName;
   const cleanPath = sourceUrl.split('?')[0].split('#')[0];
-  const match = cleanPath.match(/\.(m4a|mp3|wav|ogg|webm|aac|3gp)$/i);
+  const match = cleanPath.match(/\.(m4a|mp3|wav|ogg|webm|aac|3gp|amr|awb)$/i);
   if (!match) return cleanName;
   const actualExt = match[1].toLowerCase();
   if (/\.[a-z0-9]{2,5}$/i.test(cleanName)) {
     return cleanName.replace(/\.[a-z0-9]{2,5}$/i, `.${actualExt}`);
   }
   return `${cleanName}.${actualExt}`;
+}
+
+function isAmrAudioReference(fileName: string, sourceUrl?: string): boolean {
+  const urlPath = (sourceUrl || '').split('?')[0].split('#')[0].toLowerCase();
+  const cleanName = (fileName || '').trim().toLowerCase();
+  return (
+    urlPath.endsWith('.amr') ||
+    urlPath.endsWith('.awb') ||
+    cleanName.endsWith('.amr') ||
+    cleanName.endsWith('.awb')
+  );
+}
+
+function encodePcm16Wav(samples: Float32Array, sampleRate = 8000): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+async function decodeAmrToWavUrl(targetUrl: string, rawRecordingUrl?: string): Promise<string> {
+  let arrayBuffer: ArrayBuffer | null = null;
+  try {
+    const directRes = await fetch(targetUrl, { cache: 'no-store' });
+    if (directRes.ok) {
+      arrayBuffer = await directRes.arrayBuffer();
+    }
+  } catch {
+    // Fall back to same-origin proxy when external bucket CORS blocks direct fetch
+  }
+
+  if (!arrayBuffer && rawRecordingUrl) {
+    const proxyRes = await fetch(
+      `/api/recordings/play?url=${encodeURIComponent(rawRecordingUrl)}&proxy=1`,
+      { cache: 'no-store' }
+    );
+    if (proxyRes.ok) {
+      arrayBuffer = await proxyRes.arrayBuffer();
+    }
+  }
+
+  if (!arrayBuffer) {
+    throw new Error('Could not fetch AMR recording');
+  }
+
+  const { default: BenzAMRRecorder } = await import('benz-amr-recorder');
+  const recorder = new BenzAMRRecorder();
+  const samples = await (
+    recorder as unknown as { decodeAMRAsync: (u8: Uint8Array) => Promise<Float32Array | null> }
+  ).decodeAMRAsync(new Uint8Array(arrayBuffer));
+  if (!samples || samples.length === 0) {
+    throw new Error('Unsupported or empty AMR audio');
+  }
+  return URL.createObjectURL(encodePcm16Wav(samples, 8000));
 }
 
 export default function CallAudioPlayer({
@@ -54,6 +131,7 @@ export default function CallAudioPlayer({
   compact = false,
 }: CallAudioPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isDecoding, setIsDecoding] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [audioError, setAudioError] = useState(false);
   const [activeUrl, setActiveUrl] = useState<string | undefined>(recordingUrl);
@@ -64,6 +142,7 @@ export default function CallAudioPlayer({
     durationSeconds > 0 ? durationSeconds : 0
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const decodedWavUrlRef = useRef<string | null>(null);
 
   const isPlayableAudio = Boolean(
     activeUrl &&
@@ -80,12 +159,26 @@ export default function CallAudioPlayer({
     setTotalDuration(durationSeconds > 0 ? durationSeconds : 0);
     setCurrentTime(0);
     setIsPlaying(false);
+    setIsDecoding(false);
     setAudioError(false);
+    if (decodedWavUrlRef.current) {
+      URL.revokeObjectURL(decodedWavUrlRef.current);
+      decodedWavUrlRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
   }, [durationSeconds, recordingUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (decodedWavUrlRef.current) {
+        URL.revokeObjectURL(decodedWavUrlRef.current);
+        decodedWavUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const progressPercent =
     totalDuration > 0 ? Math.min((currentTime / totalDuration) * 100, 100) : 0;
@@ -115,7 +208,7 @@ export default function CallAudioPlayer({
   };
 
   const togglePlay = async () => {
-    if (!isPlayableAudio || !audioRef.current || !activeUrl) return;
+    if (!isPlayableAudio || !audioRef.current || !activeUrl || isDecoding) return;
     if (isPlaying) {
       audioRef.current.pause();
       setIsPlaying(false);
@@ -123,12 +216,22 @@ export default function CallAudioPlayer({
     }
     try {
       const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
-      if (audioRef.current.src !== targetUrl) {
+      if (isAmrAudioReference(fileName, targetUrl)) {
+        if (!decodedWavUrlRef.current) {
+          setIsDecoding(true);
+          decodedWavUrlRef.current = await decodeAmrToWavUrl(targetUrl, activeUrl);
+          setIsDecoding(false);
+        }
+        if (audioRef.current.src !== decodedWavUrlRef.current) {
+          audioRef.current.src = decodedWavUrlRef.current;
+        }
+      } else if (audioRef.current.src !== targetUrl) {
         audioRef.current.src = targetUrl;
       }
       await audioRef.current.play();
       setIsPlaying(true);
     } catch {
+      setIsDecoding(false);
       setIsPlaying(false);
       setAudioError(true);
     }
@@ -286,7 +389,11 @@ export default function CallAudioPlayer({
       {activeUrl && (
         <audio
           ref={audioRef}
-          src={activeUrl.startsWith('b2://') ? undefined : activeUrl}
+          src={
+            activeUrl.startsWith('b2://') || isAmrAudioReference(fileName, activeUrl)
+              ? undefined
+              : activeUrl
+          }
           preload="none"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
@@ -325,10 +432,13 @@ export default function CallAudioPlayer({
       <button
         type="button"
         onClick={togglePlay}
-        className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white flex items-center justify-center shrink-0 shadow-xs transition-transform active:scale-95 cursor-pointer"
-        title={isPlaying ? 'Pause' : 'Play'}
+        disabled={isDecoding}
+        className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-70 text-white flex items-center justify-center shrink-0 shadow-xs transition-transform active:scale-95 cursor-pointer"
+        title={isDecoding ? 'Converting AMR audio...' : isPlaying ? 'Pause' : 'Play'}
       >
-        {isPlaying ? (
+        {isDecoding ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : isPlaying ? (
           <Pause className="w-3.5 h-3.5 fill-current" />
         ) : (
           <Play className="w-3.5 h-3.5 fill-current ml-0.5" />

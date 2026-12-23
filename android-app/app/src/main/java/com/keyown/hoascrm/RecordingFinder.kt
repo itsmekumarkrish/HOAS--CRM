@@ -26,8 +26,13 @@ object RecordingFinder {
         "Recordings",
         "Recordings/Call",
         "Recordings/Record/Call",
+        "Recordings/Voice",
         "Record/Call",
+        "Record/CallRecord",
+        "Record/Recording",
+        "Record/Audio",
         "Call",
+        "Call/Record",
         "Music/Recordings",
         "Music/Record",
         "Record",
@@ -37,9 +42,12 @@ object RecordingFinder {
         "CallRecordings",
         "CallRecord",
         "VivoRecorder",
+        "VivoRecorder/Call",
         "Documents/Recordings",
         "Sounds",
+        "Sounds/CallRecord",
         "Recorder",
+        "Recorder/Call",
         "PhoneRecord",
         "Audio"
     )
@@ -163,7 +171,7 @@ object RecordingFinder {
                     val itemUri = ContentUris.withAppendedId(contentUri, id)
                     val item = MatchedRecording(name, mime, itemUri, null)
 
-                    if (!lastDigits.isNullOrEmpty() && name.contains(lastDigits)) {
+                    if (!lastDigits.isNullOrEmpty() && matchesPhoneSuffix(name, lastDigits)) {
                         return item
                     }
 
@@ -205,7 +213,7 @@ object RecordingFinder {
             if (!dir.exists() || !dir.isDirectory) continue
             val matched = findNewestAudioRecursive(dir, 0, 4, windowStartMs, windowEndMs, lastDigits)
             if (matched != null) {
-                if (!lastDigits.isNullOrEmpty() && matched.name.contains(lastDigits)) {
+                if (!lastDigits.isNullOrEmpty() && matchesPhoneSuffix(matched.name, lastDigits)) {
                     return MatchedRecording(matched.name, guessMime(matched.extension.lowercase()), null, matched)
                 }
                 if (matched.lastModified() > bestModified) {
@@ -239,7 +247,7 @@ object RecordingFinder {
                 if (EXCLUDED_KEYWORDS.any { entry.name.lowercase().contains(it) }) continue
                 val nested = findNewestAudioRecursive(entry, depth + 1, maxDepth, windowStartMs, windowEndMs, lastDigits)
                 if (nested != null) {
-                    if (!lastDigits.isNullOrEmpty() && nested.name.contains(lastDigits)) return nested
+                    if (!lastDigits.isNullOrEmpty() && matchesPhoneSuffix(nested.name, lastDigits)) return nested
                     if (nested.lastModified() > bestMod) {
                         bestMod = nested.lastModified()
                         best = nested
@@ -250,7 +258,7 @@ object RecordingFinder {
                 if (ext !in AUDIO_EXTS) continue
                 val mod = entry.lastModified()
                 if (mod in windowStartMs..windowEndMs) {
-                    if (!lastDigits.isNullOrEmpty() && entry.name.contains(lastDigits)) return entry
+                    if (!lastDigits.isNullOrEmpty() && matchesPhoneSuffix(entry.name, lastDigits)) return entry
                     if (mod > bestMod) {
                         bestMod = mod
                         best = entry
@@ -259,6 +267,12 @@ object RecordingFinder {
             }
         }
         return best
+    }
+
+    private fun matchesPhoneSuffix(fileName: String, lastDigits: String): Boolean {
+        if (fileName.contains(lastDigits)) return true
+        val digitsOnly = fileName.replace(Regex("[^0-9]"), "")
+        return digitsOnly.contains(lastDigits)
     }
 
     private fun guessMime(ext: String): String = when (ext) {

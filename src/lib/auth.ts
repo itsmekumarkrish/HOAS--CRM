@@ -278,7 +278,7 @@ export function sanitizePathSegment(raw: string, fallback = 'item'): string {
 }
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
-const AUDIO_EXTS = new Set(['m4a', 'mp3', 'wav', 'aac', 'ogg', 'webm', '3gp', '3gpp', 'opus', 'flac']);
+const AUDIO_EXTS = new Set(['m4a', 'mp3', 'wav', 'aac', 'ogg', 'webm', '3gp', '3gpp', 'opus', 'flac', 'amr', 'awb']);
 const PDF_EXTS = new Set(['pdf']);
 
 export function resolveAudioUploadMeta(
@@ -292,10 +292,6 @@ export function resolveAudioUploadMeta(
     return { ok: false, error: 'Unsupported file type.' };
   }
 
-  if (rawExt === 'amr' || mime.includes('amr')) {
-    return { ok: false, error: 'AMR audio is not playable in web browsers; upload M4A, MP3, WAV, or WebM.' };
-  }
-
   const isGenericBinary = !mime || mime === 'application/octet-stream';
   const isAudio =
     AUDIO_EXTS.has(rawExt) ||
@@ -304,10 +300,10 @@ export function resolveAudioUploadMeta(
     mime === 'video/3gpp';
 
   if (!isAudio) {
-    return { ok: false, error: 'Only M4A, MP3, WAV, AAC, OGG, or WebM audio files are allowed.' };
+    return { ok: false, error: 'Only M4A, MP3, WAV, AAC, OGG, AMR, or WebM audio files are allowed.' };
   }
 
-  const ext = AUDIO_EXTS.has(rawExt) ? rawExt : 'm4a';
+  const ext = AUDIO_EXTS.has(rawExt) ? rawExt : mime.includes('amr-wb') ? 'awb' : mime.includes('amr') ? 'amr' : 'm4a';
   const contentType =
     !isGenericBinary && (mime.startsWith('audio/') || mime === 'video/webm' || mime === 'video/3gpp')
       ? mime
@@ -325,6 +321,10 @@ export function resolveAudioUploadMeta(
       ? 'audio/aac'
       : ext === 'flac'
       ? 'audio/flac'
+      : ext === 'amr'
+      ? 'audio/amr'
+      : ext === 'awb'
+      ? 'audio/amr-wb'
       : ext === '3gp' || ext === '3gpp'
       ? 'audio/3gpp'
       : 'audio/mp4';
