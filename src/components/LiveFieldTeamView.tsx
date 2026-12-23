@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { CRMUser, FieldTrackingMode, LocationPingEntry, ShopVisitProof } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
-import { LOCATION_STATUS_META } from '@/lib/fieldTracking';
+import { haversineDistanceMeters, LOCATION_STATUS_META } from '@/lib/fieldTracking';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatLastSeen } from '@/lib/presence';
 import UserAvatar from '@/components/UserAvatar';
@@ -393,6 +393,21 @@ function OsmFieldMap({
   );
 }
 
+function pickPreferredFieldUser(users: EnrichedFieldUser[]): EnrichedFieldUser | undefined {
+  return (
+    users.find((u) => u.effectiveShouldTrack && typeof u.lastLat === 'number') ||
+    users.find((u) => typeof u.lastLat === 'number') ||
+    users.find((u) => u.effectiveShouldTrack) ||
+    users[0]
+  );
+}
+
+function formatDistanceLabel(meters: number): string {
+  if (meters <= 0) return '0 m';
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`;
+  return `${meters} m`;
+}
+
 export default function LiveFieldTeamView({
   currentUser,
   onUserUpdated,
@@ -400,6 +415,7 @@ export default function LiveFieldTeamView({
   const [dateIst, setDateIst] = useState(toIstIsoDate());
   const [users, setUsers] = useState<EnrichedFieldUser[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [staffFilter, setStaffFilter] = useState<'all' | 'active' | 'off'>('all');
   const [pings, setPings] = useState<LocationPingEntry[]>([]);
   const [tamperEvents, setTamperEvents] = useState<LocationPingEntry[]>([]);
   const [proofs, setProofs] = useState<ShopVisitProof[]>([]);
@@ -411,6 +427,12 @@ export default function LiveFieldTeamView({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const lastProofFetchAtRef = useRef<number>(0);
+  const userManuallySelectedRef = useRef<boolean>(false);
+
+  const selectUser = useCallback((uid: string) => {
+    userManuallySelectedRef.current = true;
+    setSelectedUserId(uid);
+  }, []);
 
   const loadData = useCallback(async (silent = false, includeProofs = !silent) => {
     if (!silent) {
@@ -437,10 +459,16 @@ export default function LiveFieldTeamView({
         setTamperEvents((locJson.tamperEvents || []) as LocationPingEntry[]);
         setNowMs(Date.now());
         setErrorMsg(null);
-        if (!selectedUserId && nextUsers.length > 0) {
-          const withPin = nextUsers.find((u) => typeof u.lastLat === 'number') || nextUsers[0];
-          setSelectedUserId(withPin.id);
-        }
+        setSelectedUserId((prev) => {
+          if (prev && userManuallySelectedRef.current && nextUsers.some((u) => u.id === prev)) {
+            return prev;
+          }
+          const prevUser = prev ? nextUsers.find((u) => u.id === prev) : undefined;
+          if (prevUser && typeof prevUser.lastLat === 'number') {
+            return prevUser.id;
+          }
+          return pickPreferredFieldUser(nextUsers)?.id || null;
+        });
       } else if (!silent) {
         setErrorMsg(locJson?.error || 'Could not load field locations.');
       }
@@ -507,48 +535,86 @@ export default function LiveFieldTeamView({
     [users, selectedUserId]
   );
 
+  // Only surface GPS/permission alerts for staff whose tracking is actually ON (or Fake GPS detected)
   const alertUsers = users.filter(
     (u) =>
-      u.locationStatus === 'gps_off' ||
-      u.locationStatus === 'permission_denied' ||
       u.locationStatus === 'mock_gps' ||
-      u.locationStatus === 'foreground_only'
+      (Boolean(u.effectiveShouldTrack) &&
+        (u.locationStatus === 'gps_off' ||
+          u.locationStatus === 'permission_denied' ||
+          u.locationStatus === 'foreground_only'))
   );
 
   const activeTrackedCount = users.filter((u) => u.effectiveShouldTrack).length;
+  const offTrackedCount = users.length - activeTrackedCount;
+
+  const filteredStaff = useMemo(() => {
+    if (staffFilter === 'active') return users.filter((u) => u.effectiveShouldTrack);
+    if (staffFilter === 'off') return users.filter((u) => !u.effectiveShouldTrack);
+    return users;
+  }, [staffFilter, users]);
+
+  const validRoutePings = useMemo(
+    () => pings.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat !== 0),
+    [pings]
+  );
+
+  const routeDistanceMeters = useMemo(() => {
+    if (validRoutePings.length < 2) return 0;
+    let total = 0;
+    for (let i = 1; i < validRoutePings.length; i += 1) {
+      const step = haversineDistanceMeters(
+        validRoutePings[i - 1].lat,
+        validRoutePings[i - 1].lng,
+        validRoutePings[i].lat,
+        validRoutePings[i].lng
+      );
+      if (step >= 15 && step <= 25000) {
+        total += step;
+      }
+    }
+    return total;
+  }, [validRoutePings]);
+
+  const pinQuickList = useMemo(
+    () => users.filter((u) => u.effectiveShouldTrack || typeof u.lastLat === 'number'),
+    [users]
+  );
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-4">
       {/* Header Banner */}
-      <div className="bg-gradient-to-br from-[#0B1B3D] via-[#122959] to-[#163168] text-white rounded-3xl p-4 sm:p-6 shadow-md border border-blue-900/40">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Navigation className="w-5 h-5 text-emerald-300" />
-              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
-                Live Field Tracking &amp; Field Visit Proofs
-              </h2>
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
+      <div className="bg-gradient-to-br from-[#0B1B3D] via-[#122959] to-[#163168] text-white rounded-3xl p-4 sm:p-5 shadow-md border border-blue-900/40 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between sm:justify-start gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Navigation className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
+                <h2 className="text-base sm:text-xl font-extrabold tracking-tight truncate">
+                  Live Field Tracking
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 Live · 25s
               </span>
             </div>
-            <p className="text-xs text-blue-200 mt-1">
-              Toggle GPS per employee (Always Field / Smart Auto / OFF) &amp; verify camera-only field visit selfies
+            <p className="text-[11px] sm:text-xs text-blue-200/90 mt-1">
+              Toggle GPS per rep (Always Field / Smart Auto / OFF) &amp; verify field visit selfies
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <input
               type="date"
               value={dateIst}
               onChange={(e) => setDateIst(e.target.value)}
-              className="h-9 rounded-xl px-2.5 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none"
+              className="flex-1 sm:flex-initial h-9 rounded-xl px-2.5 text-xs font-bold bg-white/10 border border-white/20 text-white outline-none"
             />
             <button
               type="button"
               onClick={() => loadData(false)}
               disabled={loading}
-              className="h-9 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -556,22 +622,33 @@ export default function LiveFieldTeamView({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 mt-4">
+        <div className="grid grid-cols-3 gap-2">
           <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase text-blue-200">Tracking Active</div>
-            <div className="text-lg font-extrabold mt-0.5">
-              {activeTrackedCount} <span className="text-xs font-semibold text-blue-200">/ {users.length}</span>
+            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
+              Tracking On
+            </div>
+            <div className="text-lg font-extrabold mt-0.5 leading-tight">
+              {activeTrackedCount}{' '}
+              <span className="text-xs font-semibold text-blue-200">/ {users.length}</span>
             </div>
           </div>
           <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase text-blue-200">GPS Alerts</div>
-            <div className={`text-lg font-extrabold mt-0.5 ${alertUsers.length > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
+              GPS Alerts
+            </div>
+            <div
+              className={`text-lg font-extrabold mt-0.5 leading-tight ${
+                alertUsers.length > 0 ? 'text-amber-300' : 'text-emerald-300'
+              }`}
+            >
               {alertUsers.length}
             </div>
           </div>
           <div className="bg-white/10 rounded-2xl px-3 py-2 border border-white/10">
-            <div className="text-[10px] font-bold uppercase text-blue-200">Verified Selfies</div>
-            <div className="text-lg font-extrabold mt-0.5">{proofs.length}</div>
+            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">
+              Visit Selfies
+            </div>
+            <div className="text-lg font-extrabold mt-0.5 leading-tight">{proofs.length}</div>
           </div>
         </div>
       </div>
@@ -583,22 +660,38 @@ export default function LiveFieldTeamView({
         </div>
       )}
 
-      {/* GPS Tamper / Turned OFF Alert Strip */}
+      {/* GPS Tamper / Turned OFF Alert Strip (Active Field Staff Only) */}
       {(alertUsers.length > 0 || tamperEvents.length > 0) && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-2">
-          <div className="flex items-center gap-2 text-rose-800 text-xs font-extrabold">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>GPS / Anti-Spoof Alerts ({dateIst})</span>
+        <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-amber-900 text-xs font-extrabold">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>Active Field GPS Alerts ({dateIst})</span>
+            </span>
+            <span className="text-[10px] font-semibold text-amber-700">Tap name to inspect</span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {alertUsers.map((u) => (
-              <span
-                key={u.id}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-white border border-rose-300 text-rose-700"
-              >
-                {u.name}: {LOCATION_STATUS_META[u.locationStatus || 'unknown'].label}
-              </span>
-            ))}
+          <div className="flex flex-wrap gap-1.5">
+            {alertUsers.map((u) => {
+              const isSevere =
+                u.locationStatus === 'gps_off' ||
+                u.locationStatus === 'mock_gps' ||
+                u.locationStatus === 'permission_denied';
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => selectUser(u.id)}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border cursor-pointer transition-colors ${
+                    isSevere
+                      ? 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100'
+                      : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-100/60'
+                  }`}
+                >
+                  <span>{u.name}:</span>
+                  <span>{LOCATION_STATUS_META[u.locationStatus || 'unknown'].label}</span>
+                </button>
+              );
+            })}
             {tamperEvents.slice(0, 6).map((ev) => {
               const empName = users.find((u) => u.id === ev.userId)?.name || ev.userId;
               const timeStr = new Date(ev.recordedAt).toLocaleTimeString('en-IN', {
@@ -609,7 +702,7 @@ export default function LiveFieldTeamView({
               return (
                 <span
                   key={ev.id}
-                  className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-rose-100/80 text-rose-800"
+                  className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-rose-100 text-rose-800"
                 >
                   {empName} · {ev.eventType.replace('_', ' ')} at {timeStr}
                 </span>
@@ -621,12 +714,12 @@ export default function LiveFieldTeamView({
 
       {/* Map + Selected Employee Route */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900">Live Team Map</h3>
               <p className="text-[11px] text-slate-500">
-                Tap any employee pin or card to inspect their live spot &amp; today&apos;s travel route
+                Tap a rep chip or map pin to inspect live spot &amp; travel route
               </p>
             </div>
             {selectedUser && typeof selectedUser.lastLat === 'number' && typeof selectedUser.lastLng === 'number' && (
@@ -634,53 +727,102 @@ export default function LiveFieldTeamView({
                 href={`https://www.google.com/maps/search/?api=1&query=${selectedUser.lastLat},${selectedUser.lastLng}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200"
+                className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shrink-0"
               >
                 <ExternalLink className="w-3 h-3" />
-                <span>Open in Google Maps</span>
+                <span>Google Maps</span>
               </a>
             )}
           </div>
+
+          {pinQuickList.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {pinQuickList.map((u) => {
+                const hasPin = typeof u.lastLat === 'number' && typeof u.lastLng === 'number';
+                const isSel = u.id === selectedUser?.id;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => selectUser(u.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 transition-colors cursor-pointer ${
+                      isSel
+                        ? 'bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        hasPin
+                          ? 'bg-emerald-500'
+                          : u.effectiveShouldTrack
+                            ? 'bg-amber-400'
+                            : 'bg-slate-300'
+                      }`}
+                    />
+                    <span>{u.name.split(' ')[0]}</span>
+                    {typeof u.lastBatteryPct === 'number' && (
+                      <span className={isSel ? 'text-blue-200 text-[10px]' : 'text-slate-400 text-[10px]'}>
+                        {u.lastBatteryPct}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <OsmFieldMap
             users={users}
             routePings={pings}
             selectedUserId={selectedUserId}
-            onSelectUser={setSelectedUserId}
+            onSelectUser={selectUser}
           />
 
           {selectedUser && (
             <div className="space-y-2">
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <div className="font-extrabold text-slate-900 flex items-center gap-2">
-                    <span>{selectedUser.name}</span>
-                    <span className="text-[10px] font-semibold text-slate-500">
-                      ({pings.length} route pings on {dateIst})
-                    </span>
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserAvatar
+                      name={selectedUser.name}
+                      avatar={selectedUser.avatar}
+                      photoUrl={selectedUser.photoUrl}
+                      sizeClass="w-8 h-8 text-[11px]"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-slate-900 truncate">{selectedUser.name}</div>
+                      <div className="text-[10px] font-semibold text-slate-500">
+                        {validRoutePings.length} {validRoutePings.length === 1 ? 'ping' : 'pings'} on {dateIst}
+                        {routeDistanceMeters > 0 ? ` · ${formatDistanceLabel(routeDistanceMeters)} moved` : ''}
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                    {selectedUser.lastAddress || 'No street address recorded yet'}
-                  </p>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {typeof selectedUser.lastBatteryPct === 'number' && (
+                      <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700">
+                        <Battery className="w-3 h-3 text-emerald-600" />
+                        {selectedUser.lastBatteryPct}%
+                      </span>
+                    )}
+                    {selectedUser.locationUpdatedAt && (
+                      <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700">
+                        <Clock className="w-3 h-3 text-blue-600" />
+                        {formatLastSeen(selectedUser.locationUpdatedAt, nowMs)}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                  {typeof selectedUser.lastBatteryPct === 'number' && (
-                    <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
-                      <Battery className="w-3 h-3 text-emerald-600" />
-                      {selectedUser.lastBatteryPct}%
-                    </span>
-                  )}
-                  {selectedUser.locationUpdatedAt && (
-                    <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 font-semibold">
-                      <Clock className="w-3 h-3 text-blue-600" />
-                      {formatLastSeen(selectedUser.locationUpdatedAt, nowMs)}
-                    </span>
-                  )}
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    {selectedUser.lastAddress || 'Waiting for first GPS address fix'}
+                  </p>
                   {pings.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setShowRouteTimeline((prev) => !prev)}
-                      className="inline-flex items-center gap-1 bg-white hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 font-bold text-slate-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer shrink-0"
                     >
                       <span>{showRouteTimeline ? 'Hide Log' : 'Route Log'}</span>
                       {showRouteTimeline ? (
@@ -742,42 +884,92 @@ export default function LiveFieldTeamView({
         </div>
 
         {/* Right: Per-Employee 3-Mode Toggle + Track Now */}
-        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Field Tracking Controls ({currentUser.role === 'admin' ? 'All Staff' : 'Your Team'})
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              Flip <strong>Track Now</strong> ON anytime a telecaller goes to the field
-            </p>
+        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Field Tracking Controls ({currentUser.role === 'admin' ? 'All Staff' : 'Your Team'})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Flip <strong>Track Now</strong> ON anytime a rep goes on a field visit
+              </p>
+            </div>
+            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold">
+              {(
+                [
+                  { id: 'all', label: `All (${users.length})` },
+                  { id: 'active', label: `Active (${activeTrackedCount})` },
+                  { id: 'off', label: `OFF (${offTrackedCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStaffFilter(tab.id)}
+                  className={`px-2 py-1 rounded-lg cursor-pointer transition-colors ${
+                    staffFilter === tab.id
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-            {users.map((u) => {
+          <div className="space-y-2.5 lg:max-h-[480px] lg:overflow-y-auto lg:pr-1">
+            {filteredStaff.map((u) => {
               const locMeta = LOCATION_STATUS_META[u.locationStatus || 'unknown'];
               const isSaving = savingUserId === u.id;
-              const isSelected = u.id === selectedUserId;
+              const isSelected = u.id === selectedUser?.id;
+              const isTracked = Boolean(u.effectiveShouldTrack);
+              const showLocBadge = isTracked || u.locationStatus === 'mock_gps';
+              const hasLastSeen = Boolean(u.locationUpdatedAt);
 
               return (
                 <div
                   key={u.id}
-                  onClick={() => setSelectedUserId(u.id)}
-                  className={`rounded-2xl border p-3 space-y-2 cursor-pointer transition-colors ${
+                  onClick={() => selectUser(u.id)}
+                  className={`rounded-2xl border p-3 space-y-2.5 cursor-pointer transition-colors ${
                     isSelected
                       ? 'border-blue-400 bg-blue-50/40'
                       : 'border-slate-200 hover:border-slate-300 bg-slate-50/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <UserAvatar name={u.name} avatar={u.avatar} photoUrl={u.photoUrl} sizeClass="w-8 h-8 text-[11px]" />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserAvatar
+                        name={u.name}
+                        avatar={u.avatar}
+                        photoUrl={u.photoUrl}
+                        sizeClass="w-8 h-8 text-[11px]"
+                      />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 truncate">{u.name}</div>
-                        <span
-                          className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${locMeta.badgeClass}`}
-                        >
-                          {locMeta.label}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-extrabold text-slate-900 truncate">
+                            {u.name}
+                          </span>
+                          {showLocBadge ? (
+                            <span
+                              className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${locMeta.badgeClass}`}
+                            >
+                              {locMeta.label}
+                            </span>
+                          ) : (
+                            <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-slate-100 text-slate-500 border-slate-200">
+                              Desk Only
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                          {u.lastAddress
+                            ? `${u.lastAddress}${hasLastSeen ? ` · ${formatLastSeen(u.locationUpdatedAt, nowMs)}` : ''}`
+                            : hasLastSeen
+                              ? `App synced ${formatLastSeen(u.locationUpdatedAt, nowMs)}`
+                              : 'App not checked in yet'}
+                          {typeof u.lastBatteryPct === 'number' ? ` · ${u.lastBatteryPct}%` : ''}
+                        </div>
                       </div>
                     </div>
 
