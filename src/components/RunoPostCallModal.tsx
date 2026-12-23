@@ -28,7 +28,9 @@ import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import {
+  formatTimeDisplay,
   getCurrentIstDateTimeStrings,
+  getFuturePmAlternative,
   getFuturePresetSchedule,
   isScheduleInPastIst,
   parseTimeTo24h,
@@ -398,7 +400,12 @@ export default function RunoPostCallModal({
         followUpDate || (selectedDisp === 'site_visit_scheduled' ? toIstIsoDate() : '');
       const effectiveFuTime = followUpTime || '11:00';
       if (effectiveFuDate && isScheduleInPastIst(effectiveFuDate, effectiveFuTime)) {
-        setOutcomeError('Follow-up / visit time cannot be in the past. Please choose a future time.');
+        const pmAlt = getFuturePmAlternative(effectiveFuDate, effectiveFuTime);
+        setOutcomeError(
+          pmAlt
+            ? `${effectiveFuTime} is ${formatTimeDisplay(effectiveFuTime)} (past). Tap "Switch to ${pmAlt.label}" or pick a future time.`
+            : 'Follow-up / visit time cannot be in the past. Please choose a future time.'
+        );
         return;
       }
     }
@@ -1078,6 +1085,9 @@ export default function RunoPostCallModal({
                       const isFuPast = Boolean(
                         followUpDate && isScheduleInPastIst(followUpDate, followUpTime || '11:00')
                       );
+                      const pmAlt = isFuPast
+                        ? getFuturePmAlternative(followUpDate, followUpTime || '11:00')
+                        : null;
                       return (
                         <>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1090,28 +1100,57 @@ export default function RunoPostCallModal({
                           type="date"
                           min={minTodayDate}
                           value={followUpDate}
-                          onChange={(e) => setFollowUpDate(e.target.value)}
+                          onChange={(e) => {
+                            setFollowUpDate(e.target.value);
+                            if (outcomeError) setOutcomeError('');
+                          }}
                           className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
                         />
                       </div>
                       <div className="min-w-0">
-                        <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          <span>Time</span>
+                        <label className="text-[11px] text-blue-700 font-semibold flex items-center justify-between gap-1 h-4 mb-1">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>Time</span>
+                          </span>
+                          {followUpTime && (
+                            <span className={`text-[10px] font-extrabold ${isFuPast ? 'text-rose-600' : 'text-blue-800'}`}>
+                              {formatTimeDisplay(followUpTime)}
+                            </span>
+                          )}
                         </label>
                         <input
                           type="time"
                           min={followUpDate === minTodayDate ? nowIstTime : undefined}
                           value={followUpTime}
-                          onChange={(e) => setFollowUpTime(e.target.value)}
+                          onChange={(e) => {
+                            setFollowUpTime(e.target.value);
+                            if (outcomeError) setOutcomeError('');
+                          }}
                           className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
                         />
                       </div>
                     </div>
                     {isFuPast && (
-                      <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
-                        Past time not allowed — please select a future time for today or a future date.
-                      </p>
+                      <div className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          {pmAlt
+                            ? `${followUpTime} is ${formatTimeDisplay(followUpTime)} (past). Did you mean ${pmAlt.label}?`
+                            : 'Past time not allowed — please select a future time for today or a future date.'}
+                        </span>
+                        {pmAlt && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFollowUpTime(pmAlt.pmTime);
+                              setOutcomeError('');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[10px] font-extrabold cursor-pointer shrink-0"
+                          >
+                            Switch to {pmAlt.label}
+                          </button>
+                        )}
+                      </div>
                     )}
                         </>
                       );

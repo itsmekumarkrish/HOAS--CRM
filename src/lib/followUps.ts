@@ -126,6 +126,23 @@ export function isScheduleInPastIst(
   return targetHm < nowHm;
 }
 
+/**
+ * When a user types a 1–11 AM time in a 24h mobile picker (e.g. `04:30` for `4:30 PM`),
+ * returns the corresponding future PM time (`16:30` / `04:30 PM`) if valid today.
+ */
+export function getFuturePmAlternative(
+  dateStr?: string,
+  timeStr?: string,
+  now: Date = new Date()
+): { pmTime: string; label: string } | null {
+  if (!dateStr || !timeStr) return null;
+  const { hours, minutes } = parseTimeTo24h(timeStr);
+  if (hours < 1 || hours > 11) return null;
+  const pmTime = `${String(hours + 12).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  if (isScheduleInPastIst(dateStr, pmTime, now)) return null;
+  return { pmTime, label: formatTimeDisplay(pmTime) };
+}
+
 /** Computes a guaranteed-future IST date/time preset for follow-up & RNR schedulers. */
 export function getFuturePresetSchedule(
   preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days',

@@ -30,8 +30,10 @@ import {
   computeFollowUpDateCounts,
   computeFollowUpItems,
   FollowUpAlertItem,
+  formatTimeDisplay,
   getCurrentIstDateTimeStrings,
   getFollowUpDisplayDate,
+  getFuturePmAlternative,
   getFuturePresetSchedule,
   isScheduleInPastIst,
   parseTimeTo24h,
@@ -245,8 +247,13 @@ export default function RunoFollowUpView({
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-            Time
+          <label className="flex items-center justify-between text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            <span>Time</span>
+            {rescheduleTime && (
+              <span className={`text-[10px] font-extrabold ${isPastTime ? 'text-rose-600' : 'text-blue-700'}`}>
+                {formatTimeDisplay(rescheduleTime)}
+              </span>
+            )}
           </label>
           <input
             type="time"
@@ -281,11 +288,27 @@ export default function RunoFollowUpView({
         })}
       </div>
 
-      {isPastTime && (
-        <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
-          Past time not allowed — please select a future time for today or a future date.
-        </p>
-      )}
+      {isPastTime && (() => {
+        const pmAlt = getFuturePmAlternative(rescheduleDate, rescheduleTime || '11:00');
+        return (
+          <div className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              {pmAlt
+                ? `${rescheduleTime} is ${formatTimeDisplay(rescheduleTime)} (past). Did you mean ${pmAlt.label}?`
+                : 'Past time not allowed — please select a future time for today or a future date.'}
+            </span>
+            {pmAlt && (
+              <button
+                type="button"
+                onClick={() => setRescheduleTime(pmAlt.pmTime)}
+                className="px-2.5 py-1 rounded-lg bg-[#0B1B3D] hover:bg-[#163168] text-white text-[10px] font-extrabold cursor-pointer shrink-0"
+              >
+                Switch to {pmAlt.label}
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="flex gap-1.5">
         <input
