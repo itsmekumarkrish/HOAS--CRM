@@ -30,7 +30,10 @@ import {
   computeFollowUpDateCounts,
   computeFollowUpItems,
   FollowUpAlertItem,
+  getCurrentIstDateTimeStrings,
   getFollowUpDisplayDate,
+  getFuturePresetSchedule,
+  isScheduleInPastIst,
   parseTimeTo24h,
   toIsoDate,
 } from '@/lib/followUps';
@@ -147,14 +150,18 @@ export default function RunoFollowUpView({
 
   const initRescheduleDraft = (f: FollowUpAlertItem, defaultTomorrow = false) => {
     const parsed = parseTimeTo24h(f.time);
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    setRescheduleDate(defaultTomorrow ? toIsoDate(tomorrow) : f.date || todayStr);
-    setRescheduleTime(
-      defaultTomorrow
-        ? '11:00'
-        : `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`
-    );
+    const tomorrowPreset = getFuturePresetSchedule('tomorrow11');
+    const candidateDate = defaultTomorrow ? tomorrowPreset.date : f.date || todayStr;
+    const candidateTime = defaultTomorrow
+      ? tomorrowPreset.time
+      : `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`;
+    if (isScheduleInPastIst(candidateDate, candidateTime)) {
+      setRescheduleDate(tomorrowPreset.date);
+      setRescheduleTime(tomorrowPreset.time);
+    } else {
+      setRescheduleDate(candidateDate);
+      setRescheduleTime(candidateTime);
+    }
     setRescheduleNote(f.note || '');
   };
 
@@ -172,24 +179,16 @@ export default function RunoFollowUpView({
 
   const scheduleRelativeRetry = (f: FollowUpAlertItem, mode: 'plus2h' | 'tomorrow11') => {
     if (!onRescheduleFollowUp) return;
-    const d = new Date();
-    if (mode === 'plus2h') {
-      d.setHours(d.getHours() + 2);
-      const mins = Math.ceil(d.getMinutes() / 15) * 15;
-      d.setMinutes(mins, 0, 0);
-      onRescheduleFollowUp(f.id, {
-        date: toIsoDate(d),
-        time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
-        note: f.note?.includes('RNR') ? f.note : `RNR — retry scheduled (${f.note || 'callback'})`,
-      });
-    } else {
-      d.setDate(d.getDate() + 1);
-      onRescheduleFollowUp(f.id, {
-        date: toIsoDate(d),
-        time: '11:00',
-        note: f.note?.includes('RNR') ? f.note : `RNR — retry tomorrow (${f.note || 'callback'})`,
-      });
-    }
+    const next = getFuturePresetSchedule(mode);
+    onRescheduleFollowUp(f.id, {
+      date: next.date,
+      time: next.time,
+      note: f.note?.includes('RNR')
+        ? f.note
+        : mode === 'plus2h'
+          ? `RNR — retry scheduled (${f.note || 'callback'})`
+          : `RNR — retry tomorrow (${f.note || 'callback'})`,
+    });
     setPendingClearOutcome(null);
     setClosingReason('');
     setRnrPickDateOpen(false);
@@ -197,31 +196,15 @@ export default function RunoFollowUpView({
   };
 
   const applyQuickPreset = (mode: 'plus2h' | 'tomorrow11' | 'plus3days') => {
-    const base = new Date();
-    if (mode === 'plus2h') {
-      base.setHours(base.getHours() + 2);
-      const mins = Math.ceil(base.getMinutes() / 15) * 15;
-      base.setMinutes(mins, 0, 0);
-      setRescheduleDate(toIsoDate(base));
-      setRescheduleTime(
-        `${String(base.getHours()).padStart(2, '0')}:${String(base.getMinutes()).padStart(2, '0')}`
-      );
-      return;
-    }
-    if (mode === 'tomorrow11') {
-      base.setDate(base.getDate() + 1);
-      setRescheduleDate(toIsoDate(base));
-      setRescheduleTime('11:00');
-      return;
-    }
-    base.setDate(base.getDate() + 3);
-    setRescheduleDate(toIsoDate(base));
-    setRescheduleTime('11:00');
+    const next = getFuturePresetSchedule(mode);
+    setRescheduleDate(next.date);
+    setRescheduleTime(next.time);
   };
 
   const handleSaveReschedule = (f: FollowUpAlertItem, fallbackNotePrefix?: string) => {
     if (!onRescheduleFollowUp || !rescheduleDate) return;
     const cleanTime = rescheduleTime || '11:00';
+    if (isScheduleInPastIst(rescheduleDate, cleanTime)) return;
     const rawNote = rescheduleNote.trim() || f.note || 'Follow-up call';
     const finalNote =
       fallbackNotePrefix && !rawNote.includes(fallbackNotePrefix)
@@ -243,7 +226,10 @@ export default function RunoFollowUpView({
     }
   };
 
-  const renderFlatDateTimeFields = (f: FollowUpAlertItem, notePlaceholder: string, prefix?: string) => (
+  const renderFlatDateTimeFields = (f: FollowUpAlertItem, notePlaceholder: string, prefix?: string) => {
+    const { date: minTodayDate, time: nowIstTime } = getCurrentIstDateTimeStrings();
+    const isPastTime = isScheduleInPastIst(rescheduleDate, rescheduleTime || '11:00');
+    return (
     <div className="pt-2 space-y-2 border-t border-slate-100">
       <div className="grid grid-cols-2 gap-2">
         <div>
@@ -252,6 +238,7 @@ export default function RunoFollowUpView({
           </label>
           <input
             type="date"
+            min={minTodayDate}
             value={rescheduleDate}
             onChange={(e) => setRescheduleDate(e.target.value)}
             className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
@@ -263,6 +250,7 @@ export default function RunoFollowUpView({
           </label>
           <input
             type="time"
+            min={rescheduleDate === minTodayDate ? nowIstTime : undefined}
             value={rescheduleTime}
             onChange={(e) => setRescheduleTime(e.target.value)}
             className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
@@ -272,20 +260,32 @@ export default function RunoFollowUpView({
 
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Quick time:</span>
-        {QUICK_TIME_SLOTS.map((slot) => (
+        {QUICK_TIME_SLOTS.map((slot) => {
+          const slotPast = rescheduleDate === minTodayDate && slot.value < nowIstTime;
+          return (
           <button
             key={slot.value}
             type="button"
+            disabled={slotPast}
             onClick={() => setRescheduleTime(slot.value)}
-            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${rescheduleTime === slot.value
-              ? 'bg-blue-600 text-white'
-              : 'bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700'
+            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${slotPast
+              ? 'bg-slate-100 text-slate-300 cursor-not-allowed line-through'
+              : rescheduleTime === slot.value
+                ? 'bg-blue-600 text-white cursor-pointer'
+                : 'bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 cursor-pointer'
               }`}
           >
             {slot.label}
           </button>
-        ))}
+          );
+        })}
       </div>
+
+      {isPastTime && (
+        <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+          Past time not allowed — please select a future time for today or a future date.
+        </p>
+      )}
 
       <div className="flex gap-1.5">
         <input
@@ -298,7 +298,7 @@ export default function RunoFollowUpView({
         <button
           type="button"
           onClick={() => handleSaveReschedule(f, prefix)}
-          disabled={!rescheduleDate}
+          disabled={!rescheduleDate || isPastTime}
           className="inline-flex items-center gap-1 px-4 h-9 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
         >
           <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -306,7 +306,8 @@ export default function RunoFollowUpView({
         </button>
       </div>
     </div>
-  );
+    );
+  };
 
   const renderReschedulePanel = (f: FollowUpAlertItem) => {
     if (editingId !== f.id || !onRescheduleFollowUp) return null;

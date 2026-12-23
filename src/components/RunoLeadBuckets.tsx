@@ -39,7 +39,10 @@ import {
   computeFollowUpDateCounts,
   computeFollowUpItems,
   formatTimeDisplay,
+  getCurrentIstDateTimeStrings,
   getFollowUpDisplayDate,
+  getFuturePresetSchedule,
+  isScheduleInPastIst,
   LeadBucketKey,
   normalizePhone10,
   parseTimeTo24h,
@@ -947,13 +950,16 @@ export default function RunoLeadBuckets({
   const bucketTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const openFollowUpModal = (lead: Lead) => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const defaultDate = lead.nextFollowUp?.date || toIstIsoDate(tomorrow);
-    let defaultTime = '11:00';
+    const tomorrowPreset = getFuturePresetSchedule('tomorrow11');
+    let defaultDate = lead.nextFollowUp?.date || tomorrowPreset.date;
+    let defaultTime = tomorrowPreset.time;
     if (lead.nextFollowUp?.time) {
       const parsed = parseTimeTo24h(lead.nextFollowUp.time);
       defaultTime = `${String(parsed.hours).padStart(2, '0')}:${String(parsed.minutes).padStart(2, '0')}`;
+    }
+    if (isScheduleInPastIst(defaultDate, defaultTime)) {
+      defaultDate = tomorrowPreset.date;
+      defaultTime = tomorrowPreset.time;
     }
     const leadPhoneKey = normalizePhone10(lead.phone);
     const latestNote =
@@ -973,29 +979,9 @@ export default function RunoLeadBuckets({
   };
 
   const applyFuPreset = (preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days') => {
-    const d = new Date();
-    if (preset === 'plus2h') {
-      d.setHours(d.getHours() + 2);
-      const mins = Math.ceil(d.getMinutes() / 15) * 15;
-      d.setMinutes(mins, 0, 0);
-      setFuDate(toIstIsoDate(d));
-      setFuTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
-      return;
-    }
-    if (preset === 'today5pm') {
-      setFuDate(toIstIsoDate(d));
-      setFuTime('17:00');
-      return;
-    }
-    if (preset === 'tomorrow11') {
-      d.setDate(d.getDate() + 1);
-      setFuDate(toIstIsoDate(d));
-      setFuTime('11:00');
-      return;
-    }
-    d.setDate(d.getDate() + 3);
-    setFuDate(toIstIsoDate(d));
-    setFuTime('11:00');
+    const next = getFuturePresetSchedule(preset);
+    setFuDate(next.date);
+    setFuTime(next.time);
   };
 
   useEffect(() => {
@@ -2392,7 +2378,11 @@ export default function RunoLeadBuckets({
       )}
 
       {/* ── Schedule / Edit Follow-up Modal (directly from Leads table/card) ── */}
-      {followUpModalLead && onRescheduleFollowUp && (
+      {followUpModalLead && onRescheduleFollowUp && (() => {
+        const { date: minTodayDate, time: nowIstTime } = getCurrentIstDateTimeStrings();
+        const isFuInPast = isScheduleInPastIst(fuDate, fuTime || '11:00');
+        const showToday5Pm = nowIstTime < '17:00';
+        return (
         <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -2424,13 +2414,15 @@ export default function RunoLeadBuckets({
               >
                 In 2 Hours
               </button>
-              <button
-                type="button"
-                onClick={() => applyFuPreset('today5pm')}
-                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
-              >
-                Today 5:00 PM
-              </button>
+              {showToday5Pm && (
+                <button
+                  type="button"
+                  onClick={() => applyFuPreset('today5pm')}
+                  className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+                >
+                  Today 5:00 PM
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => applyFuPreset('tomorrow11')}
@@ -2454,6 +2446,7 @@ export default function RunoLeadBuckets({
                 </label>
                 <input
                   type="date"
+                  min={minTodayDate}
                   value={fuDate}
                   onChange={(e) => setFuDate(e.target.value)}
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
@@ -2465,12 +2458,19 @@ export default function RunoLeadBuckets({
                 </label>
                 <input
                   type="time"
+                  min={fuDate === minTodayDate ? nowIstTime : undefined}
                   value={fuTime}
                   onChange={(e) => setFuTime(e.target.value)}
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
                 />
               </div>
             </div>
+
+            {isFuInPast && (
+              <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                Past time not allowed — please select a future time for today or a future date.
+              </p>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
@@ -2495,8 +2495,9 @@ export default function RunoLeadBuckets({
               </button>
               <button
                 type="button"
-                disabled={!fuDate}
+                disabled={!fuDate || isFuInPast}
                 onClick={() => {
+                  if (isScheduleInPastIst(fuDate, fuTime || '11:00')) return;
                   onRescheduleFollowUp(followUpModalLead.id, {
                     date: fuDate,
                     time: fuTime || '11:00',
@@ -2512,7 +2513,8 @@ export default function RunoLeadBuckets({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── Request Payment Invoice Modal (Employee → Accounts / Admin) ── */}
       {onRequestInvoice && (

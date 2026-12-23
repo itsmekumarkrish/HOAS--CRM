@@ -90,6 +90,81 @@ export function toIsoDate(d: Date): string {
   }).format(d);
 }
 
+/** Returns current IST date ('YYYY-MM-DD') and 24-hour time ('HH:mm'). */
+export function getCurrentIstDateTimeStrings(now: Date = new Date()): {
+  date: string;
+  time: string;
+} {
+  const date = toIsoDate(now);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const hour = parts.find((p) => p.type === 'hour')?.value ?? '00';
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  return { date, time: `${hour}:${minute}` };
+}
+
+/**
+ * Returns true if the given follow-up date ('YYYY-MM-DD') and optional time ('HH:mm' or 'h:mm AM/PM')
+ * fall before the current IST date/time.
+ */
+export function isScheduleInPastIst(
+  dateStr?: string,
+  timeStr?: string,
+  now: Date = new Date()
+): boolean {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const { date: todayIso, time: nowHm } = getCurrentIstDateTimeStrings(now);
+  if (dateStr < todayIso) return true;
+  if (dateStr > todayIso) return false;
+  if (!timeStr) return false;
+  const { hours, minutes } = parseTimeTo24h(timeStr);
+  const targetHm = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  return targetHm < nowHm;
+}
+
+/** Computes a guaranteed-future IST date/time preset for follow-up & RNR schedulers. */
+export function getFuturePresetSchedule(
+  preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days',
+  now: Date = new Date()
+): { date: string; time: string } {
+  if (preset === 'plus2h') {
+    const plus = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+    const { date, time } = getCurrentIstDateTimeStrings(plus);
+    const [hh, mm] = time.split(':').map(Number);
+    const roundedMins = Math.ceil((hh * 60 + mm) / 15) * 15;
+    if (roundedMins >= 24 * 60) {
+      const nextDay = new Date(plus.getTime() + 24 * 60 * 60 * 1000);
+      const rem = roundedMins - 24 * 60;
+      return {
+        date: toIsoDate(nextDay),
+        time: `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`,
+      };
+    }
+    return {
+      date,
+      time: `${String(Math.floor(roundedMins / 60)).padStart(2, '0')}:${String(roundedMins % 60).padStart(2, '0')}`,
+    };
+  }
+  if (preset === 'today5pm') {
+    const { date, time } = getCurrentIstDateTimeStrings(now);
+    if (time < '17:00') {
+      return { date, time: '17:00' };
+    }
+    const tmr = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    return { date: toIsoDate(tmr), time: '17:00' };
+  }
+  if (preset === 'tomorrow11') {
+    const tmr = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    return { date: toIsoDate(tmr), time: '11:00' };
+  }
+  const plus3 = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+  return { date: toIsoDate(plus3), time: '11:00' };
+}
+
 export function normalizePhone10(phone: string): string {
   return (phone || '').replace(/\D/g, '').slice(-10);
 }

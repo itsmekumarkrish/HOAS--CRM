@@ -27,7 +27,12 @@ import {
 import { CRMUser, LeadSource, RunoDisposition } from '@/types/crm';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { toIstIsoDate } from '@/lib/dateFilter';
-import { parseTimeTo24h } from '@/lib/followUps';
+import {
+  getCurrentIstDateTimeStrings,
+  getFuturePresetSchedule,
+  isScheduleInPastIst,
+  parseTimeTo24h,
+} from '@/lib/followUps';
 import { sanitizeMapUrl } from '@/lib/visitLocation';
 import { getOrdinalLabel } from '@/lib/callSequence';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
@@ -357,27 +362,9 @@ export default function RunoPostCallModal({
     (isRnrOrBusy && rnrRetryMode === 'retry');
 
   const applyFollowUpPreset = (preset: 'plus2h' | 'today5pm' | 'tomorrow11' | 'plus3days') => {
-    const base = new Date();
-    if (preset === 'plus2h') {
-      base.setHours(base.getHours() + 2);
-      const mins = Math.ceil(base.getMinutes() / 15) * 15;
-      base.setMinutes(mins, 0, 0);
-      setFollowUpDate(toIstIsoDate(base));
-      setFollowUpTime(
-        `${String(base.getHours()).padStart(2, '0')}:${String(base.getMinutes()).padStart(2, '0')}`
-      );
-    } else if (preset === 'today5pm') {
-      setFollowUpDate(toIstIsoDate(base));
-      setFollowUpTime('17:00');
-    } else if (preset === 'tomorrow11') {
-      base.setDate(base.getDate() + 1);
-      setFollowUpDate(toIstIsoDate(base));
-      setFollowUpTime('11:00');
-    } else {
-      base.setDate(base.getDate() + 3);
-      setFollowUpDate(toIstIsoDate(base));
-      setFollowUpTime('11:00');
-    }
+    const next = getFuturePresetSchedule(preset);
+    setFollowUpDate(next.date);
+    setFollowUpTime(next.time);
     if (isRnrOrBusy) setRnrRetryMode('retry');
   };
 
@@ -405,6 +392,15 @@ export default function RunoPostCallModal({
     if (!selectedDisp) {
       setOutcomeError('Please select a Call Outcome / Stage before saving.');
       return;
+    }
+    if (needsFollowUpDate) {
+      const effectiveFuDate =
+        followUpDate || (selectedDisp === 'site_visit_scheduled' ? toIstIsoDate() : '');
+      const effectiveFuTime = followUpTime || '11:00';
+      if (effectiveFuDate && isScheduleInPastIst(effectiveFuDate, effectiveFuTime)) {
+        setOutcomeError('Follow-up / visit time cannot be in the past. Please choose a future time.');
+        return;
+      }
     }
     setOutcomeError('');
     if (isMissingRequiredTrustScore) {
@@ -1077,6 +1073,13 @@ export default function RunoPostCallModal({
                         </button>
                       </div>
                     </div>
+                    {(() => {
+                      const { date: minTodayDate, time: nowIstTime } = getCurrentIstDateTimeStrings();
+                      const isFuPast = Boolean(
+                        followUpDate && isScheduleInPastIst(followUpDate, followUpTime || '11:00')
+                      );
+                      return (
+                        <>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="min-w-0">
                         <label className="text-[11px] text-blue-700 font-semibold flex items-center gap-1 h-4 mb-1">
@@ -1085,6 +1088,7 @@ export default function RunoPostCallModal({
                         </label>
                         <input
                           type="date"
+                          min={minTodayDate}
                           value={followUpDate}
                           onChange={(e) => setFollowUpDate(e.target.value)}
                           className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
@@ -1097,12 +1101,21 @@ export default function RunoPostCallModal({
                         </label>
                         <input
                           type="time"
+                          min={followUpDate === minTodayDate ? nowIstTime : undefined}
                           value={followUpTime}
                           onChange={(e) => setFollowUpTime(e.target.value)}
                           className="w-full min-w-0 h-9 border border-blue-200 rounded-xl px-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-blue-400/30 bg-white appearance-none"
                         />
                       </div>
                     </div>
+                    {isFuPast && (
+                      <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                        Past time not allowed — please select a future time for today or a future date.
+                      </p>
+                    )}
+                        </>
+                      );
+                    })()}
 
                     {selectedDisp === 'site_visit_scheduled' && users.some((u) => u.isActive) && (
                       <div className="space-y-2 pt-2 border-t border-blue-200/60">

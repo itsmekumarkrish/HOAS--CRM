@@ -16,7 +16,12 @@ import {
 } from 'lucide-react';
 import { CRMUser, Lead, RunoDisposition, SiteVisit, SiteVisitStatus } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
-import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
+import {
+  formatTimeDisplay,
+  getCurrentIstDateTimeStrings,
+  isScheduleInPastIst,
+  parseTimeTo24h,
+} from '@/lib/followUps';
 import { getScopedUsersForActor } from '@/lib/permissions';
 import { buildVisitMapHref, sanitizeMapUrl } from '@/lib/visitLocation';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
@@ -178,6 +183,10 @@ export default function SiteVisitModal({
         setErrorMsg('Please select a valid visit date.');
         return;
       }
+      if (isScheduleInPastIst(visitDate, visitTime || '11:00')) {
+        setErrorMsg('Visit date & time cannot be in the past. Please pick a future time.');
+        return;
+      }
       if (trimmedUrl && !validMapUrl) {
         setErrorMsg('Paste a valid Google Maps link (e.g. https://maps.app.goo.gl/... or maps.google.com/...).');
         return;
@@ -211,6 +220,20 @@ export default function SiteVisitModal({
     if (!visit || !onUpdateVisit) return;
     if (updateStatus === 'rescheduled' && !visitDate) {
       setErrorMsg('Select the rescheduled visit date.');
+      return;
+    }
+    if (updateStatus === 'rescheduled' && isScheduleInPastIst(visitDate, visitTime || '11:00')) {
+      setErrorMsg('Rescheduled visit date & time cannot be in the past.');
+      return;
+    }
+    if (
+      (updateStatus === 'no_show' ||
+        (updateStatus === 'completed' &&
+          (completionOutcome === 'follow_up' || completionOutcome === 'interested_hot'))) &&
+      nextFollowUpDate &&
+      isScheduleInPastIst(nextFollowUpDate, nextFollowUpTime || '11:00')
+    ) {
+      setErrorMsg('Follow-up call reminder cannot be set in the past.');
       return;
     }
     if (updateStatus === 'rescheduled' && trimmedUrl && !validMapUrl) {
@@ -412,6 +435,7 @@ export default function SiteVisitModal({
                       </label>
                       <input
                         type="date"
+                        min={getCurrentIstDateTimeStrings().date}
                         value={visitDate}
                         onChange={(e) => setVisitDate(e.target.value)}
                         className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
@@ -425,6 +449,11 @@ export default function SiteVisitModal({
                       </label>
                       <input
                         type="time"
+                        min={
+                          visitDate === getCurrentIstDateTimeStrings().date
+                            ? getCurrentIstDateTimeStrings().time
+                            : undefined
+                        }
                         value={visitTime}
                         onChange={(e) => setVisitTime(e.target.value)}
                         className="w-full min-w-0 h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white appearance-none outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
@@ -578,6 +607,7 @@ export default function SiteVisitModal({
                         </label>
                         <input
                           type="date"
+                          min={getCurrentIstDateTimeStrings().date}
                           value={visitDate}
                           onChange={(e) => setVisitDate(e.target.value)}
                           className="w-full h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white"
@@ -590,6 +620,11 @@ export default function SiteVisitModal({
                         </label>
                         <input
                           type="time"
+                          min={
+                            visitDate === getCurrentIstDateTimeStrings().date
+                              ? getCurrentIstDateTimeStrings().time
+                              : undefined
+                          }
                           value={visitTime}
                           onChange={(e) => setVisitTime(e.target.value)}
                           className="w-full h-10 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 bg-white"
@@ -665,12 +700,18 @@ export default function SiteVisitModal({
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="date"
+                            min={getCurrentIstDateTimeStrings().date}
                             value={nextFollowUpDate}
                             onChange={(e) => setNextFollowUpDate(e.target.value)}
                             className="w-full h-9 border border-blue-200 rounded-xl px-2 text-xs bg-white"
                           />
                           <input
                             type="time"
+                            min={
+                              nextFollowUpDate === getCurrentIstDateTimeStrings().date
+                                ? getCurrentIstDateTimeStrings().time
+                                : undefined
+                            }
                             value={nextFollowUpTime}
                             onChange={(e) => setNextFollowUpTime(e.target.value)}
                             className="w-full h-9 border border-blue-200 rounded-xl px-2 text-xs bg-white"
