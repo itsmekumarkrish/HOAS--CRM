@@ -1913,49 +1913,8 @@ export default function LiveFieldTeamView({
               isViewingToday={isViewingToday}
               dateIst={dateIst}
               isFullScreen
-              onToggleFullScreen={() => setIsFullScreen(false)}
             />
           </div>
-
-          {/* Slim Floating Bottom Staff Travel HUD */}
-          {pinQuickList.length > 0 && (
-            <div className="bg-slate-900/95 border-t border-slate-800 px-3.5 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-              {pinQuickList.map((u) => {
-                const s = summaryByUserId.get(u.id);
-                const color = userColorMap.get(u.id) || '#2563EB';
-                const isSel = !showAllTeam && u.id === selectedUser?.id;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => selectUser(u.id)}
-                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-left transition-colors cursor-pointer min-w-[200px] ${
-                      isSel
-                        ? 'bg-blue-600/25 border-blue-400 text-white'
-                        : 'bg-slate-800/80 border-slate-700 text-slate-100 hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-                      <span className="inline-flex items-center gap-1.5 truncate">
-                        <span style={{ backgroundColor: color }} className="w-2.5 h-2.5 rounded-full shrink-0" />
-                        <span className="truncate">{u.name}</span>
-                      </span>
-                      <span className="text-[10px] font-bold text-emerald-300 shrink-0">
-                        {formatDistanceLabel(s?.distanceMeters ?? 0)}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-300 truncate mt-0.5">
-                      {s?.endAddress || u.lastAddress || 'Waiting for GPS ping'}
-                      {typeof u.lastBatteryPct === 'number' ? ` · ${u.lastBatteryPct}%` : ''}
-                      {isViewingToday && u.locationUpdatedAt
-                        ? ` · ${formatLastSeen(u.locationUpdatedAt, nowMs)}`
-                        : ''}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
       )}
 
