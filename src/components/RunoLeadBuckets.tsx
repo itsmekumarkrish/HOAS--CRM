@@ -48,7 +48,12 @@ import {
   parseTimeTo24h,
   resolveLeadBucket,
 } from '@/lib/followUps';
-import { toIstIsoDate } from '@/lib/dateFilter';
+import {
+  DATE_OPTIONS,
+  DateRangeKey,
+  isTimestampInDateRange,
+  toIstIsoDate,
+} from '@/lib/dateFilter';
 import { buildVisitMapHref } from '@/lib/visitLocation';
 import CallAudioPlayer from '@/components/CallAudioPlayer';
 import TrustScoreBar, { getTrustScoreMeta } from '@/components/TrustScoreBar';
@@ -1025,6 +1030,11 @@ export default function RunoLeadBuckets({
     () => assignableTeamUsers[0]?.name || currentUser?.name || ''
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [leadDateRange, setLeadDateRange] = useState<DateRangeKey>('all_time');
+  const [leadCustomFrom, setLeadCustomFrom] = useState<string>(() => toIstIsoDate());
+  const [leadCustomTo, setLeadCustomTo] = useState<string>(() => toIstIsoDate());
+  const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const dateMenuRef = useRef<HTMLDivElement | null>(null);
   const [agentFilter, setAgentFilter] = useState<string>('all');
   const [isAgentMenuOpen, setIsAgentMenuOpen] = useState(false);
   const agentMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1037,9 +1047,15 @@ export default function RunoLeadBuckets({
       if (agentMenuRef.current && !agentMenuRef.current.contains(e.target as Node)) {
         setIsAgentMenuOpen(false);
       }
+      if (dateMenuRef.current && !dateMenuRef.current.contains(e.target as Node)) {
+        setIsDateMenuOpen(false);
+      }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsAgentMenuOpen(false);
+      if (e.key === 'Escape') {
+        setIsAgentMenuOpen(false);
+        setIsDateMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -1138,7 +1154,46 @@ export default function RunoLeadBuckets({
 
   const showAgentFilter = teamUsers.length > 0 || agentOptions.length > 1;
 
-  const allFollowUpItems = useMemo(() => computeFollowUpItems(leads, calls), [leads, calls]);
+  const dateScopedLeads = useMemo(() => {
+    if (leadDateRange === 'all_time') return leads;
+    return leads.filter((l) => {
+      const phone10 = normalizePhone10(l.phone);
+      const matchedCalls = phone10 ? callsByPhone10.get(phone10) : undefined;
+      let latestTs = l.lastCallTimestamp || l.createdAt;
+      if (matchedCalls && matchedCalls.length > 0) {
+        let bestMs = latestTs ? new Date(latestTs).getTime() : 0;
+        for (const c of matchedCalls) {
+          const ms = new Date(c.timestamp).getTime();
+          if (ms > bestMs) {
+            bestMs = ms;
+            latestTs = c.timestamp;
+          }
+        }
+      }
+      return isTimestampInDateRange(latestTs, leadDateRange, leadCustomFrom, leadCustomTo);
+    });
+  }, [leads, leadDateRange, leadCustomFrom, leadCustomTo, callsByPhone10]);
+
+  const dateFilterLabel = useMemo(() => {
+    if (leadDateRange === 'custom') {
+      const fmt = (iso: string) => {
+        if (!iso) return '?';
+        const d = new Date(`${iso}T12:00:00Z`);
+        return Number.isNaN(d.getTime())
+          ? iso
+          : d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+      };
+      return leadCustomFrom === leadCustomTo
+        ? fmt(leadCustomFrom)
+        : `${fmt(leadCustomFrom)} – ${fmt(leadCustomTo)}`;
+    }
+    return DATE_OPTIONS.find((d) => d.id === leadDateRange)?.label || 'All Time';
+  }, [leadDateRange, leadCustomFrom, leadCustomTo]);
+
+  const allFollowUpItems = useMemo(
+    () => computeFollowUpItems(dateScopedLeads, calls),
+    [dateScopedLeads, calls]
+  );
 
   const activeBucketCountsByAgent = useMemo(() => {
     const map = new Map<string, number>();
@@ -1151,7 +1206,7 @@ export default function RunoLeadBuckets({
       }
       return { map, unassignedCount };
     }
-    for (const l of leads) {
+    for (const l of dateScopedLeads) {
       if (leadBucketMap.get(l.id) !== activeBucket) continue;
       const key = (l.assignedAgent || '').trim().toLowerCase();
       if (!key) {
@@ -1161,16 +1216,16 @@ export default function RunoLeadBuckets({
       }
     }
     return { map, unassignedCount };
-  }, [leads, leadBucketMap, activeBucket, allFollowUpItems]);
+  }, [dateScopedLeads, leadBucketMap, activeBucket, allFollowUpItems]);
 
   const agentScopedLeads = useMemo(() => {
-    if (agentFilter === 'all') return leads;
+    if (agentFilter === 'all') return dateScopedLeads;
     if (agentFilter === '__unassigned__') {
-      return leads.filter((l) => !(l.assignedAgent || '').trim());
+      return dateScopedLeads.filter((l) => !(l.assignedAgent || '').trim());
     }
     const target = agentFilter.trim().toLowerCase();
-    return leads.filter((l) => (l.assignedAgent || '').trim().toLowerCase() === target);
-  }, [leads, agentFilter]);
+    return dateScopedLeads.filter((l) => (l.assignedAgent || '').trim().toLowerCase() === target);
+  }, [dateScopedLeads, agentFilter]);
 
   const agentFollowUpItems = useMemo(
     () => computeFollowUpItems(agentScopedLeads, calls),
@@ -1248,7 +1303,7 @@ export default function RunoLeadBuckets({
 
   useEffect(() => {
     setVisibleCount(50);
-  }, [activeBucket, agentFilter, searchQuery, followUpDateFilter]);
+  }, [activeBucket, agentFilter, searchQuery, followUpDateFilter, leadDateRange, leadCustomFrom, leadCustomTo]);
 
   const visibleLeads = useMemo(
     () => filteredLeads.slice(0, visibleCount),
@@ -1308,10 +1363,9 @@ export default function RunoLeadBuckets({
     <div className="w-full max-w-md sm:max-w-2xl lg:max-w-7xl mx-auto space-y-4 pb-6">
       {/* ── Search & Pipeline Filter Bar (Unified Toolbar Card on Desktop) ── */}
       <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
-        {/* ── Search Bar ── */}
-        {/* ── Search + Actions Row (stacks cleanly on mobile so search isn't crushed) ── */}
-        <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0 bg-white/95 rounded-xl px-3 py-2 sm:py-1.5 border border-white/20 shadow-2xs">
+        {/* ── Search + Date + Agent + Actions Row (balanced responsive grid on mobile & 1-row toolbar on desktop) ── */}
+        <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-3.5 sm:py-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0 h-9 bg-white/95 rounded-xl px-3 border border-white/20 shadow-2xs">
             <User className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -1327,20 +1381,168 @@ export default function RunoLeadBuckets({
             )}
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+            <div className={`grid gap-2 ${showAgentFilter ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
+              {/* Date Filter Dropdown */}
+              <div className="relative" ref={dateMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAgentMenuOpen(false);
+                    setIsDateMenuOpen((o) => !o);
+                  }}
+                  className={`w-full sm:w-auto h-9 flex items-center justify-between gap-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    leadDateRange !== 'all_time'
+                      ? 'bg-blue-50 border-blue-300 text-blue-800 ring-1 ring-blue-300/60'
+                      : 'bg-white/95 hover:bg-white border-white/20 text-slate-700 shadow-2xs'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate max-w-[130px]">{dateFilterLabel}</span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {leadDateRange !== 'all_time' && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Reset date filter to All Time"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLeadDateRange('all_time');
+                          setIsDateMenuOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setLeadDateRange('all_time');
+                            setIsDateMenuOpen(false);
+                          }
+                        }}
+                        className="p-0.5 rounded-full hover:bg-blue-200/70 text-blue-700"
+                      >
+                        <X className="w-3 h-3" />
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                        isDateMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isDateMenuOpen && (
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-[min(calc(100vw-2.5rem),19.5rem)] bg-white rounded-2xl border border-slate-200 shadow-2xl p-2.5 z-50 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Filter Leads by Date
+                      </span>
+                      {leadDateRange !== 'all_time' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeadDateRange('all_time');
+                            setIsDateMenuOpen(false);
+                          }}
+                          className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {DATE_OPTIONS.map((opt) => {
+                        const active = leadDateRange === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setLeadDateRange(opt.id);
+                              if (opt.id !== 'custom') {
+                                setIsDateMenuOpen(false);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-blue-50 border-blue-300 text-blue-800 font-bold'
+                                : 'bg-slate-50/70 border-slate-200/80 text-slate-700 hover:bg-slate-100'
+                            } ${opt.id === 'custom' ? 'col-span-2' : ''}`}
+                          >
+                            <span className="truncate">{opt.label}</span>
+                            {active && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {leadDateRange === 'custom' && (
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                              From
+                            </label>
+                            <input
+                              type="date"
+                              value={leadCustomFrom}
+                              onChange={(e) => setLeadCustomFrom(e.target.value)}
+                              className="w-full h-9 rounded-xl border border-slate-200 px-2 text-[11px] font-bold text-slate-900 outline-none focus:border-blue-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                              To
+                            </label>
+                            <input
+                              type="date"
+                              value={leadCustomTo}
+                              onChange={(e) => setLeadCustomTo(e.target.value)}
+                              className="w-full h-9 rounded-xl border border-slate-200 px-2 text-[11px] font-bold text-slate-900 outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsDateMenuOpen(false)}
+                          className="w-full h-8 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Apply Date Range
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] px-1">
+                      <span className="text-slate-500 font-medium">
+                        {BUCKETS.find((b) => b.key === activeBucket)?.label}:
+                      </span>
+                      <span className="font-extrabold text-blue-700 tabular-nums">
+                        {bucketCounts[activeBucket] ?? 0} leads
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
             {showAgentFilter && (
               <div className="relative" ref={agentMenuRef}>
                 <button
                   type="button"
-                  onClick={() => setIsAgentMenuOpen((o) => !o)}
-                  className={`w-full sm:w-auto flex items-center justify-between gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  onClick={() => {
+                    setIsDateMenuOpen(false);
+                    setIsAgentMenuOpen((o) => !o);
+                  }}
+                  className={`w-full sm:w-auto h-9 flex items-center justify-between gap-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       agentFilter !== 'all'
-                        ? 'bg-blue-50 border-blue-300 text-blue-800'
+                        ? 'bg-blue-50 border-blue-300 text-blue-800 ring-1 ring-blue-300/60'
                         : 'bg-white/95 hover:bg-white border-white/20 text-slate-700 shadow-2xs'
                   }`}
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate max-w-[160px]">
+                    <span className="truncate max-w-[130px]">
                       {agentFilter === 'all'
                         ? 'All Agents'
                         : agentFilter === '__unassigned__'
@@ -1381,7 +1583,7 @@ export default function RunoLeadBuckets({
                 </button>
 
                 {isAgentMenuOpen && (
-                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-full sm:w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-72 overflow-y-auto">
+                  <div className="absolute right-0 mt-1.5 w-[min(calc(100vw-2.5rem),17rem)] bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-50 max-h-72 overflow-y-auto">
                     <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Filter by Staff Name
                     </div>
@@ -1463,6 +1665,7 @@ export default function RunoLeadBuckets({
                 )}
               </div>
             )}
+            </div>
 
             <div className={`grid gap-2 shrink-0 ${canBulkUpload ? 'grid-cols-2 sm:flex sm:items-center' : 'grid-cols-1 sm:flex sm:items-center'}`}>
               {canBulkUpload && (
@@ -1470,7 +1673,7 @@ export default function RunoLeadBuckets({
                   type="button"
                   onClick={() => setShowBulkModal(true)}
                   title="Bulk upload leads from Google Sheets or CSV"
-                  className="flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl cursor-pointer transition-all whitespace-nowrap"
+                  className="h-9 flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold px-3 rounded-xl cursor-pointer transition-all whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                   <span>Bulk Upload</span>
@@ -1479,7 +1682,7 @@ export default function RunoLeadBuckets({
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center justify-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl shadow-sm cursor-pointer transition-all whitespace-nowrap"
+                className="h-9 flex items-center justify-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold px-3 rounded-xl shadow-sm cursor-pointer transition-all whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>Add Lead</span>
@@ -1624,12 +1827,23 @@ export default function RunoLeadBuckets({
       {filteredLeads.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-8 text-center space-y-3">
           <p className="text-slate-500 text-sm">
-            {activeBucket === 'followup' && followUpDateFilter !== 'all'
-              ? `No follow-ups scheduled for ${followUpDateFilter}.`
-              : activeBucket === 'fresh' && leads.length === 0
-                ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
-                : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
+            {leadDateRange !== 'all_time'
+              ? `No ${BUCKETS.find((b) => b.key === activeBucket)?.label || 'leads'} found for "${dateFilterLabel}".`
+              : activeBucket === 'followup' && followUpDateFilter !== 'all'
+                ? `No follow-ups scheduled for ${followUpDateFilter}.`
+                : activeBucket === 'fresh' && leads.length === 0
+                  ? 'No leads assigned by Admin yet. You can add a lead manually or check back once Admin uploads leads.'
+                  : BUCKETS.find((b) => b.key === activeBucket)?.emptyMsg}
           </p>
+          {leadDateRange !== 'all_time' && (
+            <button
+              type="button"
+              onClick={() => setLeadDateRange('all_time')}
+              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+            >
+              Show All Dates (All Time)
+            </button>
+          )}
           {activeBucket === 'followup' && followUpDateFilter !== 'all' && (
             <button
               type="button"

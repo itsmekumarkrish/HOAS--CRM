@@ -108,7 +108,7 @@ export function computeRangeTargetDays(
   return Math.max(1, diff + 1);
 }
 
-function resolveIstRangeBoundsMs(
+export function resolveIstRangeBoundsMs(
   dateRange: DateRangeKey,
   customFrom: string,
   customTo: string
@@ -163,6 +163,20 @@ export function isIstDateInRange(
   if (!bounds) return true;
   const dayStart = startOfIstDayMs(isoDate);
   return dayStart >= bounds.startMs && dayStart <= bounds.endMs;
+}
+
+export function isTimestampInDateRange(
+  isoTimestamp: string | undefined,
+  dateRange: DateRangeKey,
+  customFrom: string,
+  customTo: string
+): boolean {
+  const bounds = resolveIstRangeBoundsMs(dateRange, customFrom, customTo);
+  if (!bounds) return true;
+  if (!isoTimestamp) return false;
+  const t = new Date(isoTimestamp).getTime();
+  if (!Number.isFinite(t)) return false;
+  return t >= bounds.startMs && t <= bounds.endMs;
 }
 
 export function filterCallsByDateRange(
