@@ -238,19 +238,6 @@ export interface ShopVisitProof {
   createdAt: string;
 }
 
-export interface LocationPingEntry {
-  id: number;
-  userId: string;
-  lat: number;
-  lng: number;
-  accuracyM?: number;
-  addressText?: string;
-  batteryPct?: number;
-  eventType: 'ping' | 'gps_off' | 'gps_on' | 'mock_detected' | 'checkin_pin' | 'shop_visit';
-  isMock: boolean;
-  recordedAt: string;
-}
-
 export type SiteVisitStatus = 'scheduled' | 'completed' | 'rescheduled' | 'no_show' | 'cancelled';
 
 export interface SiteVisit {
@@ -277,30 +264,6 @@ export interface SiteVisit {
   updatedAt: string;
 }
 
-export interface ShopVisitProof {
-  id: string;
-  userId: string;
-  userName: string;
-  leadId?: string;
-  siteVisitId?: string;
-  shopName: string;
-  contactNumber?: string;
-  outcome?: RunoDisposition;
-  notes?: string;
-  photoUrl: string;
-  lat: number;
-  lng: number;
-  accuracyM?: number;
-  addressText?: string;
-  distanceFromTargetM?: number;
-  verificationStatus: 'verified' | 'nearby' | 'mismatch' | 'mock_flagged';
-  isMockLocation: boolean;
-  captureSource: 'android_camera' | 'web_camera';
-  capturedAtClient?: string;
-  serverVerifiedAt: string;
-  createdAt: string;
-}
-
 export interface LocationPingEntry {
   id: number;
   userId: string;
@@ -312,4 +275,20 @@ export interface LocationPingEntry {
   eventType: 'ping' | 'gps_off' | 'gps_on' | 'mock_detected' | 'checkin_pin' | 'shop_visit';
   isMock: boolean;
   recordedAt: string;
+}
+
+export interface DailyRouteSummary {
+  userId: string;
+  pingCount: number;
+  distanceMeters: number;
+  durationMinutes: number;
+  startAt?: string;
+  endAt?: string;
+  startAddress?: string;
+  endAddress?: string;
+  startLat?: number;
+  startLng?: number;
+  endLat?: number;
+  endLng?: number;
+  stopCount: number;
 }

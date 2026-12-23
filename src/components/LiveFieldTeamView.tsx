@@ -9,19 +9,31 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Download,
   ExternalLink,
   Layers,
   LocateFixed,
   MapPin,
   Navigation,
   RefreshCw,
+  Route,
   ShieldAlert,
   UserCheck,
   X,
 } from 'lucide-react';
-import { CRMUser, FieldTrackingMode, LocationPingEntry, ShopVisitProof } from '@/types/crm';
+import {
+  CRMUser,
+  DailyRouteSummary,
+  FieldTrackingMode,
+  LocationPingEntry,
+  ShopVisitProof,
+} from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
-import { haversineDistanceMeters, LOCATION_STATUS_META } from '@/lib/fieldTracking';
+import {
+  computeDailyRouteStats,
+  filterValidRoutePings,
+  LOCATION_STATUS_META,
+} from '@/lib/fieldTracking';
 import { RUNO_DISPOSITIONS } from '@/lib/mockData';
 import { formatLastSeen } from '@/lib/presence';
 import UserAvatar from '@/components/UserAvatar';
@@ -52,19 +64,33 @@ function OsmFieldMap({
   selectedUserId,
   onSelectUser,
   googleMapsHref,
+  isViewingToday,
+  dateIst,
 }: {
   users: EnrichedFieldUser[];
   routePings: LocationPingEntry[];
   selectedUserId: string | null;
   onSelectUser: (uid: string) => void;
   googleMapsHref?: string;
+  isViewingToday: boolean;
+  dateIst: string;
 }) {
   const geoUsers = users.filter(
     (u) => typeof u.lastLat === 'number' && typeof u.lastLng === 'number'
   );
+  const validRoutePings = filterValidRoutePings(routePings);
+  const routeEndPing = validRoutePings[validRoutePings.length - 1];
   const selectedUser = geoUsers.find((u) => u.id === selectedUserId) || geoUsers[0];
-  const centerLat = selectedUser?.lastLat ?? 12.9716;
-  const centerLng = selectedUser?.lastLng ?? 77.5946;
+  const centerLat = !isViewingToday
+    ? routeEndPing?.lat ?? selectedUser?.lastLat ?? 12.9716
+    : routeEndPing?.lat && selectedUserId === routeEndPing.userId
+      ? routeEndPing.lat
+      : selectedUser?.lastLat ?? 12.9716;
+  const centerLng = !isViewingToday
+    ? routeEndPing?.lng ?? selectedUser?.lastLng ?? 77.5946
+    : routeEndPing?.lng && selectedUserId === routeEndPing.userId
+      ? routeEndPing.lng
+      : selectedUser?.lastLng ?? 77.5946;
   const [zoom, setZoom] = useState(16);
   const [mapLayer, setMapLayer] = useState<'street' | 'satellite'>('street');
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
@@ -81,7 +107,7 @@ function OsmFieldMap({
 
   useEffect(() => {
     setPanOffset({ x: 0, y: 0 });
-  }, [selectedUserId]);
+  }, [selectedUserId, dateIst]);
 
   const width = 640;
   const height = 340;
@@ -129,13 +155,12 @@ function OsmFieldMap({
     };
   };
 
-  const validRoutePings = routePings.filter(
-    (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat !== 0
-  );
   const projectedPings = validRoutePings.map((p) => projectPoint(p.lat, p.lng));
   const routePolyline = projectedPings
     .map((pt) => `${pt.left.toFixed(1)},${pt.top.toFixed(1)}`)
     .join(' ');
+  const startPoint = projectedPings[0];
+  const endPoint = projectedPings.length > 0 ? projectedPings[projectedPings.length - 1] : undefined;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -244,8 +269,36 @@ function OsmFieldMap({
         </svg>
       )}
 
-      {/* WhatsApp / Google Style Employee Pins */}
-      {geoUsers.map((u) => {
+      {/* Start / End Route Markers */}
+      {startPoint && validRoutePings.length >= 2 && (
+        <div
+          style={{
+            left: `${(startPoint.left / width) * 100}%`,
+            top: `${(startPoint.top / height) * 100}%`,
+          }}
+          className="absolute -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none flex flex-col items-center"
+        >
+          <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold shadow border border-white">
+            Start
+          </span>
+        </div>
+      )}
+      {!isViewingToday && endPoint && (
+        <div
+          style={{
+            left: `${(endPoint.left / width) * 100}%`,
+            top: `${(endPoint.top / height) * 100}%`,
+          }}
+          className="absolute -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none flex flex-col items-center"
+        >
+          <span className="px-2 py-0.5 rounded-full bg-[#0B1B3D] text-white text-[9.5px] font-extrabold shadow-md border border-blue-300">
+            End · {dateIst}
+          </span>
+        </div>
+      )}
+
+      {/* WhatsApp / Google Style Employee Pins (Live Today View) */}
+      {isViewingToday && geoUsers.map((u) => {
         const pt = projectPoint(u.lastLat!, u.lastLng!);
         const pctX = (pt.left / width) * 100;
         const pctY = (pt.top / height) * 100;
@@ -376,13 +429,18 @@ function OsmFieldMap({
         </button>
       </div>
 
-      {geoUsers.length === 0 && (
+      {((isViewingToday && geoUsers.length === 0 && validRoutePings.length === 0) ||
+        (!isViewingToday && validRoutePings.length === 0)) && (
         <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[1px] flex items-center justify-center p-4">
           <div className="bg-white/95 rounded-2xl px-4 py-3 text-center shadow-lg max-w-xs border border-slate-200">
             <MapPin className="w-5 h-5 text-blue-600 mx-auto mb-1" />
-            <p className="text-xs font-bold text-slate-900">No Live Field Pins Yet</p>
+            <p className="text-xs font-bold text-slate-900">
+              {isViewingToday ? 'No Live Field Pins Yet' : `No Route Saved on ${dateIst}`}
+            </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Turn ON tracking for any employee below or wait for their next field ping.
+              {isViewingToday
+                ? 'Turn ON tracking for any employee below or wait for their next field ping.'
+                : 'Select an employee from Daily Travel Report below or pick another date.'}
             </p>
           </div>
         </div>
@@ -406,7 +464,16 @@ function OsmFieldMap({
   );
 }
 
-function pickPreferredFieldUser(users: EnrichedFieldUser[]): EnrichedFieldUser | undefined {
+function pickPreferredFieldUser(
+  users: EnrichedFieldUser[],
+  summaries: DailyRouteSummary[] = [],
+  isToday = true
+): EnrichedFieldUser | undefined {
+  if (!isToday) {
+    const withHistoryIds = new Set(summaries.filter((s) => s.pingCount > 0).map((s) => s.userId));
+    const histMatch = users.find((u) => withHistoryIds.has(u.id));
+    if (histMatch) return histMatch;
+  }
   return (
     users.find((u) => u.effectiveShouldTrack && typeof u.lastLat === 'number') ||
     users.find((u) => typeof u.lastLat === 'number') ||
@@ -421,22 +488,66 @@ function formatDistanceLabel(meters: number): string {
   return `${meters} m`;
 }
 
+function formatDurationMinutesLabel(mins: number): string {
+  if (mins <= 0) return '0m';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function formatIstShortTime(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function escapeCsvCell(val: string | number | undefined | null): string {
+  const s = String(val ?? '');
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function triggerCsvDownload(filename: string, headers: string[], rows: (string | number | undefined | null)[][]) {
+  const lines = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 export default function LiveFieldTeamView({
   currentUser,
   onUserUpdated,
 }: LiveFieldTeamViewProps) {
-  const [dateIst, setDateIst] = useState(toIstIsoDate());
+  const todayIst = toIstIsoDate();
+  const [dateIst, setDateIst] = useState(todayIst);
+  const isViewingToday = dateIst === todayIst;
   const [users, setUsers] = useState<EnrichedFieldUser[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [staffFilter, setStaffFilter] = useState<'all' | 'active' | 'off'>('all');
   const [pings, setPings] = useState<LocationPingEntry[]>([]);
+  const [dailySummaries, setDailySummaries] = useState<DailyRouteSummary[]>([]);
   const [tamperEvents, setTamperEvents] = useState<LocationPingEntry[]>([]);
   const [proofs, setProofs] = useState<ShopVisitProof[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [lightboxProof, setLightboxProof] = useState<ShopVisitProof | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [showRouteTimeline, setShowRouteTimeline] = useState(false);
+  const [routeDetailTab, setRouteDetailTab] = useState<'none' | 'stops' | 'log'>('none');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const lastProofFetchAtRef = useRef<number>(0);
@@ -467,8 +578,10 @@ export default function LiveFieldTeamView({
 
       if (locRes.ok && locJson?.success) {
         const nextUsers = (locJson.users || []) as EnrichedFieldUser[];
+        const nextSummaries = (locJson.dailySummaries || []) as DailyRouteSummary[];
         setUsers(nextUsers);
         setPings((locJson.pings || []) as LocationPingEntry[]);
+        setDailySummaries(nextSummaries);
         setTamperEvents((locJson.tamperEvents || []) as LocationPingEntry[]);
         setNowMs(Date.now());
         setErrorMsg(null);
@@ -476,11 +589,15 @@ export default function LiveFieldTeamView({
           if (prev && userManuallySelectedRef.current && nextUsers.some((u) => u.id === prev)) {
             return prev;
           }
+          const prevSummary = prev ? nextSummaries.find((s) => s.userId === prev) : undefined;
+          if (!isViewingToday && prevSummary && prevSummary.pingCount > 0) {
+            return prev;
+          }
           const prevUser = prev ? nextUsers.find((u) => u.id === prev) : undefined;
-          if (prevUser && typeof prevUser.lastLat === 'number') {
+          if (isViewingToday && prevUser && typeof prevUser.lastLat === 'number') {
             return prevUser.id;
           }
-          return pickPreferredFieldUser(nextUsers)?.id || null;
+          return pickPreferredFieldUser(nextUsers, nextSummaries, isViewingToday)?.id || null;
         });
       } else if (!silent) {
         setErrorMsg(locJson?.error || 'Could not load field locations.');
@@ -567,37 +684,99 @@ export default function LiveFieldTeamView({
     return users;
   }, [staffFilter, users]);
 
-  const validRoutePings = useMemo(
-    () => pings.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat !== 0),
-    [pings]
-  );
+  const routeStats = useMemo(() => computeDailyRouteStats(pings), [pings]);
+  const validRoutePings = routeStats.validPings;
+  const routeDistanceMeters = routeStats.distanceMeters;
 
-  const routeDistanceMeters = useMemo(() => {
-    if (validRoutePings.length < 2) return 0;
-    let total = 0;
-    for (let i = 1; i < validRoutePings.length; i += 1) {
-      const step = haversineDistanceMeters(
-        validRoutePings[i - 1].lat,
-        validRoutePings[i - 1].lng,
-        validRoutePings[i].lat,
-        validRoutePings[i].lng
-      );
-      if (step >= 15 && step <= 25000) {
-        total += step;
-      }
-    }
-    return total;
-  }, [validRoutePings]);
+  const summaryByUserId = useMemo(() => {
+    const map = new Map<string, DailyRouteSummary>();
+    for (const s of dailySummaries) map.set(s.userId, s);
+    return map;
+  }, [dailySummaries]);
 
   const pinQuickList = useMemo(
-    () => users.filter((u) => u.effectiveShouldTrack || typeof u.lastLat === 'number'),
-    [users]
+    () =>
+      users.filter(
+        (u) =>
+          u.effectiveShouldTrack ||
+          typeof u.lastLat === 'number' ||
+          (summaryByUserId.get(u.id)?.pingCount ?? 0) > 0
+      ),
+    [summaryByUserId, users]
   );
 
+  const selectedRoutePoint = routeStats.endPing;
   const selectedGoogleMapsHref =
-    selectedUser && typeof selectedUser.lastLat === 'number' && typeof selectedUser.lastLng === 'number'
-      ? `https://www.google.com/maps/search/?api=1&query=${selectedUser.lastLat},${selectedUser.lastLng}`
-      : undefined;
+    selectedRoutePoint
+      ? `https://www.google.com/maps/search/?api=1&query=${selectedRoutePoint.lat},${selectedRoutePoint.lng}`
+      : selectedUser && typeof selectedUser.lastLat === 'number' && typeof selectedUser.lastLng === 'number'
+        ? `https://www.google.com/maps/search/?api=1&query=${selectedUser.lastLat},${selectedUser.lastLng}`
+        : undefined;
+
+  const handleExportEmployeeRouteCsv = () => {
+    if (!selectedUser || validRoutePings.length === 0) return;
+    const safeName = selectedUser.name.replace(/[^a-zA-Z0-9]+/g, '_');
+    const headers = [
+      'Employee',
+      'Date (IST)',
+      'Time (IST)',
+      'Event',
+      'Latitude',
+      'Longitude',
+      'Accuracy (m)',
+      'Battery %',
+      'Address',
+      'Google Maps Link',
+    ];
+    const rows = validRoutePings.map((p) => [
+      selectedUser.name,
+      dateIst,
+      formatIstShortTime(p.recordedAt),
+      p.eventType || 'ping',
+      p.lat,
+      p.lng,
+      p.accuracyM ?? '',
+      p.batteryPct ?? '',
+      p.addressText || '',
+      `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`,
+    ]);
+    triggerCsvDownload(`${safeName}_Route_${dateIst}.csv`, headers, rows);
+  };
+
+  const handleExportTeamDailyCsv = () => {
+    const headers = [
+      'Date (IST)',
+      'Employee',
+      'Role',
+      'Start Time',
+      'End Time',
+      'Duration',
+      'Start Address',
+      'End Address',
+      'Distance (km)',
+      'Distance (m)',
+      'Stops (>=3m)',
+      'GPS Pings',
+    ];
+    const rows = users.map((u) => {
+      const s = summaryByUserId.get(u.id);
+      return [
+        dateIst,
+        u.name,
+        u.role,
+        formatIstShortTime(s?.startAt),
+        formatIstShortTime(s?.endAt),
+        formatDurationMinutesLabel(s?.durationMinutes ?? 0),
+        s?.startAddress || '',
+        s?.endAddress || '',
+        ((s?.distanceMeters ?? 0) / 1000).toFixed(2),
+        s?.distanceMeters ?? 0,
+        s?.stopCount ?? 0,
+        s?.pingCount ?? 0,
+      ];
+    });
+    triggerCsvDownload(`Company_Field_Travel_${dateIst}.csv`, headers, rows);
+  };
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-3">
@@ -783,6 +962,8 @@ export default function LiveFieldTeamView({
             selectedUserId={selectedUserId}
             onSelectUser={selectUser}
             googleMapsHref={selectedGoogleMapsHref}
+            isViewingToday={isViewingToday}
+            dateIst={dateIst}
           />
 
           {selectedUser && (
@@ -797,21 +978,32 @@ export default function LiveFieldTeamView({
                       sizeClass="w-8 h-8 text-[11px]"
                     />
                     <div className="min-w-0">
-                      <div className="font-extrabold text-slate-900 truncate">{selectedUser.name}</div>
+                      <div className="font-extrabold text-slate-900 truncate flex items-center gap-1.5">
+                        <span>{selectedUser.name}</span>
+                        {!isViewingToday && (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                            {dateIst}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] font-semibold text-slate-500">
-                        {validRoutePings.length} {validRoutePings.length === 1 ? 'ping' : 'pings'} on {dateIst}
-                        {routeDistanceMeters > 0 ? ` · ${formatDistanceLabel(routeDistanceMeters)} moved` : ''}
+                        {validRoutePings.length} {validRoutePings.length === 1 ? 'ping' : 'pings'} ·{' '}
+                        {formatDistanceLabel(routeDistanceMeters)}
+                        {routeStats.durationMinutes > 0
+                          ? ` · ${formatDurationMinutesLabel(routeStats.durationMinutes)}`
+                          : ''}
+                        {routeStats.stops.length > 0 ? ` · ${routeStats.stops.length} stops` : ''}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {typeof selectedUser.lastBatteryPct === 'number' && (
+                    {typeof selectedUser.lastBatteryPct === 'number' && isViewingToday && (
                       <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700">
                         <Battery className="w-3 h-3 text-emerald-600" />
                         {selectedUser.lastBatteryPct}%
                       </span>
                     )}
-                    {selectedUser.locationUpdatedAt && (
+                    {isViewingToday && selectedUser.locationUpdatedAt && (
                       <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700">
                         <Clock className="w-3 h-3 text-blue-600" />
                         {formatLastSeen(selectedUser.locationUpdatedAt, nowMs)}
@@ -820,28 +1012,113 @@ export default function LiveFieldTeamView({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    {selectedUser.lastAddress || 'Waiting for first GPS address fix'}
+                {routeStats.startPing && routeStats.endPing && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-200/70 text-[10.5px]">
+                    <div className="bg-white rounded-xl px-2.5 py-1.5 border border-slate-200/70 truncate">
+                      <span className="font-extrabold text-emerald-700">Start · {formatIstShortTime(routeStats.startPing.recordedAt)}: </span>
+                      <span className="text-slate-600">
+                        {routeStats.startPing.addressText || `${routeStats.startPing.lat.toFixed(4)}, ${routeStats.startPing.lng.toFixed(4)}`}
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-xl px-2.5 py-1.5 border border-slate-200/70 truncate">
+                      <span className="font-extrabold text-blue-700">Last · {formatIstShortTime(routeStats.endPing.recordedAt)}: </span>
+                      <span className="text-slate-600">
+                        {routeStats.endPing.addressText || `${routeStats.endPing.lat.toFixed(4)}, ${routeStats.endPing.lng.toFixed(4)}`}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 flex-wrap">
+                  <p className="text-[11px] text-slate-600 leading-snug min-w-0 flex-1">
+                    {routeStats.endPing?.addressText ||
+                      (isViewingToday ? selectedUser.lastAddress : undefined) ||
+                      'No GPS pings recorded on this date'}
                   </p>
-                  {pings.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowRouteTimeline((prev) => !prev)}
-                      className="inline-flex items-center gap-1 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer shrink-0"
-                    >
-                      <span>{showRouteTimeline ? 'Hide Log' : 'Route Log'}</span>
-                      {showRouteTimeline ? (
-                        <ChevronUp className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                    </button>
+                  {validRoutePings.length > 0 && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRouteDetailTab((prev) => (prev === 'stops' ? 'none' : 'stops'))
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          routeDetailTab === 'stops'
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                            : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span>Stops ({routeStats.stops.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRouteDetailTab((prev) => (prev === 'log' ? 'none' : 'log'))
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          routeDetailTab === 'log'
+                            ? 'bg-[#0B1B3D] text-white border-[#0B1B3D]'
+                            : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span>Route Log</span>
+                        {routeDetailTab === 'log' ? (
+                          <ChevronUp className="w-3 h-3" />
+                        ) : (
+                          <ChevronDown className="w-3 h-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportEmployeeRouteCsv}
+                        title={`Download ${selectedUser.name}'s ${dateIst} route CSV`}
+                        className="inline-flex items-center gap-1 bg-white hover:bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 text-[11px] font-bold text-blue-700 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>CSV</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
 
-              {showRouteTimeline && pings.length > 0 && (
+              {routeDetailTab === 'stops' && (
+                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-2.5 max-h-56 overflow-y-auto divide-y divide-slate-200/70">
+                  {routeStats.stops.length === 0 ? (
+                    <div className="py-3 text-center text-[11px] text-slate-500">
+                      No stationary stops (&ge; 3 mins) detected along this route yet.
+                    </div>
+                  ) : (
+                    routeStats.stops.map((st, idx) => (
+                      <div key={idx} className="py-1.5 px-1 flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                            <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px]">
+                              Stop {idx + 1} · {formatDurationMinutesLabel(st.durationMinutes)}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              {formatIstShortTime(st.arrivedAt)} – {formatIstShortTime(st.departedAt)}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-600 truncate mt-0.5">
+                            {st.addressText || `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}`}
+                          </p>
+                        </div>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${st.lat},${st.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 text-[10px] font-bold text-blue-600 hover:underline"
+                        >
+                          Map
+                        </a>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {routeDetailTab === 'log' && pings.length > 0 && (
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-2.5 max-h-56 overflow-y-auto divide-y divide-slate-200/70">
                   {[...pings].reverse().map((p) => {
                     const timeStr = new Date(p.recordedAt).toLocaleTimeString('en-IN', {
@@ -1025,6 +1302,90 @@ export default function LiveFieldTeamView({
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Date-Wise & Employee-Wise Daily Travel Summary */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <Route className="w-4 h-4 text-blue-600 shrink-0" />
+            <div className="min-w-0">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Daily Travel Report · {dateIst}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Saved GPS distance &amp; travel hours per employee (tap a rep to view route)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportTeamDailyCsv}
+            disabled={users.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B1B3D] hover:bg-[#163168] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Team CSV</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {users.map((u) => {
+            const s = summaryByUserId.get(u.id);
+            const hasRoute = (s?.pingCount ?? 0) > 0;
+            const isSel = u.id === selectedUser?.id;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => selectUser(u.id)}
+                className={`text-left rounded-2xl border p-3 transition-colors cursor-pointer space-y-1.5 ${
+                  isSel
+                    ? 'border-blue-400 bg-blue-50/50'
+                    : hasRoute
+                      ? 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
+                      : 'border-slate-200/70 bg-white opacity-75 hover:opacity-100'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserAvatar
+                      name={u.name}
+                      avatar={u.avatar}
+                      photoUrl={u.photoUrl}
+                      sizeClass="w-7 h-7 text-[10px]"
+                    />
+                    <span className="text-xs font-extrabold text-slate-900 truncate">
+                      {u.name}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full ${
+                      hasRoute
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {hasRoute ? formatDistanceLabel(s?.distanceMeters ?? 0) : '0 pings'}
+                  </span>
+                </div>
+                {hasRoute ? (
+                  <div className="text-[10.5px] text-slate-600 space-y-0.5">
+                    <div className="font-semibold text-slate-700">
+                      {formatIstShortTime(s?.startAt)} → {formatIstShortTime(s?.endAt)} ·{' '}
+                      {s?.pingCount} pings · {s?.stopCount ?? 0} stops
+                    </div>
+                    <div className="truncate text-slate-500">
+                      {s?.endAddress || s?.startAddress || 'GPS route saved'}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-slate-400">No travel route saved on {dateIst}</div>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 

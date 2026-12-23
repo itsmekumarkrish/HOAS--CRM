@@ -11,6 +11,7 @@ import {
   touchDataSyncVersion,
 } from '@/lib/db';
 import {
+  buildDailyRouteSummary,
   resolveEffectiveFieldTracking,
   reverseGeocodeBestEffort,
 } from '@/lib/fieldTracking';
@@ -79,30 +80,55 @@ export async function GET(request: Request) {
       };
     });
 
+    const allowedIds = new Set(scopedUsers.map((u) => u.id));
+    const allowedIdList = Array.from(allowedIds);
+    const istStartMs = new Date(`${dateIst}T00:00:00+05:30`).getTime();
+    const startUtcIso = Number.isFinite(istStartMs)
+      ? new Date(istStartMs).toISOString()
+      : new Date(`${toIstIsoDate()}T00:00:00+05:30`).toISOString();
+    const endUtcIso = new Date(new Date(startUtcIso).getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+    let allDatePings: ReturnType<typeof mapLocationPingRow>[] = [];
+    if (allowedIdList.length > 0) {
+      const datePingRows = (await sql`
+        SELECT * FROM crm_location_pings
+        WHERE user_id = ANY(${allowedIdList})
+          AND recorded_at >= ${startUtcIso}::timestamptz
+          AND recorded_at < ${endUtcIso}::timestamptz
+        ORDER BY recorded_at ASC
+        LIMIT 25000
+      `) as Record<string, unknown>[];
+      allDatePings = datePingRows.map(mapLocationPingRow);
+    }
+
+    const pingsByUser = new Map<string, ReturnType<typeof mapLocationPingRow>[]>();
+    for (const p of allDatePings) {
+      const arr = pingsByUser.get(p.userId);
+      if (arr) arr.push(p);
+      else pingsByUser.set(p.userId, [p]);
+    }
+
     let pings: ReturnType<typeof mapLocationPingRow>[] = [];
-    if (targetUserId) {
-      const target = scopedUsers.find((u) => u.id === targetUserId);
-      if (target) {
-        const pingRows = (await sql`
-          SELECT * FROM crm_location_pings
-          WHERE user_id = ${targetUserId}
-            AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${dateIst}::date
-          ORDER BY recorded_at ASC
-          LIMIT 500
-        `) as Record<string, unknown>[];
-        pings = pingRows.map(mapLocationPingRow);
+    if (targetUserId && allowedIds.has(targetUserId)) {
+      pings = pingsByUser.get(targetUserId) || [];
+      if (pings.length >= 5000) {
+        pings = pings.slice(-5000);
       }
     }
+
+    const dailySummaries = scopedUsers.map((u) =>
+      buildDailyRouteSummary(u.id, pingsByUser.get(u.id) || [])
+    );
 
     const tamperRows = (await sql`
       SELECT * FROM crm_location_pings
       WHERE event_type IN ('gps_off', 'gps_on', 'mock_detected')
-        AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${dateIst}::date
+        AND recorded_at >= ${startUtcIso}::timestamptz
+        AND recorded_at < ${endUtcIso}::timestamptz
       ORDER BY recorded_at DESC
       LIMIT 60
     `) as Record<string, unknown>[];
 
-    const allowedIds = new Set(scopedUsers.map((u) => u.id));
     const tamperEvents = tamperRows
       .map(mapLocationPingRow)
       .filter((e) => allowedIds.has(e.userId));
@@ -112,6 +138,7 @@ export async function GET(request: Request) {
       dateIst,
       users: enrichedUsers,
       pings,
+      dailySummaries,
       tamperEvents,
     });
   } catch (err: unknown) {

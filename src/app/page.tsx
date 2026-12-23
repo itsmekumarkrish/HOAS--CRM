@@ -169,6 +169,7 @@ export default function HomePage() {
   };
 
   const [simBannerDismissed, setSimBannerDismissed] = useState(false);
+  const [fieldGpsBannerDismissed, setFieldGpsBannerDismissed] = useState(false);
 
   const syncAndroidSession = (user: CRMUser, token?: string | null) => {
     if (typeof window === 'undefined') return;
@@ -3085,6 +3086,42 @@ export default function HomePage() {
           return null;
         }
       })()}
+
+      {/* Field Duty "Allow all the time" Background Location Prompt */}
+      {!fieldGpsBannerDismissed &&
+        typeof window !== 'undefined' &&
+        isAndroidCompanionWrapper() &&
+        myTrackingState.shouldTrack &&
+        currentUser?.locationStatus === 'foreground_only' && (
+          <div className="w-full bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 text-xs">
+            <p className="text-amber-950 font-semibold truncate">
+              Field GPS is Screen-Only: set Location permission to &ldquo;Allow all the time&rdquo; so routes record with screen off.
+            </p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const b = (
+                    window as unknown as {
+                      HoasAndroidBridge?: { openAppSettings?: () => void };
+                    }
+                  ).HoasAndroidBridge;
+                  b?.openAppSettings?.();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition cursor-pointer"
+              >
+                Allow All Time
+              </button>
+              <button
+                type="button"
+                onClick={() => setFieldGpsBannerDismissed(true)}
+                className="px-2 py-1 rounded-lg text-amber-800 hover:bg-amber-100 font-semibold cursor-pointer"
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Attendance Option 1: 1-Tap Check-In Reminder Banner (9:00 AM – 6:00 PM IST, Staff & Managers) */}
       {(() => {

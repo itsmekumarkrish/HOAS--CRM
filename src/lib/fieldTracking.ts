@@ -1,4 +1,4 @@
-import { CRMUser, LocationStatus, SiteVisit } from '@/types/crm';
+import { CRMUser, DailyRouteSummary, LocationPingEntry, LocationStatus, SiteVisit } from '@/types/crm';
 import { toIstIsoDate } from '@/lib/dateFilter';
 
 export interface EffectiveTrackingState {
@@ -162,4 +162,138 @@ export async function reverseGeocodeBestEffort(lat: number, lng: number): Promis
   } catch {
     return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
   }
+}
+
+export interface RouteStopEntry {
+  lat: number;
+  lng: number;
+  addressText?: string;
+  arrivedAt: string;
+  departedAt: string;
+  durationMinutes: number;
+}
+
+export interface ComputedDailyRoute {
+  validPings: LocationPingEntry[];
+  distanceMeters: number;
+  durationMinutes: number;
+  stops: RouteStopEntry[];
+  startPing?: LocationPingEntry;
+  endPing?: LocationPingEntry;
+}
+
+/** Filters raw location pings to valid travel coordinates sorted chronologically. */
+export function filterValidRoutePings(pings: LocationPingEntry[]): LocationPingEntry[] {
+  return pings
+    .filter(
+      (p) =>
+        Number.isFinite(p.lat) &&
+        Number.isFinite(p.lng) &&
+        !(p.lat === 0 && p.lng === 0) &&
+        p.eventType !== 'gps_off' &&
+        p.eventType !== 'mock_detected'
+    )
+    .slice()
+    .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+}
+
+/** Detects stationary stops (>= 3 minutes within 80m radius) along a route. */
+export function extractRouteStops(validPings: LocationPingEntry[]): RouteStopEntry[] {
+  if (validPings.length < 2) return [];
+  const stops: RouteStopEntry[] = [];
+  let anchor = validPings[0];
+  let lastInCluster = validPings[0];
+
+  const flushCluster = () => {
+    const startMs = new Date(anchor.recordedAt).getTime();
+    const endMs = new Date(lastInCluster.recordedAt).getTime();
+    const mins = Math.round((endMs - startMs) / 60000);
+    if (mins >= 3) {
+      stops.push({
+        lat: anchor.lat,
+        lng: anchor.lng,
+        addressText: lastInCluster.addressText || anchor.addressText,
+        arrivedAt: anchor.recordedAt,
+        departedAt: lastInCluster.recordedAt,
+        durationMinutes: mins,
+      });
+    }
+  };
+
+  for (let i = 1; i < validPings.length; i += 1) {
+    const cur = validPings[i];
+    const dist = haversineDistanceMeters(anchor.lat, anchor.lng, cur.lat, cur.lng);
+    if (dist <= 80) {
+      lastInCluster = cur;
+    } else {
+      flushCluster();
+      anchor = cur;
+      lastInCluster = cur;
+    }
+  }
+  flushCluster();
+  return stops;
+}
+
+/** Computes total distance traveled, active span, and stops for a day's pings. */
+export function computeDailyRouteStats(pings: LocationPingEntry[]): ComputedDailyRoute {
+  const validPings = filterValidRoutePings(pings);
+  let distanceMeters = 0;
+  for (let i = 1; i < validPings.length; i += 1) {
+    const step = haversineDistanceMeters(
+      validPings[i - 1].lat,
+      validPings[i - 1].lng,
+      validPings[i].lat,
+      validPings[i].lng
+    );
+    // Ignore <15m stationary GPS jitter and >25km GPS jumps
+    if (step >= 15 && step <= 25000) {
+      distanceMeters += step;
+    }
+  }
+
+  const startPing = validPings[0];
+  const endPing = validPings[validPings.length - 1];
+  const durationMinutes =
+    startPing && endPing
+      ? Math.max(
+          0,
+          Math.round(
+            (new Date(endPing.recordedAt).getTime() - new Date(startPing.recordedAt).getTime()) /
+              60000
+          )
+        )
+      : 0;
+  const stops = extractRouteStops(validPings);
+
+  return {
+    validPings,
+    distanceMeters,
+    durationMinutes,
+    stops,
+    startPing,
+    endPing,
+  };
+}
+
+export function buildDailyRouteSummary(
+  userId: string,
+  pings: LocationPingEntry[]
+): DailyRouteSummary {
+  const stats = computeDailyRouteStats(pings);
+  return {
+    userId,
+    pingCount: stats.validPings.length,
+    distanceMeters: stats.distanceMeters,
+    durationMinutes: stats.durationMinutes,
+    startAt: stats.startPing?.recordedAt,
+    endAt: stats.endPing?.recordedAt,
+    startAddress: stats.startPing?.addressText,
+    endAddress: stats.endPing?.addressText,
+    startLat: stats.startPing?.lat,
+    startLng: stats.startPing?.lng,
+    endLat: stats.endPing?.lat,
+    endLng: stats.endPing?.lng,
+    stopCount: stats.stops.length,
+  };
 }
