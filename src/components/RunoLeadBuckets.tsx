@@ -10,6 +10,7 @@ import {
   Star,
   Clock,
   Calendar,
+  Search,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1366,17 +1367,17 @@ export default function RunoLeadBuckets({
       <div className="space-y-4 lg:space-y-3 lg:bg-white lg:rounded-2xl lg:border lg:border-slate-200/90 lg:shadow-2xs lg:p-3.5">
         {/* ── Search + Date + Agent + Actions Row (balanced responsive grid on mobile & 1-row toolbar on desktop) ── */}
         <div className="bg-gradient-to-br from-[#0B1B3D] to-[#163168] rounded-2xl border border-blue-900/40 shadow-md p-3 sm:px-3.5 sm:py-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0 h-9 bg-white/95 rounded-xl px-3 border border-white/20 shadow-2xs">
-            <User className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="w-full shrink-0 lg:w-auto lg:flex-1 min-w-0 h-10 lg:h-9 flex items-center gap-2 bg-white/95 rounded-xl px-3 border border-white/20 shadow-2xs focus-within:ring-2 focus-within:ring-blue-400/50">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
               placeholder="Search leads by name or number…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-w-0 flex-1 text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
+              className="min-w-0 flex-1 h-full text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
             />
             {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer shrink-0">
+              <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer shrink-0 p-0.5 rounded-full hover:bg-slate-100">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             )}
