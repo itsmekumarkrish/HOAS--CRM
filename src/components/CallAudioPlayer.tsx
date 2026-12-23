@@ -113,15 +113,13 @@ async function decodeAmrToWavUrl(targetUrl: string, rawRecordingUrl?: string): P
     throw new Error('Could not fetch AMR recording');
   }
 
-  const { default: BenzAMRRecorder } = await import('benz-amr-recorder');
-  const recorder = new BenzAMRRecorder();
-  const samples = await (
-    recorder as unknown as { decodeAMRAsync: (u8: Uint8Array) => Promise<Float32Array | null> }
-  ).decodeAMRAsync(new Uint8Array(arrayBuffer));
+  const { default: decodeAmr } = await import('@audio/decode-amr');
+  const { channelData, sampleRate } = await decodeAmr(arrayBuffer);
+  const samples = channelData?.[0];
   if (!samples || samples.length === 0) {
     throw new Error('Unsupported or empty AMR audio');
   }
-  return URL.createObjectURL(encodePcm16Wav(samples, 8000));
+  return URL.createObjectURL(encodePcm16Wav(samples, sampleRate || 8000));
 }
 
 export default function CallAudioPlayer({
