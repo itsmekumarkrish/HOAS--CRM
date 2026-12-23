@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'invoices');
     const created = mapInvoiceRequestRow(rows[0]);
     const leadOwnerRows = (await sql`
       SELECT assigned_agent FROM crm_leads WHERE id = ${created.leadId} LIMIT 1
@@ -204,7 +204,7 @@ export async function PATCH(request: Request) {
         WHERE archived_at IS NULL AND status = 'sent'
         RETURNING *
       `) as Record<string, unknown>[];
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, 'invoices');
       return NextResponse.json({
         success: true,
         data: rows.map(mapInvoiceRequestRow),
@@ -272,7 +272,7 @@ export async function PATCH(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'invoices');
     const updated = rows[0] ? mapInvoiceRequestRow(rows[0]) : null;
     if (updated) {
       const leadOwnerRows = (await sql`
@@ -354,7 +354,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'invoices');
     return NextResponse.json({ success: true, deletedId: deletedRows[0].id });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to delete invoice request';

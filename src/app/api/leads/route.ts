@@ -135,7 +135,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'leads');
     const createdLead = mapLeadRow(rows[0]);
     scheduleLiveDriveSync(() => [{ type: 'lead', lead: createdLead }]);
     return NextResponse.json({
@@ -337,7 +337,14 @@ export async function PATCH(request: Request) {
       `;
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(
+      sql,
+      [
+        'leads',
+        ...(updatedLead && ((safeTrust !== null && hasTrust) || closingNote) ? (['calls'] as const) : []),
+        ...(hasPayRef || hasPayUrl ? (['invoices'] as const) : []),
+      ]
+    );
     if (updatedLead) {
       scheduleLiveDriveSync(() => [{ type: 'lead', lead: updatedLead }]);
     }

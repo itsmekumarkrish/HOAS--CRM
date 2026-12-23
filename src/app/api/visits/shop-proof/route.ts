@@ -313,7 +313,7 @@ export async function POST(request: Request) {
       )
     `;
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['visits', 'leads']);
 
     if (isMockLocation || verificationStatus === 'mismatch') {
       await sendWebPushToTargets(

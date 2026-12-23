@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         const linked = await syncLeadAndCallLink(sql, mappedCall);
         scheduleLiveDriveSync(async () => [await prepareCallDriveEvent(mappedCall, linked?.lead)]);
       }
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, ['calls', 'leads']);
     }
 
     metric('recordings.upload', 1, { outcome: 'success', storage: 'b2' });

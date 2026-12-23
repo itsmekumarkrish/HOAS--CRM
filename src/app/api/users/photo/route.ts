@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'users');
     return NextResponse.json({
       success: true,
       photoUrl,

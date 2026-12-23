@@ -250,7 +250,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['visits', 'leads']);
     const created = mapSiteVisitRow(inserted[0]);
     const syncedLead = leadRows[0] ? mapLeadRow(leadRows[0]) : null;
     scheduleLiveDriveSync(() => {
@@ -500,7 +500,7 @@ export async function PATCH(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['visits', 'leads']);
 
     // Send Web Push alerts for reassignment/reschedule or completion feedback
     const isAssigneeChanged = nextAssigneeId !== existing.assignedToId;

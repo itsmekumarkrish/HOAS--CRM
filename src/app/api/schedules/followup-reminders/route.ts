@@ -282,7 +282,7 @@ export const POST = handleSchedule(async () => {
     }
   }
   if (attendanceMutated) {
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'attendance');
   }
 
   // Attendance Option 1: 9:45 AM - 10:15 AM IST Missed Check-In reminder (non-admin)

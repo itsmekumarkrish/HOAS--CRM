@@ -4,8 +4,8 @@ import { hydrateCallRecordingUrls } from '@/lib/b2';
 import {
   collectSuperAdminIdentitySets,
   ensureDbReady,
-  getDataSyncVersion,
   getSql,
+  getSyncVersions,
   hasDatabaseConfigured,
   mapAttendanceRow,
   mapCallRow,
@@ -43,7 +43,8 @@ export async function GET(request: Request) {
     await ensureDbReady();
     const sql = getSql();
 
-    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows, dataVersion] =
+    const serverNowMs = Date.now();
+    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows, syncVersions] =
       await Promise.all([
         sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
         sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
         sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
         sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
         sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
-        getDataSyncVersion(sql),
+        getSyncVersions(sql),
       ]);
 
     const rawUsers = userRows as Record<string, unknown>[];
@@ -80,8 +81,10 @@ export async function GET(request: Request) {
       success: true,
       source: 'postgres',
       buildId: BUILD_ID,
-      serverNowMs: Date.now(),
-      dataVersion,
+      serverNowMs,
+      syncCursorMs: serverNowMs,
+      dataVersion: syncVersions.data,
+      syncVersions,
       users: mapUsersForActor(rawUsers, auth.user),
       leads: (leadRows as Record<string, unknown>[]).map(mapLeadRow),
       calls,

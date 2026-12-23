@@ -172,7 +172,7 @@ export async function POST(request: Request) {
     `) as Record<string, unknown>[];
 
     const linked = rows[0] ? await syncLeadAndCallLink(sql, mapCallRow(rows[0])) : null;
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['calls', 'leads']);
 
     const resultCall = linked?.call ?? mapCallRow(rows[0]);
     scheduleLiveDriveSync(async () => {
@@ -231,7 +231,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['calls', 'leads']);
     const rows = (await sql`SELECT * FROM crm_calls WHERE id = ${id}`) as Record<
       string,
       unknown

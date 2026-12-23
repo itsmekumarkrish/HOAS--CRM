@@ -48,11 +48,26 @@ export async function GET(request: Request) {
       }
     }
     const [leadRows, callRows, invoiceRows, visitRows, userRows] = await Promise.all([
-      sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
-      sql`SELECT * FROM crm_calls ORDER BY timestamp DESC`,
+      sql`
+        SELECT id, name, phone, property_interest, budget, disposition, status, source,
+               assigned_agent, tags, created_at, last_call_timestamp, next_follow_up,
+               has_recording, total_calls_count, trust_score
+        FROM crm_leads
+        WHERE COALESCE(disposition, '') NOT IN ('not_interested', 'budget_mismatch', 'closed_won')
+          AND (next_follow_up IS NOT NULL OR disposition IN ('follow_up', 'site_visit_scheduled'))
+        ORDER BY created_at DESC
+      `,
+      sql`
+        SELECT id, caller_number, callee_number, call_type, duration_seconds, timestamp,
+               is_attended, agent_id, agent_name
+        FROM crm_calls
+        WHERE duration_seconds > 0
+          AND timestamp >= NOW() - INTERVAL '45 days'
+        ORDER BY timestamp DESC
+      `,
       sql`SELECT * FROM crm_invoice_requests ORDER BY updated_at DESC LIMIT 30`,
       sql`SELECT * FROM crm_site_visits ORDER BY updated_at DESC LIMIT 60`,
-      sql`SELECT * FROM crm_users WHERE is_active = TRUE`,
+      sql`SELECT id, name, username, role, is_active, permissions, managed_agent_ids, created_at FROM crm_users WHERE is_active = TRUE`,
     ]);
 
     const leads = (leadRows as Record<string, unknown>[]).map(mapLeadRow);

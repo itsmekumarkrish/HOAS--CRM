@@ -134,6 +134,8 @@ export default function HomePage() {
   const agentStatusRef = useRef<PresenceStatus>(agentStatus);
   agentStatusRef.current = agentStatus;
   const dataVersionRef = useRef<number>(0);
+  const syncCursorMsRef = useRef<number>(0);
+  const scopeVersionsRef = useRef<Record<string, number> | null>(null);
   const lastPulseAtRef = useRef<number>(0);
   const lastNativeSyncAtRef = useRef<number>(0);
   const lastResumeAtRef = useRef<number>(0);
@@ -291,6 +293,12 @@ export default function HomePage() {
     if (typeof data.dataVersion === 'number' && data.dataVersion > 0) {
       dataVersionRef.current = data.dataVersion;
     }
+    if (typeof data.syncCursorMs === 'number' && data.syncCursorMs > 0) {
+      syncCursorMsRef.current = data.syncCursorMs;
+    }
+    if (data.syncVersions && typeof data.syncVersions === 'object') {
+      scopeVersionsRef.current = data.syncVersions as Record<string, number>;
+    }
 
     if (Array.isArray(data.users) && data.users.length > 0) {
       setUsers(data.users as CRMUser[]);
@@ -398,13 +406,35 @@ export default function HomePage() {
       }
     }
     if (Array.isArray(data.leads)) {
-      const nextLeads = data.leads as Lead[];
+      const incomingLeads = data.leads as Lead[];
+      let nextLeads: Lead[];
+      if (data.leadsDelta === true) {
+        const mergedMap = new Map<string, Lead>();
+        for (const l of leadsRef.current) mergedMap.set(l.id, l);
+        for (const l of incomingLeads) mergedMap.set(l.id, l);
+        nextLeads = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+      } else {
+        nextLeads = incomingLeads;
+      }
       setLeads(nextLeads);
       scheduleLocalCache(LEADS_STORAGE_KEY, nextLeads.slice(0, 450));
     }
     if (Array.isArray(data.calls)) {
       const pending = pendingSyncQueueRef.current;
-      const cloudCalls = data.calls as CallLog[];
+      const incomingCalls = data.calls as CallLog[];
+      let cloudCalls: CallLog[];
+      if (data.callsDelta === true) {
+        const mergedMap = new Map<string, CallLog>();
+        for (const c of callsRef.current) mergedMap.set(c.id, c);
+        for (const c of incomingCalls) mergedMap.set(c.id, c);
+        cloudCalls = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        );
+      } else {
+        cloudCalls = incomingCalls;
+      }
       const cloudIds = new Set(cloudCalls.map((c) => c.id));
       const mergedCalls =
         pending.length > 0
@@ -464,13 +494,26 @@ export default function HomePage() {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!currentUserRef.current) return;
       if (!force && Date.now() - lastLocalMutationAtRef.current < 4000) return;
-      if (!force && Date.now() - lastPulseAtRef.current < 12000) return;
+      if (!force && Date.now() - lastPulseAtRef.current < 15000) return;
       lastPulseAtRef.current = Date.now();
       if (dataVersionRef.current <= 0) {
         await refreshFromCloud(currentUserRef.current?.id);
         return;
       }
-      const res = await fetch(`/api/crm/sync-pulse?since=${dataVersionRef.current}`, {
+      const qs = new URLSearchParams({ since: String(dataVersionRef.current) });
+      if (syncCursorMsRef.current > 0) {
+        qs.set('syncCursorMs', String(syncCursorMsRef.current));
+      }
+      const sv = scopeVersionsRef.current;
+      if (sv) {
+        if (sv.users) qs.set('vUsers', String(sv.users));
+        if (sv.leads) qs.set('vLeads', String(sv.leads));
+        if (sv.calls) qs.set('vCalls', String(sv.calls));
+        if (sv.attendance) qs.set('vAttendance', String(sv.attendance));
+        if (sv.invoices) qs.set('vInvoices', String(sv.invoices));
+        if (sv.visits) qs.set('vVisits', String(sv.visits));
+      }
+      const res = await fetch(`/api/crm/sync-pulse?${qs.toString()}`, {
         cache: 'no-store',
       });
       if (res.status === 401) {
@@ -669,7 +712,7 @@ export default function HomePage() {
       if (document.visibilityState === 'visible') {
         syncPulseFromCloud();
       }
-    }, 30000);
+    }, 45000);
 
     const onResumeSync = () => {
       if (document.visibilityState === 'visible') {

@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       WHERE lead_id = ${leadId}
     `;
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['leads', 'invoices']);
     const rows = (await sql`SELECT * FROM crm_leads WHERE id = ${leadId}`) as Record<
       string,
       unknown

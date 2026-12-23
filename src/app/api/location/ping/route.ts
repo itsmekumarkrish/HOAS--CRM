@@ -92,7 +92,8 @@ export async function GET(request: Request) {
     let allDatePings: ReturnType<typeof mapLocationPingRow>[] = [];
     if (allowedIdList.length > 0) {
       const datePingRows = (await sql`
-        SELECT * FROM crm_location_pings
+        SELECT id, user_id, lat, lng, accuracy_m, address_text, battery_pct, event_type, is_mock, recorded_at
+        FROM crm_location_pings
         WHERE user_id = ANY(${allowedIdList})
           AND recorded_at >= ${startUtcIso}::timestamptz
           AND recorded_at < ${endUtcIso}::timestamptz
@@ -397,7 +398,7 @@ export async function PATCH(request: Request) {
       `;
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'users');
     const updatedRows = (await sql`SELECT * FROM crm_users WHERE id = ${userId} LIMIT 1`) as Record<
       string,
       unknown

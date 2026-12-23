@@ -125,7 +125,7 @@ export async function POST(request: Request) {
         RETURNING *
       `) as Record<string, unknown>[];
 
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, 'users');
       return NextResponse.json({
         success: true,
         data: mapUserRowForAdmin(rows[0]),
@@ -336,7 +336,7 @@ export async function PATCH(request: Request) {
       await sql`UPDATE crm_users SET field_track_now = ${Boolean(body.fieldTrackNow)} WHERE id = ${id}`;
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'users');
     const rows = (await sql`SELECT * FROM crm_users WHERE id = ${id}`) as Record<
       string,
       unknown

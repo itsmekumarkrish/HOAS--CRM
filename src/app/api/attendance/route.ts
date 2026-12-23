@@ -121,7 +121,7 @@ export async function POST(request: Request) {
         RETURNING *
       `) as Record<string, unknown>[];
 
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, 'attendance');
       const savedAdminRec = mapAttendanceRow(rows[0]);
       scheduleLiveDriveSync(() => [{ type: 'attendance', record: savedAdminRec }]);
       return NextResponse.json({ success: true, data: savedAdminRec });
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'attendance');
     const savedRec = mapAttendanceRow(rows[0]);
     scheduleLiveDriveSync(() => [{ type: 'attendance', record: savedRec }]);
     return NextResponse.json({ success: true, data: savedRec });
@@ -201,7 +201,7 @@ export async function DELETE(request: Request) {
       await sql`DELETE FROM crm_attendance WHERE id = ${id}`;
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, 'attendance');
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to delete attendance';

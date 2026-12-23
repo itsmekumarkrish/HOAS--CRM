@@ -873,11 +873,14 @@ export default function LiveFieldTeamView({
 
   useEffect(() => {
     loadData(false, true);
+    if (!isViewingToday) {
+      return;
+    }
     const intervalId = window.setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         loadData(true, false);
       }
-    }, 25000);
+    }, 30000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         loadData(true, false);
@@ -888,7 +891,7 @@ export default function LiveFieldTeamView({
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [loadData]);
+  }, [loadData, isViewingToday]);
 
   const handleUpdateTracking = async (
     userId: string,

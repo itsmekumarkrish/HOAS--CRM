@@ -193,7 +193,7 @@ export async function POST(request: Request) {
     }
 
     if (inserted.length > 0) {
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, 'leads');
       scheduleLiveDriveSync(() =>
         inserted.slice(0, 50).map((lead) => ({ type: 'lead' as const, lead }))
       );

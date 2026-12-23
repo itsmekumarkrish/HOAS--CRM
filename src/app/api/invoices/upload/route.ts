@@ -83,7 +83,7 @@ export async function POST(request: Request) {
         WHERE id = ${requestId}
         RETURNING *
       `) as Record<string, unknown>[];
-      await touchDataSyncVersion(sql);
+      await touchDataSyncVersion(sql, 'invoices');
       if (rows[0]) {
         const uploadedRecord = mapInvoiceRequestRow(rows[0]);
         updatedRecord = uploadedRecord;

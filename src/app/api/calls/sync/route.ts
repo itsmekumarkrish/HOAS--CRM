@@ -356,7 +356,7 @@ export async function POST(request: Request) {
       }
     }
 
-    await touchDataSyncVersion(sql);
+    await touchDataSyncVersion(sql, ['calls', 'leads']);
     if (saved.length > 0) {
       const leadsList = Array.from(updatedLeadsMap.values());
       scheduleLiveDriveSync(async () => {

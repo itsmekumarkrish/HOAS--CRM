@@ -464,14 +464,49 @@ export async function ensureDbReady(): Promise<void> {
     await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_address TEXT`;
     await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_url TEXT`;
 
+    // Incremental sync tracking: updated_at columns + auto-touch triggers on crm_calls and crm_leads
+    await sql`ALTER TABLE crm_calls ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ`;
+    await sql`UPDATE crm_calls SET updated_at = COALESCE(timestamp, NOW()) WHERE updated_at IS NULL`;
+    await sql`ALTER TABLE crm_calls ALTER COLUMN updated_at SET DEFAULT NOW()`;
+    await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ`;
+    await sql`UPDATE crm_leads SET updated_at = COALESCE(last_call_timestamp, created_at, NOW()) WHERE updated_at IS NULL`;
+    await sql`ALTER TABLE crm_leads ALTER COLUMN updated_at SET DEFAULT NOW()`;
+    await sql`
+      CREATE OR REPLACE FUNCTION crm_touch_updated_at()
+      RETURNS TRIGGER AS $$
+      BEGIN
+        NEW.updated_at := NOW();
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql
+    `;
+    await sql`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_crm_calls_updated_at') THEN
+          CREATE TRIGGER trg_crm_calls_updated_at
+          BEFORE INSERT OR UPDATE ON crm_calls
+          FOR EACH ROW EXECUTE FUNCTION crm_touch_updated_at();
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_crm_leads_updated_at') THEN
+          CREATE TRIGGER trg_crm_leads_updated_at
+          BEFORE INSERT OR UPDATE ON crm_leads
+          FOR EACH ROW EXECUTE FUNCTION crm_touch_updated_at();
+        END IF;
+      END $$
+    `;
+
     await sql`
       INSERT INTO crm_sync_meta (key, version_ms)
-      VALUES ('data', (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
+      SELECT k, (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
+      FROM UNNEST(ARRAY['data','v_users','v_leads','v_calls','v_attendance','v_invoices','v_visits']) AS k
       ON CONFLICT (key) DO NOTHING
     `;
 
-    // Indexes for common timestamp, lead, visit, and phone10 lookups
+    // Indexes for common timestamp, updated_at, lead, visit, and phone10 lookups
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_timestamp ON crm_calls (timestamp DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_updated_at ON crm_calls (updated_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_crm_leads_updated_at ON crm_leads (updated_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_lead_id ON crm_calls (lead_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_calls_phone10 ON crm_calls (RIGHT(REGEXP_REPLACE(caller_number, '[^0-9]', '', 'g'), 10))`;
     await sql`CREATE INDEX IF NOT EXISTS idx_crm_leads_phone10 ON crm_leads (RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10))`;
@@ -981,14 +1016,59 @@ export async function syncLeadAndCallLink(
   };
 }
 
-export async function touchDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
+export type SyncScope = 'users' | 'leads' | 'calls' | 'attendance' | 'invoices' | 'visits';
+
+export interface SyncVersionMap {
+  data: number;
+  users: number;
+  leads: number;
+  calls: number;
+  attendance: number;
+  invoices: number;
+  visits: number;
+}
+
+const ALL_SYNC_SCOPES: SyncScope[] = ['users', 'leads', 'calls', 'attendance', 'invoices', 'visits'];
+
+export async function touchDataSyncVersion(
+  sql: ReturnType<typeof getSql>,
+  scope: SyncScope | SyncScope[] | 'all' = 'all'
+): Promise<number> {
   const versionMs = Date.now();
+  const targetScopes =
+    scope === 'all' ? ALL_SYNC_SCOPES : Array.isArray(scope) ? scope : [scope];
+  const keys = Array.from(new Set(['data', ...targetScopes.map((s) => `v_${s}`)]));
+
   await sql`
     INSERT INTO crm_sync_meta (key, version_ms)
-    VALUES ('data', ${versionMs})
+    SELECT k, ${versionMs}
+    FROM UNNEST(${keys}::text[]) AS k
     ON CONFLICT (key) DO UPDATE SET version_ms = GREATEST(crm_sync_meta.version_ms + 1, EXCLUDED.version_ms)
   `;
   return versionMs;
+}
+
+export async function getSyncVersions(sql: ReturnType<typeof getSql>): Promise<SyncVersionMap> {
+  const rows = (await sql`
+    SELECT key, version_ms
+    FROM crm_sync_meta
+    WHERE key = ANY(ARRAY['data','v_users','v_leads','v_calls','v_attendance','v_invoices','v_visits'])
+  `) as { key: string; version_ms: number | string }[];
+
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    map.set(String(r.key), Number(r.version_ms) || 0);
+  }
+  const fallback = map.get('data') ?? Date.now();
+  return {
+    data: fallback,
+    users: map.get('v_users') ?? fallback,
+    leads: map.get('v_leads') ?? fallback,
+    calls: map.get('v_calls') ?? fallback,
+    attendance: map.get('v_attendance') ?? fallback,
+    invoices: map.get('v_invoices') ?? fallback,
+    visits: map.get('v_visits') ?? fallback,
+  };
 }
 
 export function getDataSyncVersion(sql: ReturnType<typeof getSql>): Promise<number> {
