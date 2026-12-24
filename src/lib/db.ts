@@ -362,6 +362,43 @@ export async function ensureDbReady(): Promise<void> {
       WHERE disposition = 'closed_won' AND (trust_score IS NULL OR trust_score = 0)
     `;
 
+    // Purge any legacy synced Super Admin calls across both Keyown & SecureStay deployments
+    const purgedSuperCalls = (await sql`
+      DELETE FROM crm_calls c
+      WHERE c.agent_id = 'admin-1'
+         OR EXISTS (
+           SELECT 1 FROM crm_users u
+           WHERE u.role = 'admin'
+             AND (LOWER(u.username) = 'admin' OR u.id = 'admin-1')
+             AND (
+               c.agent_id = u.id
+               OR LOWER(TRIM(COALESCE(c.agent_name, ''))) = LOWER(TRIM(COALESCE(u.name, '')))
+             )
+         )
+      RETURNING RIGHT(REGEXP_REPLACE(c.caller_number, '[^0-9]', '', 'g'), 10) AS phone10
+    `) as { phone10?: string }[];
+
+    if (purgedSuperCalls.length > 0) {
+      const affectedPhones = Array.from(
+        new Set(
+          purgedSuperCalls
+            .map((r) => String(r.phone10 || ''))
+            .filter((p) => p.length >= 7)
+        )
+      );
+      if (affectedPhones.length > 0) {
+        await sql`
+          UPDATE crm_leads l
+          SET total_calls_count = COALESCE((
+            SELECT COUNT(*)::int FROM crm_calls c
+            WHERE RIGHT(REGEXP_REPLACE(c.caller_number, '[^0-9]', '', 'g'), 10) =
+                  RIGHT(REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g'), 10)
+          ), 0)
+          WHERE RIGHT(REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g'), 10) = ANY(${affectedPhones})
+        `;
+      }
+    }
+
     // Clear broken local browser blob: URLs that were previously saved before cloud upload hardening
     await sql`
       UPDATE crm_calls
