@@ -209,60 +209,90 @@ export default function AiVoiceAgentPanel({
       setAudioNotice(null);
       setIsLoadingAudio(true);
 
+      // Direct HTTPS streaming URL works cleanly in Android WebView & iOS Safari (matches CallAudioPlayer)
+      const directUrl = `/api/ai/tts?text=${encodeURIComponent(cleanText.slice(0, 900))}&gender=${encodeURIComponent(voiceGender)}&rate=${encodeURIComponent(String(speechRate))}&pitch=${encodeURIComponent(String(speechPitch))}&t=${Date.now()}`;
+
       try {
-        const ttsRes = await fetch('/api/ai/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: cleanText,
-            gender: voiceGender,
-            rate: speechRate,
-            pitch: speechPitch,
-          }),
-        });
-        if (speakTokenRef.current !== myToken) return;
+        const el = audioElemRef.current || new Audio();
+        audioElemRef.current = el;
+        let handledError = false;
 
-        const ct = (ttsRes.headers.get('content-type') || '').toLowerCase();
-        if (ttsRes.ok && ct.includes('audio/')) {
-          const blob = await ttsRes.blob();
+        el.onplaying = () => {
           if (speakTokenRef.current !== myToken) return;
-          if (blob.size > 0) {
-            const url = URL.createObjectURL(blob);
-            activeBlobUrlRef.current = url;
-            const el = audioElemRef.current || new Audio();
-            audioElemRef.current = el;
-            el.src = url;
-            el.playbackRate = 1.0;
-            el.onplaying = () => {
-              setIsLoadingAudio(false);
-              setIsSpeaking(true);
-            };
-            el.onended = () => {
-              setIsLoadingAudio(false);
-              setIsSpeaking(false);
-              revokeActiveBlob();
-            };
-            el.onerror = () => {
-              setIsLoadingAudio(false);
-              setIsSpeaking(false);
-              revokeActiveBlob();
-              fallbackBrowserSpeak(cleanText, myToken);
-            };
-            setIsLoadingAudio(false);
-            setIsSpeaking(true);
-            await el.play();
-            return;
-          }
-        }
-      } catch {
-        // fall through to browser fallback
-      }
+          setIsLoadingAudio(false);
+          setIsSpeaking(true);
+        };
+        el.onended = () => {
+          if (speakTokenRef.current !== myToken) return;
+          setIsLoadingAudio(false);
+          setIsSpeaking(false);
+        };
+        el.onerror = async () => {
+          if (handledError || speakTokenRef.current !== myToken) return;
+          handledError = true;
+          setIsLoadingAudio(false);
+          setIsSpeaking(false);
 
-      if (speakTokenRef.current !== myToken) return;
-      setIsLoadingAudio(false);
-      fallbackBrowserSpeak(cleanText, myToken);
+          // Check whether server returned an explicit error reason
+          let serverReason = '';
+          try {
+            const diagRes = await fetch('/api/ai/tts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                text: cleanText,
+                gender: voiceGender,
+                rate: speechRate,
+                pitch: speechPitch,
+              }),
+            });
+            if (diagRes.ok && (diagRes.headers.get('content-type') || '').includes('audio/')) {
+              const blob = await diagRes.blob();
+              if (blob.size > 0 && speakTokenRef.current === myToken) {
+                const url = URL.createObjectURL(blob);
+                activeBlobUrlRef.current = url;
+                el.src = url;
+                await el.play();
+                return;
+              }
+            } else {
+              const errJson = (await diagRes.json().catch(() => null)) as { reason?: string; error?: string } | null;
+              serverReason = errJson?.reason || errJson?.error || `HTTP ${diagRes.status}`;
+            }
+          } catch (e) {
+            serverReason = e instanceof Error ? e.message : 'TTS request failed';
+          }
+
+          if (speakTokenRef.current !== myToken) return;
+          if ('speechSynthesis' in window) {
+            fallbackBrowserSpeak(cleanText, myToken);
+          } else {
+            setAudioNotice(
+              serverReason
+                ? `Audio playback failed (${serverReason}).`
+                : 'Audio playback blocked in this WebView — try tapping Listen again.'
+            );
+          }
+        };
+
+        el.src = directUrl;
+        el.playbackRate = 1.0;
+        await el.play();
+      } catch (playErr) {
+        if (speakTokenRef.current !== myToken) return;
+        setIsLoadingAudio(false);
+        setIsSpeaking(false);
+        const msg = playErr instanceof Error ? playErr.message : '';
+        if ('speechSynthesis' in window) {
+          fallbackBrowserSpeak(cleanText, myToken);
+        } else {
+          setAudioNotice(
+            msg ? `Tap Listen to play voice (${msg}).` : 'Tap Listen on the message to hear voice.'
+          );
+        }
+      }
     },
-    [fallbackBrowserSpeak, revokeActiveBlob, speechPitch, speechRate, stopSpeaking, voiceGender, voiceReplyEnabled]
+    [fallbackBrowserSpeak, speechPitch, speechRate, stopSpeaking, voiceGender, voiceReplyEnabled]
   );
 
   useEffect(() => {
@@ -302,6 +332,8 @@ export default function AiVoiceAgentPanel({
     setMessages((prev) => [...prev, userTurn]);
 
     try {
+      // Send recent chat turns so follow-ups ("what about yesterday?") keep context
+      const recentHistory = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -309,6 +341,7 @@ export default function AiVoiceAgentPanel({
           question: q,
           agentName,
           preferredLanguage: 'auto',
+          history: recentHistory,
         }),
       });
       const json = (await res.json().catch(() => null)) as {
@@ -526,10 +559,9 @@ export default function AiVoiceAgentPanel({
             </div>
             <button
               type="button"
-              onClick={() => {
-                unlockAudioForWebView();
-                void speakText(`Hey Boss, I'm ${agentName}. Audio is working clearly now.`, true);
-              }}
+              onClick={() =>
+                void speakText(`Hey Boss, I'm ${agentName}. Audio is working clearly now.`, true)
+              }
               className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
@@ -606,10 +638,7 @@ export default function AiVoiceAgentPanel({
                 {m.role === 'assistant' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      unlockAudioForWebView();
-                      void speakText(m.text, true);
-                    }}
+                    onClick={() => void speakText(m.text, true)}
                     className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline cursor-pointer"
                   >
                     <Volume2 className="w-3 h-3" />

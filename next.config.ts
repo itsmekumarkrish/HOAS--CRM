@@ -6,7 +6,7 @@ const APP_BUILD_ID =
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "msedge-tts", "ws"],
   images: {
     unoptimized: true,
   },
