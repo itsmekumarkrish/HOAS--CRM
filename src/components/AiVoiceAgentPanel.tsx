@@ -81,7 +81,11 @@ const VOICE_LANG_OPTIONS = [
   { code: 'all', label: 'All Installed Device Languages', aiName: 'auto' },
 ] as const;
 
-function scorePreferredVoice(v: SpeechSynthesisVoice, targetLangCode = 'en-IN'): number {
+function scorePreferredVoice(
+  v: SpeechSynthesisVoice,
+  targetLangCode = 'en-IN',
+  genderPref: 'male' | 'female' = 'male'
+): number {
   const name = v.name.toLowerCase();
   const lang = v.lang.toLowerCase();
   const targetPrefix = targetLangCode.split('-')[0].toLowerCase();
@@ -92,8 +96,15 @@ function scorePreferredVoice(v: SpeechSynthesisVoice, targetLangCode = 'en-IN'):
   }
   if (lang.includes('in')) score -= 8;
   else if (lang.startsWith('en')) score -= 3;
-  if (MALE_VOICE_HINTS.some((h) => name.includes(h))) score -= 18;
-  if (FEMALE_VOICE_HINTS.some((h) => name.includes(h))) score += 12;
+  const isMaleHint = MALE_VOICE_HINTS.some((h) => name.includes(h));
+  const isFemaleHint = FEMALE_VOICE_HINTS.some((h) => name.includes(h));
+  if (genderPref === 'male') {
+    if (isMaleHint) score -= 22;
+    if (isFemaleHint) score += 16;
+  } else {
+    if (isFemaleHint) score -= 22;
+    if (isMaleHint) score += 16;
+  }
   return score;
 }
 
@@ -122,6 +133,7 @@ export default function AiVoiceAgentPanel({
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const [voices, setVoices] = useState<VoiceOptionItem[]>([]);
   const [selectedLang, setSelectedLang] = useState<string>('en-IN');
+  const [voiceGender, setVoiceGender] = useState<'male' | 'female'>('male');
   const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
   const [speechPitch, setSpeechPitch] = useState<number>(1.0);
@@ -140,6 +152,7 @@ export default function AiVoiceAgentPanel({
         const parsed = JSON.parse(saved) as {
           agentName?: string;
           lang?: string;
+          gender?: 'male' | 'female';
           voiceUri?: string;
           rate?: number;
           pitch?: number;
@@ -147,6 +160,7 @@ export default function AiVoiceAgentPanel({
         };
         if (parsed.agentName?.trim()) setAgentName(parsed.agentName.trim());
         if (parsed.lang) setSelectedLang(parsed.lang);
+        if (parsed.gender === 'male' || parsed.gender === 'female') setVoiceGender(parsed.gender);
         if (parsed.voiceUri) setSelectedVoiceUri(parsed.voiceUri);
         if (typeof parsed.rate === 'number') setSpeechRate(parsed.rate);
         if (typeof parsed.pitch === 'number') setSpeechPitch(parsed.pitch);
@@ -160,7 +174,9 @@ export default function AiVoiceAgentPanel({
     const loadVoices = () => {
       const raw = window.speechSynthesis.getVoices() || [];
       const sorted = [...raw].sort(
-        (a, b) => scorePreferredVoice(a, selectedLang) - scorePreferredVoice(b, selectedLang)
+        (a, b) =>
+          scorePreferredVoice(a, selectedLang, voiceGender) -
+          scorePreferredVoice(b, selectedLang, voiceGender)
       );
       const list = sorted.map((v) => ({
         voiceURI: v.voiceURI,
@@ -175,11 +191,15 @@ export default function AiVoiceAgentPanel({
     };
 
     loadVoices();
+    const t1 = window.setTimeout(loadVoices, 250);
+    const t2 = window.setTimeout(loadVoices, 1200);
     window.speechSynthesis.onvoiceschanged = loadVoices;
     return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       window.speechSynthesis.onvoiceschanged = null;
     };
-  }, [selectedLang]);
+  }, [selectedLang, voiceGender]);
 
   useEffect(() => {
     try {
@@ -188,6 +208,7 @@ export default function AiVoiceAgentPanel({
         JSON.stringify({
           agentName,
           lang: selectedLang,
+          gender: voiceGender,
           voiceUri: selectedVoiceUri,
           rate: speechRate,
           pitch: speechPitch,
@@ -197,7 +218,7 @@ export default function AiVoiceAgentPanel({
     } catch {
       // ignore
     }
-  }, [agentName, selectedLang, selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
+  }, [agentName, selectedLang, voiceGender, selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -475,30 +496,125 @@ export default function AiVoiceAgentPanel({
           <button
             type="button"
             onClick={() => setShowVoiceSettings((s) => !s)}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white cursor-pointer"
-            title="Custom Voice Settings"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
+              showVoiceSettings
+                ? 'bg-white text-indigo-900 border-white'
+                : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+            }`}
+            title="Tune Speed, Pitch & Agent Name"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Tune</span>
           </button>
         </div>
       </div>
 
-      {/* Custom Voice Controls */}
+      {/* Always-Visible Free Voice & Language Selector */}
+      <div className="bg-indigo-50/75 border-b border-indigo-100 px-3 py-2.5 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-900">
+              Free Voice:
+            </span>
+            {(['male', 'female'] as const).map((g) => {
+              const active = voiceGender === g;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => {
+                    setVoiceGender(g);
+                    const nextPitch = g === 'male' ? 0.95 : 1.12;
+                    setSpeechPitch(nextPitch);
+                    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                      const raw = window.speechSynthesis.getVoices() || [];
+                      const best = [...raw].sort(
+                        (a, b) =>
+                          scorePreferredVoice(a, selectedLang, g) -
+                          scorePreferredVoice(b, selectedLang, g)
+                      )[0];
+                      if (best) setSelectedVoiceUri(best.voiceURI);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold capitalize cursor-pointer transition-all ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100/60'
+                  }`}
+                >
+                  {g}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              void speakText(`Hey Boss, I'm ${agentName}, your ${BRAND.shortName} AI agent. I'm ready for your updates.`, true)
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold cursor-pointer"
+          >
+            <Volume2 className="w-3 h-3" />
+            <span>Test Voice</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[9.5px] font-bold text-slate-500 uppercase mb-0.5">
+              Mic &amp; Reply Language
+            </label>
+            <select
+              value={selectedLang}
+              onChange={(e) => {
+                const nextLang = e.target.value;
+                setSelectedLang(nextLang);
+                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  const raw = window.speechSynthesis.getVoices() || [];
+                  const best = [...raw].sort(
+                    (a, b) =>
+                      scorePreferredVoice(a, nextLang, voiceGender) -
+                      scorePreferredVoice(b, nextLang, voiceGender)
+                  )[0];
+                  if (best) setSelectedVoiceUri(best.voiceURI);
+                }
+              }}
+              className="w-full h-8 rounded-xl border border-indigo-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none"
+            >
+              {VOICE_LANG_OPTIONS.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[9.5px] font-bold text-slate-500 uppercase mb-0.5">
+              Device Voice ({voices.length} free)
+            </label>
+            <select
+              value={selectedVoiceUri}
+              onChange={(e) => setSelectedVoiceUri(e.target.value)}
+              className="w-full h-8 rounded-xl border border-indigo-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none"
+            >
+              {voices.length === 0 ? (
+                <option value="">Default Device Voice (Tap Test Voice)</option>
+              ) : (
+                voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Extra Custom Tune Controls */}
       {showVoiceSettings && (
         <div className="bg-slate-50 border-b border-slate-200 p-3 space-y-2.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">{agentName} · Custom Voice Settings (₹0 Built-In)</span>
-            <button
-              type="button"
-              onClick={() =>
-                void speakText(`Hey Boss, I'm ${agentName}, your ${BRAND.shortName} AI agent. I'm ready for your updates.`, true)
-              }
-              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
-            >
-              Test Voice
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                 Agent Name
@@ -511,52 +627,6 @@ export default function AiVoiceAgentPanel({
                 maxLength={24}
                 className="w-full h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
               />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                Mic &amp; Reply Language
-              </label>
-              <select
-                value={selectedLang}
-                onChange={(e) => {
-                  const nextLang = e.target.value;
-                  setSelectedLang(nextLang);
-                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                    const raw = window.speechSynthesis.getVoices() || [];
-                    const best = [...raw].sort(
-                      (a, b) => scorePreferredVoice(a, nextLang) - scorePreferredVoice(b, nextLang)
-                    )[0];
-                    if (best) setSelectedVoiceUri(best.voiceURI);
-                  }
-                }}
-                className="w-full h-8 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none"
-              >
-                {VOICE_LANG_OPTIONS.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                Free Device Voice ({voices.length})
-              </label>
-              <select
-                value={selectedVoiceUri}
-                onChange={(e) => setSelectedVoiceUri(e.target.value)}
-                className="w-full h-8 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none"
-              >
-                {voices.length === 0 ? (
-                  <option value="">Default System Voice</option>
-                ) : (
-                  voices.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))
-                )}
-              </select>
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
