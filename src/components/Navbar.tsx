@@ -215,9 +215,8 @@ export default function Navbar({
                   className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-contain shrink-0 ring-1 ring-amber-300/40"
                 />
               )}
-              <span className="font-extrabold text-white tracking-tight text-sm sm:text-lg truncate sm:whitespace-nowrap group-hover:text-blue-200 transition-colors">
-                <span className="sm:hidden">{BRAND.shortName}</span>
-                <span className="hidden sm:inline">{BRAND.appName}</span>
+              <span className="font-extrabold text-white tracking-tight text-[13px] sm:text-lg truncate sm:whitespace-nowrap group-hover:text-blue-200 transition-colors">
+                {BRAND.appName}
               </span>
             </button>
 
