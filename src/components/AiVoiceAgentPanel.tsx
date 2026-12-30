@@ -30,6 +30,54 @@ interface VoiceOptionItem {
 
 const VOICE_PREF_KEY = 'hoas_superadmin_ai_voice_prefs_v1';
 
+const MALE_VOICE_HINTS = [
+  'rishi',
+  'ravi',
+  'prabhat',
+  'hemant',
+  'madhur',
+  'daniel',
+  'alex',
+  'aaron',
+  'david',
+  'mark',
+  'george',
+  'ryan',
+  'oliver',
+  'arthur',
+  'fred',
+  'male',
+  'guy',
+  'andrew',
+];
+
+const FEMALE_VOICE_HINTS = [
+  'veena',
+  'lekha',
+  'neerja',
+  'swara',
+  'samantha',
+  'victoria',
+  'karen',
+  'moira',
+  'tessa',
+  'zira',
+  'hazel',
+  'susan',
+  'female',
+];
+
+function scorePreferredMaleVoice(v: SpeechSynthesisVoice): number {
+  const name = v.name.toLowerCase();
+  const lang = v.lang.toLowerCase();
+  let score = 0;
+  if (lang.includes('in')) score -= 10;
+  else if (lang.startsWith('en')) score -= 4;
+  if (MALE_VOICE_HINTS.some((h) => name.includes(h))) score -= 25;
+  if (FEMALE_VOICE_HINTS.some((h) => name.includes(h))) score += 20;
+  return score;
+}
+
 interface AiVoiceAgentPanelProps {
   autoSpeakText?: string | null;
   compact?: boolean;
@@ -39,11 +87,12 @@ export default function AiVoiceAgentPanel({
   autoSpeakText,
   compact = false,
 }: AiVoiceAgentPanelProps) {
+  const [agentName, setAgentName] = useState('SK');
   const [messages, setMessages] = useState<ChatTurn[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Hey Boss, I am your private ${BRAND.shortName} AI Agent. Tap Speak and ask me anything about today's calls, team targets, ${INDUSTRY_UI.visitPluralLower}, hot leads, or live field GPS tracking.`,
+      text: `Hey Boss, I'm SK, your private ${BRAND.shortName} AI Agent. Tap Speak and ask me anything about today's calls, team targets, ${INDUSTRY_UI.visitPluralLower}, hot leads, or live field GPS tracking.`,
       at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -69,11 +118,13 @@ export default function AiVoiceAgentPanel({
       const saved = localStorage.getItem(VOICE_PREF_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as {
+          agentName?: string;
           voiceUri?: string;
           rate?: number;
           pitch?: number;
           enabled?: boolean;
         };
+        if (parsed.agentName?.trim()) setAgentName(parsed.agentName.trim());
         if (parsed.voiceUri) setSelectedVoiceUri(parsed.voiceUri);
         if (typeof parsed.rate === 'number') setSpeechRate(parsed.rate);
         if (typeof parsed.pitch === 'number') setSpeechPitch(parsed.pitch);
@@ -88,11 +139,7 @@ export default function AiVoiceAgentPanel({
       const raw = window.speechSynthesis.getVoices() || [];
       const sorted = [...raw]
         .filter((v) => v.lang.toLowerCase().startsWith('en') || v.lang.toLowerCase().startsWith('hi') || v.lang.toLowerCase().startsWith('kn'))
-        .sort((a, b) => {
-          const score = (v: SpeechSynthesisVoice) =>
-            v.lang.toLowerCase().includes('in') ? 0 : v.lang.toLowerCase().startsWith('en') ? 1 : 2;
-          return score(a) - score(b);
-        });
+        .sort((a, b) => scorePreferredMaleVoice(a) - scorePreferredMaleVoice(b));
       const list = (sorted.length > 0 ? sorted : raw).map((v) => ({
         voiceURI: v.voiceURI,
         name: v.name,
@@ -117,6 +164,7 @@ export default function AiVoiceAgentPanel({
       localStorage.setItem(
         VOICE_PREF_KEY,
         JSON.stringify({
+          agentName,
           voiceUri: selectedVoiceUri,
           rate: speechRate,
           pitch: speechPitch,
@@ -126,7 +174,7 @@ export default function AiVoiceAgentPanel({
     } catch {
       // ignore
     }
-  }, [selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
+  }, [agentName, selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -234,7 +282,7 @@ export default function AiVoiceAgentPanel({
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q }),
+        body: JSON.stringify({ question: q, agentName }),
       });
       const json = (await res.json().catch(() => null)) as {
         success?: boolean;
@@ -355,7 +403,7 @@ export default function AiVoiceAgentPanel({
           </div>
           <div>
             <div className="text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
-              <span>Boss Voice AI Agent</span>
+              <span>{agentName} · Voice AI Agent</span>
               <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/30 text-[9px] font-bold text-emerald-200">
                 Super Admin Only
               </span>
@@ -408,18 +456,31 @@ export default function AiVoiceAgentPanel({
       {showVoiceSettings && (
         <div className="bg-slate-50 border-b border-slate-200 p-3 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">Custom Agent Voice (₹0 Built-In)</span>
+            <span className="font-extrabold text-slate-800">{agentName} · Custom Voice Settings (₹0 Built-In)</span>
             <button
               type="button"
               onClick={() =>
-                void speakText(`Hey Boss, your ${BRAND.shortName} AI voice is active and ready.`, true)
+                void speakText(`Hey Boss, I'm ${agentName}, your ${BRAND.shortName} AI agent. I'm ready for your updates.`, true)
               }
               className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
             >
               Test Voice
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                Agent Name
+              </label>
+              <input
+                type="text"
+                value={agentName}
+                onChange={(e) => setAgentName(e.target.value || 'SK')}
+                placeholder="SK"
+                maxLength={24}
+                className="w-full h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+              />
+            </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                 Voice Selection

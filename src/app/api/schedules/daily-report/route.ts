@@ -80,7 +80,7 @@ async function runMorningReportDispatch(request: Request) {
     const pushRes = await sendWebPushToTargets(
       { userId: uid },
       {
-        title: `Hey Boss · Morning AI Briefing (${report.reportDateIst})`,
+        title: `Hey Boss, it's SK · Morning Briefing (${report.reportDateIst})`,
         body: report.headline,
         url: '/?tab=analytics&sub=ai&autospeak=1',
         tag: morningId,
@@ -97,7 +97,7 @@ async function runMorningReportDispatch(request: Request) {
   const callTo = (process.env.SUPER_ADMIN_CALL_TO || '').trim();
   if (twilioSid && twilioToken && twilioFrom && callTo) {
     try {
-      const spokenText = `Hey Boss, here is your morning briefing for ${report.reportDateIst}. ${report.executiveSummary}`
+      const spokenText = `Hey Boss, I'm SK with your morning briefing for ${report.reportDateIst}. ${report.executiveSummary}`
         .replace(/[<>&"]/g, ' ')
         .slice(0, 1200);
       const twiml = `<Response><Say voice="Polly.Aditi">${spokenText}</Say></Response>`;

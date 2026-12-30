@@ -3555,7 +3555,7 @@ export default function HomePage() {
             <div className="p-3 sm:p-4 space-y-2 overflow-y-auto">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
-                  Private Voice AI Agent · Super Admin
+                  SK Voice AI Agent · Super Admin Only
                 </span>
                 <button
                   type="button"

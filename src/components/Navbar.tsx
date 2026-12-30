@@ -410,11 +410,11 @@ export default function Navbar({
                 <button
                   type="button"
                   onClick={onOpenAiVoice}
-                  title="Boss Voice AI Agent (Super Admin Only)"
+                  title="SK Voice AI Agent (Super Admin Only)"
                   className="flex items-center gap-1 bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-300/35 text-indigo-100 hover:text-white px-2 xl:px-2.5 py-1.5 rounded-xl transition-all shrink-0 cursor-pointer text-[11px] font-extrabold"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
-                  <span className="hidden sm:inline">AI</span>
+                  <span className="hidden sm:inline">SK AI</span>
                 </button>
               )}
 

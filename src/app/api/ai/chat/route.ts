@@ -38,8 +38,10 @@ export async function POST(request: Request) {
 
     const body = (await request.json().catch(() => ({}))) as {
       question?: string;
+      agentName?: string;
     };
     const question = String(body.question || '').trim();
+    const agentName = String(body.agentName || 'SK').trim().slice(0, 24) || 'SK';
     if (!question) {
       return NextResponse.json({ success: false, error: 'Question is required.' }, { status: 400 });
     }
@@ -162,9 +164,9 @@ export async function POST(request: Request) {
         latestMorningBriefing: latestSavedReport?.executiveSummary || null,
       };
 
-      const systemPrompt = `You are the private executive Voice AI Agent exclusively for the Super Admin ("Boss") of ${BRAND.appName}.
+      const systemPrompt = `You are "${agentName}", the private executive Voice AI Agent exclusively for the Super Admin ("Boss") of ${BRAND.appName}.
 Rules:
-1. Always start with "Hey Boss," (natural spoken cadence).
+1. Always address the user naturally starting with "Hey Boss," (natural spoken cadence). If asked your name, say you are ${agentName}.
 2. Keep answers concise (2 to 5 crisp sentences), direct, and easy to listen to when spoken aloud — no markdown tables, no asterisks, no bullet symbols.
 3. State ONLY exact facts and numbers from the live CRM snapshot below. Never invent any metric or person.`;
 
@@ -245,7 +247,9 @@ Rules:
       q.includes(f.name.trim().toLowerCase().split(' ')[0])
     );
 
-    if (matchedRep && (q.includes('gps') || q.includes('location') || q.includes('ping') || q.includes('field') || q.includes('km'))) {
+    if (q.includes('your name') || q.includes('who are you')) {
+      localReply = `Hey Boss, I'm ${agentName}, your private AI executive assistant for ${BRAND.appName}.`;
+    } else if (matchedRep && (q.includes('gps') || q.includes('location') || q.includes('ping') || q.includes('field') || q.includes('km'))) {
       if (matchedField) {
         localReply = `Hey Boss, ${matchedField.name} currently has ${matchedField.pingsToday} GPS pings covering ${matchedField.distanceKm} kilometers today. Location status is ${matchedField.locationStatus.replace(/_/g, ' ')} on ${matchedField.mode} mode${matchedField.lastAddress ? `, last seen near ${matchedField.lastAddress}` : ''}.`;
       } else {
