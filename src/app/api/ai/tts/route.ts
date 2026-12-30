@@ -4,6 +4,19 @@ import { isSuperAdminUser } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  if (!isSuperAdminUser(auth.user)) {
+    return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+  }
+  const enabled = Boolean(
+    (process.env.ELEVENLABS_API_KEY || '').trim() &&
+      (process.env.ELEVENLABS_VOICE_ID || '').trim()
+  );
+  return NextResponse.json({ success: true, customTtsEnabled: enabled });
+}
+
 /**
  * Optional neural/cloned voice synthesis via ElevenLabs when ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID
  * are configured in Render. Returns `{ fallbackBrowserTts: true }` at ₹0 when not configured.

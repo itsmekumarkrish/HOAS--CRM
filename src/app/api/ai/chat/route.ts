@@ -168,8 +168,8 @@ export async function POST(request: Request) {
 
       const langRule =
         preferredLanguage && preferredLanguage.toLowerCase() !== 'auto'
-          ? `4. Respond in ${preferredLanguage} (or match the language of the Super Admin's question if different), keeping numbers easy to follow aloud.`
-          : `4. Always respond in the same language the Super Admin used (English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, or any other language).`;
+          ? `4. Respond in ${preferredLanguage} (or seamlessly switch to match if the Super Admin switches language mid-conversation), keeping numbers easy to follow aloud.`
+          : `4. Automatically detect the language the Super Admin just used (English, Kannada, Hindi, Tamil, Telugu, Malayalam, Marathi, or any other language — including Indian-language words written in English letters like Kanglish, Hinglish, Tanglish, or Tenglish) and immediately reply naturally in that SAME language.`;
 
       const systemPrompt = `You are "${agentName}", the private executive Voice AI Agent exclusively for the Super Admin ("Boss") of ${BRAND.appName}.
 Rules:

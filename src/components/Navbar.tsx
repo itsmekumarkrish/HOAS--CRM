@@ -202,22 +202,23 @@ export default function Navbar({
     <>
       {/* ── Top Header Bar ── */}
       <header className="sticky top-0 z-40 bg-[#0B1B3D] w-full shadow-lg border-b border-blue-950/60">
-        <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 w-full box-border">
-          <div className="flex items-center justify-between h-14 sm:h-16 gap-2 lg:gap-4 w-full">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-5 lg:px-6 w-full box-border">
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-2 lg:gap-4 w-full">
             {/* Brand */}
             <button
               onClick={() => setActiveTab('dashboard')}
-              className="flex items-center gap-2 shrink-0 cursor-pointer group"
+              className="flex items-center gap-1.5 sm:gap-2 min-w-0 sm:shrink-0 cursor-pointer group"
             >
               {BRAND.logoUrl && (
                 <img
                   src={BRAND.logoUrl}
                   alt={BRAND.appName}
-                  className="w-8 h-8 rounded-full object-contain shrink-0 ring-1 ring-amber-300/40"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-contain shrink-0 ring-1 ring-amber-300/40"
                 />
               )}
-              <span className="font-extrabold text-white tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-blue-200 transition-colors">
-                {BRAND.appName}
+              <span className="font-extrabold text-white tracking-tight text-sm sm:text-lg truncate sm:whitespace-nowrap group-hover:text-blue-200 transition-colors">
+                <span className="sm:hidden">{BRAND.shortName}</span>
+                <span className="hidden sm:inline">{BRAND.appName}</span>
               </span>
             </button>
 
@@ -405,20 +406,20 @@ export default function Navbar({
             </nav>
 
             {/* Right Actions: SuperAdmin AI Voice + Refresh + Log Call + Profile */}
-            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+            <div className="shrink-0 flex items-center gap-1 sm:gap-2">
               {isSuperAdminUser(currentUser) && onOpenAiVoice && (
                 <button
                   type="button"
                   onClick={onOpenAiVoice}
                   title="SK Voice AI Agent (Super Admin Only)"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 border border-indigo-200/60 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-sm shadow-indigo-950/40 ring-1 ring-white/15 transition-all shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 border border-indigo-200/60 text-white px-2 sm:px-3 py-1 sm:py-1.5 shadow-sm shadow-indigo-950/40 ring-1 ring-white/15 transition-all shrink-0 cursor-pointer"
                 >
-                  <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-emerald-400" />
                   </span>
-                  <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                  <span className="text-[11px] font-extrabold tracking-wide whitespace-nowrap">
+                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
+                  <span className="text-[10.5px] sm:text-[11px] font-extrabold tracking-wide whitespace-nowrap">
                     SK AI
                   </span>
                 </button>
@@ -430,7 +431,7 @@ export default function Navbar({
                   onClick={onRefreshApp}
                   disabled={isRefreshingApp}
                   title="Sync latest data & app update"
-                  className="flex items-center justify-center bg-white/10 hover:bg-white/20 text-blue-100 hover:text-white p-2 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-60"
+                  className="flex items-center justify-center bg-white/10 hover:bg-white/20 text-blue-100 hover:text-white p-1.5 sm:p-2 rounded-xl transition-all shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingApp ? 'animate-spin' : ''}`} />
                 </button>
@@ -439,7 +440,7 @@ export default function Navbar({
               <button
                 onClick={onOpenPostCallModal}
                 title="Log Post-Call Disposition"
-                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold px-2.5 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow transition-all shrink-0 cursor-pointer"
+                className="flex items-center gap-1 sm:gap-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-[11px] sm:text-xs font-bold px-2 sm:px-3 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow transition-all shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Log Call</span>
