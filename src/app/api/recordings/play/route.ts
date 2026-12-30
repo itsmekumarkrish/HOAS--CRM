@@ -25,6 +25,7 @@ export async function GET(request: Request) {
     const mode = (searchParams.get('mode') || '').trim().toLowerCase();
     const download = searchParams.get('download') === '1';
     const proxy = searchParams.get('proxy') === '1';
+    const fresh = searchParams.get('fresh') === '1';
     const fileName = (searchParams.get('name') || '').trim() || undefined;
 
     const b2Key = rawKey
@@ -40,20 +41,30 @@ export async function GET(request: Request) {
       }
       const signedUrl = await getPresignedDownloadUrl(b2Key, {
         expiresIn: 43200,
+        fresh,
         downloadFileName: download ? fileName || 'Call_Recording.m4a' : undefined,
       });
       metric('recordings.playback_sign', 1, { outcome: 'success', storage: 'b2' });
       if (proxy) {
-        const upstream = await fetch(signedUrl, { cache: 'no-store' });
-        if (!upstream.ok) {
+        const rangeHeader = request.headers.get('range');
+        const upstream = await fetch(signedUrl, {
+          cache: 'no-store',
+          headers: rangeHeader ? { Range: rangeHeader } : undefined,
+        });
+        if (!upstream.ok && upstream.status !== 206) {
           return NextResponse.json({ success: false, error: 'Failed to stream recording' }, { status: 502 });
         }
+        const headers = new Headers();
+        headers.set('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
+        headers.set('Cache-Control', 'private, max-age=300');
+        headers.set('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+        const contentLen = upstream.headers.get('content-length');
+        if (contentLen) headers.set('Content-Length', contentLen);
+        const contentRange = upstream.headers.get('content-range');
+        if (contentRange) headers.set('Content-Range', contentRange);
         return new NextResponse(upstream.body, {
-          status: 200,
-          headers: {
-            'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
-            'Cache-Control': 'private, max-age=300',
-          },
+          status: upstream.status === 206 ? 206 : 200,
+          headers,
         });
       }
       if (mode === 'json') {

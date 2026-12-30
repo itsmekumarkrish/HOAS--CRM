@@ -236,7 +236,7 @@ const HYDRATE_RECENT_CALL_LIMIT = 30;
 
 export async function getPresignedDownloadUrl(
   key: string,
-  options?: { expiresIn?: number; downloadFileName?: string }
+  options?: { expiresIn?: number; downloadFileName?: string; fresh?: boolean }
 ): Promise<string> {
   const { client, config } = getB2Client();
   const cleanKey = sanitizeRecordingObjectKey(key);
@@ -246,7 +246,7 @@ export async function getPresignedDownloadUrl(
 
   const expiresIn = options?.expiresIn ?? 43200; // 12 hours
   const signingDate =
-    expiresIn >= 21600
+    !options?.fresh && expiresIn >= 21600
       ? new Date(Math.floor(Date.now() / PRESIGN_BUCKET_MS) * PRESIGN_BUCKET_MS)
       : undefined;
 

@@ -143,6 +143,21 @@ async function decodeAmrToWavUrl(targetUrl: string, rawRecordingUrl?: string): P
   return URL.createObjectURL(encodePcm16Wav(samples, sampleRate || 8000));
 }
 
+function canonicalRecordingIdentity(rawUrl?: string): string {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  if (s.startsWith('blob:') || s.startsWith('data:')) return s;
+  try {
+    const u = new URL(s, 'http://localhost');
+    if (u.hostname.toLowerCase().includes('backblazeb2.com')) {
+      return `${u.origin}${u.pathname}`;
+    }
+    return s;
+  } catch {
+    return s.split('?')[0];
+  }
+}
+
 export default function CallAudioPlayer({
   recordingUrl,
   durationSeconds = 0,
@@ -154,7 +169,7 @@ export default function CallAudioPlayer({
   const [isDownloading, setIsDownloading] = useState(false);
   const [audioError, setAudioError] = useState(false);
   const [activeUrl, setActiveUrl] = useState<string | undefined>(recordingUrl);
-  const [retriedSign, setRetriedSign] = useState(false);
+  const retryStageRef = useRef<0 | 1 | 2>(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.25 | 1.5 | 2>(1);
   const [totalDuration, setTotalDuration] = useState<number>(
@@ -162,6 +177,8 @@ export default function CallAudioPlayer({
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const decodedWavUrlRef = useRef<string | null>(null);
+  const lastIdentityRef = useRef<string>(canonicalRecordingIdentity(recordingUrl));
+  const pendingResumeSecRef = useRef<number>(0);
   const playerIdRef = useRef<number | null>(null);
   if (playerIdRef.current === null) {
     playerIdRef.current = nextPlayerId++;
@@ -181,12 +198,22 @@ export default function CallAudioPlayer({
       (activeUrl.startsWith('blob:') ||
         activeUrl.startsWith('data:') ||
         activeUrl.startsWith('b2://') ||
+        activeUrl.startsWith('/api/recordings/play') ||
         (activeUrl.startsWith('http') && !activeUrl.includes('cdn.keyown.com')))
   );
 
   useEffect(() => {
+    const nextIdentity = canonicalRecordingIdentity(recordingUrl);
+    if (nextIdentity === lastIdentityRef.current) {
+      if (durationSeconds > 0) {
+        setTotalDuration((prev) => (prev === 0 ? durationSeconds : prev));
+      }
+      return;
+    }
+    lastIdentityRef.current = nextIdentity;
     setActiveUrl(recordingUrl);
-    setRetriedSign(false);
+    retryStageRef.current = 0;
+    pendingResumeSecRef.current = 0;
     setTotalDuration(durationSeconds > 0 ? durationSeconds : 0);
     setCurrentTime(0);
     setIsPlaying(false);
@@ -235,8 +262,9 @@ export default function CallAudioPlayer({
 
   const resolveFreshPlaybackUrl = async (currentUrl: string): Promise<string> => {
     if (
-      !currentUrl.startsWith('b2://') &&
-      (!currentUrl.includes('backblazeb2.com') || isPresignedB2UrlStillValid(currentUrl))
+      currentUrl.startsWith('/api/recordings/play') ||
+      (!currentUrl.startsWith('b2://') &&
+        (!currentUrl.includes('backblazeb2.com') || isPresignedB2UrlStillValid(currentUrl)))
     ) {
       return currentUrl;
     }
@@ -264,10 +292,10 @@ export default function CallAudioPlayer({
     try {
       const targetUrl = await resolveFreshPlaybackUrl(activeUrl);
       if (activeGlobalPlayer?.id !== playerId) return;
-      if (isAmrAudioReference(fileName, targetUrl)) {
+      if (isAmrAudioReference(fileName, recordingUrl || targetUrl)) {
         if (!decodedWavUrlRef.current) {
           setIsDecoding(true);
-          decodedWavUrlRef.current = await decodeAmrToWavUrl(targetUrl, activeUrl);
+          decodedWavUrlRef.current = await decodeAmrToWavUrl(targetUrl, recordingUrl || activeUrl);
           setIsDecoding(false);
         }
         if (activeGlobalPlayer?.id !== playerId || !audioRef.current) return;
@@ -283,11 +311,15 @@ export default function CallAudioPlayer({
     } catch (err) {
       setIsDecoding(false);
       setIsPlaying(false);
-      releaseGlobalAudioPlayback(playerId);
       if (err instanceof DOMException && err.name === 'AbortError') {
+        releaseGlobalAudioPlayback(playerId);
         return;
       }
-      setAudioError(true);
+      const recovered = await retryPlaybackRecovery(recordingUrl || activeUrl);
+      if (!recovered) {
+        releaseGlobalAudioPlayback(playerId);
+        setAudioError(true);
+      }
     }
   };
 
@@ -321,9 +353,10 @@ export default function CallAudioPlayer({
   };
 
   const handleDownload = async () => {
-    if (!isPlayableAudio || !activeUrl || isDownloading) return;
+    const downloadSource = recordingUrl || activeUrl;
+    if (!isPlayableAudio || !downloadSource || isDownloading) return;
     setIsDownloading(true);
-    const targetName = resolveDownloadFileName(fileName, activeUrl);
+    const targetName = resolveDownloadFileName(fileName, downloadSource);
 
     try {
       const win = window as Window & {
@@ -337,17 +370,17 @@ export default function CallAudioPlayer({
         (typeof navigator !== 'undefined' && navigator.userAgent.includes('HoasAndroidApp'));
 
       // Local blob/data URLs (newly recorded/attached audio before cloud upload)
-      if (activeUrl.startsWith('blob:') || activeUrl.startsWith('data:')) {
-        triggerBrowserAnchorDownload(activeUrl, targetName, true);
+      if (downloadSource.startsWith('blob:') || downloadSource.startsWith('data:')) {
+        triggerBrowserAnchorDownload(downloadSource, targetName, true);
         return;
       }
 
       // Resolve a fresh Content-Disposition: attachment URL from /api/recordings/play
       let attachmentUrl = '';
-      if (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')) {
+      if (downloadSource.includes('backblazeb2.com') || downloadSource.startsWith('b2://')) {
         try {
           const signRes = await fetch(
-            `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(targetName)}&mode=json`,
+            `/api/recordings/play?url=${encodeURIComponent(downloadSource)}&download=1&name=${encodeURIComponent(targetName)}&mode=json`,
             { cache: 'no-store' }
           );
           if (signRes.ok) {
@@ -363,9 +396,9 @@ export default function CallAudioPlayer({
 
       const finalDownloadUrl =
         attachmentUrl ||
-        (activeUrl.includes('backblazeb2.com') || activeUrl.startsWith('b2://')
-          ? `/api/recordings/play?url=${encodeURIComponent(activeUrl)}&download=1&name=${encodeURIComponent(targetName)}`
-          : activeUrl);
+        (downloadSource.includes('backblazeb2.com') || downloadSource.startsWith('b2://')
+          ? `/api/recordings/play?url=${encodeURIComponent(downloadSource)}&download=1&name=${encodeURIComponent(targetName)}`
+          : downloadSource);
 
       // Android APK v1.8.4+: use native DownloadManager directly into Phone/Downloads
       if (win.HoasAndroidBridge?.downloadFile && /^https?:\/\//i.test(finalDownloadUrl)) {
@@ -407,6 +440,56 @@ export default function CallAudioPlayer({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const retryPlaybackRecovery = async (sourceUrl: string): Promise<boolean> => {
+    const cleanSource = recordingUrl || sourceUrl;
+    const isB2Ref =
+      !cleanSource.startsWith('/api/recordings/play') &&
+      (cleanSource.includes('backblazeb2.com') || cleanSource.startsWith('b2://'));
+    const stage = retryStageRef.current;
+    if (!isB2Ref || stage >= 2) return false;
+    const resumeAt = audioRef.current?.currentTime || currentTime || 0;
+    if (resumeAt > 0) pendingResumeSecRef.current = resumeAt;
+
+    if (stage === 0) {
+      retryStageRef.current = 1;
+      try {
+        const res = await fetch(
+          `/api/recordings/play?url=${encodeURIComponent(cleanSource)}&mode=json&fresh=1`,
+          { cache: 'no-store' }
+        );
+        const data = res.ok ? ((await res.json()) as { url?: string }) : null;
+        if (data?.url) {
+          setActiveUrl(data.url);
+          if (audioRef.current && !isAmrAudioReference(fileName, cleanSource)) {
+            audioRef.current.src = data.url;
+            audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+          }
+          setAudioError(false);
+          return true;
+        }
+      } catch {
+        // Fall through to proxy stage
+      }
+    }
+
+    retryStageRef.current = 2;
+    const proxyUrl = `/api/recordings/play?url=${encodeURIComponent(cleanSource)}&proxy=1`;
+    setActiveUrl(proxyUrl);
+    if (audioRef.current && !isAmrAudioReference(fileName, cleanSource)) {
+      audioRef.current.src = proxyUrl;
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+    }
+    setAudioError(false);
+    return true;
+  };
+
+  const handleManualRetry = () => {
+    if (!recordingUrl) return;
+    retryStageRef.current = 0;
+    setAudioError(false);
+    setActiveUrl(recordingUrl);
+  };
+
   if (!isPlayableAudio) {
     return (
       <div
@@ -420,15 +503,25 @@ export default function CallAudioPlayer({
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-semibold text-slate-600 truncate">
             {audioError
-              ? 'Recording unavailable — open Edit Call to re-upload audio'
+              ? 'Recording unavailable — tap Retry or re-upload audio'
               : totalDuration === 0
               ? 'No audio — call was not answered (0s)'
               : 'Sample call — no live audio file uploaded'}
           </p>
         </div>
-        <div className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-          {formatSeconds(totalDuration)}
-        </div>
+        {audioError && recordingUrl ? (
+          <button
+            type="button"
+            onClick={handleManualRetry}
+            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        ) : (
+          <div className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
+            {formatSeconds(totalDuration)}
+          </div>
+        )}
       </div>
     );
   }
@@ -447,33 +540,25 @@ export default function CallAudioPlayer({
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setTotalDuration(Math.round(d));
+            if (pendingResumeSecRef.current > 0 && e.currentTarget.duration > pendingResumeSecRef.current) {
+              e.currentTarget.currentTime = pendingResumeSecRef.current;
+              pendingResumeSecRef.current = 0;
+            }
           }}
           onError={() => {
             if (!audioRef.current?.currentSrc && !audioRef.current?.getAttribute('src')) {
               return;
             }
             setIsPlaying(false);
-            if (!retriedSign && activeUrl.includes('backblazeb2.com')) {
-              setRetriedSign(true);
-              fetch(`/api/recordings/play?url=${encodeURIComponent(activeUrl)}&mode=json`)
-                .then((res) => (res.ok ? res.json() : null))
-                .then((data: { url?: string } | null) => {
-                  if (data?.url && data.url !== activeUrl) {
-                    setActiveUrl(data.url);
-                    if (audioRef.current) {
-                      audioRef.current.src = data.url;
-                    }
-                    setAudioError(false);
-                  } else {
-                    setAudioError(true);
-                  }
-                })
-                .catch(() => {
-                  setAudioError(true);
-                });
+            if (!activeUrl) {
+              setAudioError(true);
               return;
             }
-            setAudioError(true);
+            void retryPlaybackRecovery(activeUrl).then((recovered) => {
+              if (!recovered) {
+                setAudioError(true);
+              }
+            });
           }}
           onPlay={() => {
             if (playerIdRef.current !== null) {
