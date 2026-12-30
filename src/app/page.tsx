@@ -41,6 +41,7 @@ import {
   matchesScopedUser,
 } from '@/lib/permissions';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
+import { Sparkles } from 'lucide-react';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -3542,6 +3543,25 @@ export default function HomePage() {
           handleRefreshApp();
         }}
       />
+
+      {actorIsSuperAdmin && activeTab === 'dashboard' && !isAiVoiceModalOpen && (
+        <button
+          type="button"
+          onClick={() => setIsAiVoiceModalOpen(true)}
+          title="SK Voice AI Agent (Super Admin Only)"
+          aria-label="Open SK Voice AI Agent"
+          className="fixed right-4 bottom-20 md:right-6 md:bottom-6 z-40 w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 via-violet-600 to-purple-700 hover:from-indigo-400 hover:to-purple-600 hover:scale-105 active:scale-95 text-white shadow-lg shadow-indigo-950/35 ring-2 ring-white flex flex-col items-center justify-center cursor-pointer transition-all"
+        >
+          <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border-2 border-white" />
+          </span>
+          <Sparkles className="w-3.5 h-3.5 text-amber-200 leading-none" />
+          <span className="text-[10px] font-extrabold leading-none tracking-wide mt-0.5">
+            SK
+          </span>
+        </button>
+      )}
 
       {actorIsSuperAdmin && isAiVoiceModalOpen && (
         <div

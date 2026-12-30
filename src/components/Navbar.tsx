@@ -17,7 +17,6 @@ import {
   ChevronDown,
   RefreshCw,
   MapPin,
-  Sparkles,
 } from 'lucide-react';
 import { CRMUser, PresenceStatus } from '@/types/crm';
 import { hasManagerPermission, isSuperAdminUser } from '@/lib/permissions';
@@ -405,25 +404,8 @@ export default function Navbar({
               )}
             </nav>
 
-            {/* Right Actions: SuperAdmin AI Voice + Refresh + Log Call + Profile */}
+            {/* Right Actions: Refresh + Log Call + Profile */}
             <div className="shrink-0 flex items-center gap-1 sm:gap-2">
-              {isSuperAdminUser(currentUser) && onOpenAiVoice && (
-                <button
-                  type="button"
-                  onClick={onOpenAiVoice}
-                  title="SK Voice AI Agent (Super Admin Only)"
-                  className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 border border-indigo-200/60 text-white px-2 sm:px-3 py-1 sm:py-1.5 shadow-sm shadow-indigo-950/40 ring-1 ring-white/15 transition-all shrink-0 cursor-pointer"
-                >
-                  <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-emerald-400" />
-                  </span>
-                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
-                  <span className="text-[10.5px] sm:text-[11px] font-extrabold tracking-wide whitespace-nowrap">
-                    SK AI
-                  </span>
-                </button>
-              )}
 
               {onRefreshApp && (
                 <button
