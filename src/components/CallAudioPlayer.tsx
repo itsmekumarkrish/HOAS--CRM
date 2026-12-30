@@ -28,6 +28,7 @@ function releaseGlobalAudioPlayback(id: number) {
 interface CallAudioPlayerProps {
   callId?: string;
   aiAnalysis?: CallAiAnalysis;
+  canAnalyzeAi?: boolean;
   recordingUrl?: string;
   durationSeconds?: number;
   fileName?: string;
@@ -164,6 +165,7 @@ function canonicalRecordingIdentity(rawUrl?: string): string {
 export default function CallAudioPlayer({
   callId,
   aiAnalysis,
+  canAnalyzeAi = false,
   recordingUrl,
   durationSeconds = 0,
   fileName = 'Call_Recording.m4a',
@@ -683,8 +685,8 @@ export default function CallAudioPlayer({
         {playbackRate}x
       </button>
 
-      {/* AI Analysis Toggle / Trigger */}
-      {callId && durationSeconds > 0 && (
+      {/* AI Analysis Toggle / Trigger (Strictly Super Admin only) */}
+      {canAnalyzeAi && callId && durationSeconds > 0 && (
         <button
           type="button"
           onClick={() => void handleAnalyzeRecording(false)}

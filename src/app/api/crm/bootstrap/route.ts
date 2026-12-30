@@ -65,11 +65,13 @@ export async function GET(request: Request) {
     let attendance = (attendanceRows as Record<string, unknown>[]).map(mapAttendanceRow);
 
     if (superSets) {
-      calls = calls.filter(
-        (c) =>
-          !superSets.ids.has(c.agentId) &&
-          !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
-      );
+      calls = calls
+        .filter(
+          (c) =>
+            !superSets.ids.has(c.agentId) &&
+            !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
+        )
+        .map((c) => (c.aiAnalysis ? { ...c, aiAnalysis: undefined } : c));
       attendance = attendance.filter(
         (a) =>
           !superSets.ids.has(a.userId) &&

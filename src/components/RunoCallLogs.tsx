@@ -39,6 +39,7 @@ interface RunoCallLogsProps {
   initialFilter?: CallLogFilterKey;
   initialAgentFilter?: string;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   dateRangeLabel?: string;
   onEditCall?: (call: CallLog) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
@@ -60,6 +61,7 @@ export default function RunoCallLogs({
   initialFilter = 'all',
   initialAgentFilter = 'all',
   isAdmin = false,
+  isSuperAdmin = false,
   dateRangeLabel,
   onEditCall,
   onViewHistory,
@@ -362,6 +364,7 @@ export default function RunoCallLogs({
                       <CallAudioPlayer
                         callId={call.id}
                         aiAnalysis={call.aiAnalysis}
+                        canAnalyzeAi={isSuperAdmin}
                         recordingUrl={call.recordingUrl}
                         fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
                         durationSeconds={call.durationSeconds}
@@ -684,6 +687,7 @@ export default function RunoCallLogs({
                             <CallAudioPlayer
                               callId={call.id}
                               aiAnalysis={call.aiAnalysis}
+                              canAnalyzeAi={isSuperAdmin}
                               recordingUrl={call.recordingUrl}
                               fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
                               durationSeconds={call.durationSeconds}

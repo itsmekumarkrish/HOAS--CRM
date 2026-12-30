@@ -13,6 +13,12 @@ export async function POST(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
+    if (!isSuperAdminUser(auth.user)) {
+      return NextResponse.json(
+        { success: false, error: 'AI Call Analysis is restricted to Super Admin only.' },
+        { status: 403 }
+      );
+    }
 
     const body = (await request.json().catch(() => ({}))) as {
       callId?: string;

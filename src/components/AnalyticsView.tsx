@@ -20,8 +20,10 @@ import {
   BellRing,
   Copy,
   AlertTriangle,
+  Volume2,
 } from 'lucide-react';
 import { AiDailyReport, AttendanceRecord, CallLog, CRMUser, Lead, SiteVisit } from '@/types/crm';
+import AiVoiceAgentPanel from '@/components/AiVoiceAgentPanel';
 import { formatDuration } from '@/lib/utils';
 import { computeEmployeeReports, isConnectedCall } from '@/lib/employeeStats';
 import {
@@ -46,6 +48,9 @@ interface AnalyticsViewProps {
   onChangeDateRange: (r: DateRangeKey) => void;
   customFrom: string;
   customTo: string;
+  isSuperAdmin?: boolean;
+  initialSubTab?: 'employees' | 'statement' | 'summary' | 'recordings' | 'ai';
+  autoSpeakBrief?: boolean;
   onViewEmployeeCalls?: (employeeName: string) => void;
 }
 
@@ -110,9 +115,14 @@ export default function AnalyticsView({
   onChangeDateRange,
   customFrom,
   customTo,
+  isSuperAdmin = false,
+  initialSubTab = 'employees',
+  autoSpeakBrief = false,
   onViewEmployeeCalls,
 }: AnalyticsViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings' | 'ai'>('employees');
+  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings' | 'ai'>(
+    isSuperAdmin && initialSubTab === 'ai' ? 'ai' : 'employees'
+  );
   const [isGraphViewOpen, setIsGraphViewOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [aiReports, setAiReports] = useState<AiDailyReport[]>([]);
@@ -123,9 +133,18 @@ export default function AnalyticsView({
   const [aiPushSending, setAiPushSending] = useState(false);
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
   const [waDigestCopied, setWaDigestCopied] = useState(false);
+  const [spokenBriefText, setSpokenBriefText] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activeSubTab !== 'ai') return;
+    if (isSuperAdmin && initialSubTab === 'ai') {
+      setActiveSubTab('ai');
+    } else if (!isSuperAdmin && activeSubTab === 'ai') {
+      setActiveSubTab('employees');
+    }
+  }, [activeSubTab, initialSubTab, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!isSuperAdmin || activeSubTab !== 'ai') return;
     let active = true;
     setAiLoading(true);
     fetch('/api/reports/ai-summary', { cache: 'no-store' })
@@ -137,6 +156,9 @@ export default function AnalyticsView({
         setAiReports(list);
         if (list.length > 0 && !selectedAiReport) {
           setSelectedAiReport(list[0]);
+          if (autoSpeakBrief) {
+            setSpokenBriefText(`Hey Boss, here is your briefing for ${list[0].reportDateIst}. ${list[0].executiveSummary}`);
+          }
         }
       })
       .catch(() => {})
@@ -146,7 +168,7 @@ export default function AnalyticsView({
     return () => {
       active = false;
     };
-  }, [activeSubTab, selectedAiReport]);
+  }, [activeSubTab, autoSpeakBrief, isSuperAdmin, selectedAiReport]);
 
   const handleGenerateAiBrief = async (rangeOverride?: DateRangeKey) => {
     if (aiGenerating) return;
@@ -524,7 +546,7 @@ export default function AnalyticsView({
       </div>
 
       {/* App Segmented Tab Bar */}
-      <div className="grid grid-cols-5 gap-1 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+      <div className={`grid ${isSuperAdmin ? 'grid-cols-5' : 'grid-cols-4'} gap-1 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs`}>
         <button
           type="button"
           onClick={() => setActiveSubTab('employees')}
@@ -576,18 +598,20 @@ export default function AnalyticsView({
           <span className="truncate">Audio ({recordedCalls.length})</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('ai')}
-          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-            activeSubTab === 'ai'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">AI Agent</span>
-        </button>
+        {isSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('ai')}
+            className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+              activeSubTab === 'ai'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">AI Agent</span>
+          </button>
+        )}
       </div>
 
       {/* Collapsible Graph Bar */}
@@ -1114,6 +1138,7 @@ export default function AnalyticsView({
                   <CallAudioPlayer
                     callId={call.id}
                     aiAnalysis={call.aiAnalysis}
+                    canAnalyzeAi={isSuperAdmin}
                     recordingUrl={call.recordingUrl}
                     fileName={`REC_${(call.callerName || call.callerNumber).replace(/\s+/g, '_')}.mp3`}
                     durationSeconds={call.durationSeconds}
@@ -1125,9 +1150,10 @@ export default function AnalyticsView({
           </div>
         )}
 
-        {/* Tab 4: AI Reports & Morning Briefing Agent */}
-        {activeSubTab === 'ai' && (
+        {/* Tab 4: AI Reports & Morning Briefing Agent (Strictly Super Admin ONLY) */}
+        {isSuperAdmin && activeSubTab === 'ai' && (
           <div className="space-y-4">
+            <AiVoiceAgentPanel autoSpeakText={spokenBriefText} />
             <div className="rounded-2xl bg-gradient-to-br from-indigo-950 via-[#15285A] to-[#0B1B3D] text-white p-4 space-y-3 border border-indigo-400/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
@@ -1213,22 +1239,36 @@ export default function AnalyticsView({
                       {selectedAiReport.headline}
                     </h4>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(selectedAiReport.whatsappDigest);
-                        setWaDigestCopied(true);
-                        setTimeout(() => setWaDigestCopied(false), 2500);
-                      } catch {
-                        // ignore clipboard failure
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSpokenBriefText(
+                          `Hey Boss, here is your ${selectedAiReport.periodLabel} briefing for ${selectedAiReport.reportDateIst}. ${selectedAiReport.executiveSummary}`
+                        )
                       }
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer"
-                  >
-                    {waDigestCopied ? <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{waDigestCopied ? 'Copied Digest' : 'Copy WhatsApp Digest'}</span>
-                  </button>
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Listen in Voice</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(selectedAiReport.whatsappDigest);
+                          setWaDigestCopied(true);
+                          setTimeout(() => setWaDigestCopied(false), 2500);
+                        } catch {
+                          // ignore clipboard failure
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer"
+                    >
+                      {waDigestCopied ? <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{waDigestCopied ? 'Copied Digest' : 'Copy WhatsApp Digest'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">

@@ -212,11 +212,13 @@ export async function GET(request: Request) {
         (callRows as Record<string, unknown>[]).map(mapCallRow)
       );
       if (superSets) {
-        calls = calls.filter(
-          (c) =>
-            !superSets.ids.has(c.agentId) &&
-            !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
-        );
+        calls = calls
+          .filter(
+            (c) =>
+              !superSets.ids.has(c.agentId) &&
+              !superSets.namesLower.has((c.agentName || '').trim().toLowerCase())
+          )
+          .map((c) => (c.aiAnalysis ? { ...c, aiAnalysis: undefined } : c));
       }
       payload.calls = calls;
       payload.callsDelta = Boolean(cutoffIso);

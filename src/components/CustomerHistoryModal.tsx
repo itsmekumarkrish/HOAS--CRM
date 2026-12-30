@@ -43,6 +43,7 @@ interface CustomerHistoryModalProps {
   leads: Lead[];
   calls: CallLog[];
   invoiceRequests?: InvoiceRequest[];
+  isSuperAdmin?: boolean;
   onSavePaymentProof?: (
     leadId: string,
     paymentRef?: string,
@@ -99,6 +100,7 @@ export default function CustomerHistoryModal({
   leads,
   calls,
   invoiceRequests = [],
+  isSuperAdmin = false,
   onSavePaymentProof,
   onRequestInvoice,
   onTrustScoreChange,
@@ -732,6 +734,7 @@ export default function CustomerHistoryModal({
                               <CallAudioPlayer
                                 callId={call.id}
                                 aiAnalysis={call.aiAnalysis}
+                                canAnalyzeAi={isSuperAdmin}
                                 recordingUrl={call.recordingUrl}
                                 fileName={`REC_${attemptLabel.replace(/\s+/g, '_')}_${(displayName || 'Call').replace(/\s+/g, '_')}.mp3`}
                                 durationSeconds={call.durationSeconds}

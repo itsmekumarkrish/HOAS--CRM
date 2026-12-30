@@ -29,7 +29,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
-import { hasManagerPermission, isLeadAssignableUser } from '@/lib/permissions';
+import { hasManagerPermission, isLeadAssignableUser, isSuperAdminUser } from '@/lib/permissions';
 import BulkLeadUploadModal, {
   BulkImportSummary,
   BulkUploadLeadPayload,
@@ -320,6 +320,7 @@ interface LeadCardProps {
   onOpenUpdateVisit?: (visit: SiteVisit) => void;
   onOpenScheduleFollowUp?: (lead: Lead) => void;
   canReassignVisit?: boolean;
+  isSuperAdmin?: boolean;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
 }
@@ -339,6 +340,7 @@ function LeadCard({
   onOpenUpdateVisit,
   onOpenScheduleFollowUp,
   canReassignVisit = false,
+  isSuperAdmin = false,
   onCallLead,
   onViewHistory,
 }: LeadCardProps) {
@@ -703,6 +705,7 @@ function LeadCard({
           <CallAudioPlayer
             callId={latestRecordedCall.id}
             aiAnalysis={latestRecordedCall.aiAnalysis}
+            canAnalyzeAi={isSuperAdmin}
             recordingUrl={latestRecordedCall.recordingUrl}
             fileName={`REC_${lead.name.replace(/\s/g, '_')}_1.mp3`}
             durationSeconds={latestRecordedCall.durationSeconds ?? 0}
@@ -718,6 +721,7 @@ function LeadCard({
                   <CallAudioPlayer
                     callId={recCall.id}
                     aiAnalysis={recCall.aiAnalysis}
+                    canAnalyzeAi={isSuperAdmin}
                     recordingUrl={recCall.recordingUrl}
                     fileName={`REC_${lead.name.replace(/\s/g, '_')}_${idx + 2}.mp3`}
                     durationSeconds={recCall.durationSeconds ?? 0}
@@ -1900,6 +1904,7 @@ export default function RunoLeadBuckets({
                     (hasManagerPermission(currentUser, 'manageTeamVisits') ||
                       leadVisit.assignedById === currentUser.id)
                   )}
+                  isSuperAdmin={isSuperAdminUser(currentUser)}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
                 />
@@ -2403,6 +2408,7 @@ export default function RunoLeadBuckets({
                               <CallAudioPlayer
                                 callId={latestRecordedCall?.id}
                                 aiAnalysis={latestRecordedCall?.aiAnalysis}
+                                canAnalyzeAi={isSuperAdminUser(currentUser)}
                                 recordingUrl={latestRecordedCall?.recordingUrl}
                                 fileName={`REC_${lead.name.replace(/\s/g, '_')}.mp3`}
                                 durationSeconds={latestRecordedCall?.durationSeconds ?? 0}

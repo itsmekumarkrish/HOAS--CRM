@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/auth';
 import { generateAndMaybeSaveAiReport } from '@/lib/dailyReportRunner';
 import { toIstIsoDate } from '@/lib/dateFilter';
 import { ensureDbReady, getSql, hasDatabaseConfigured } from '@/lib/db';
+import { isSuperAdminUser } from '@/lib/permissions';
 import { getLiveSubscriptionState } from '@/lib/tenantConfig';
 import { sendWebPushToTargets } from '@/lib/webPush';
 
@@ -26,8 +27,8 @@ function isAuthorizedCron(request: Request): boolean {
 
 async function runMorningReportDispatch(request: Request) {
   const authUser = await getAuthenticatedUser(request);
-  if (!isAuthorizedCron(request) && authUser?.role !== 'admin') {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!isAuthorizedCron(request) && !isSuperAdminUser(authUser)) {
+    return NextResponse.json({ success: false, error: 'Super Admin access required.' }, { status: 401 });
   }
 
   if (!hasDatabaseConfigured()) {
@@ -65,15 +66,58 @@ async function runMorningReportDispatch(request: Request) {
     explicitId: morningId,
   });
 
-  const pushRes = await sendWebPushToTargets(
-    { role: 'admin' },
-    {
-      title: `Morning AI Report · ${report.reportDateIst}`,
-      body: report.headline,
-      url: '/?tab=analytics',
-      tag: morningId,
+  // Deliver push alerts strictly to Super Admin accounts only (never Regular Admins or staff)
+  const superAdmins = (await sql`
+    SELECT id FROM crm_users
+    WHERE is_active = TRUE
+      AND role = 'admin'
+      AND (id = 'admin-1' OR LOWER(username) = 'admin')
+  `) as { id: string }[];
+  const superIds = superAdmins.length > 0 ? superAdmins.map((u) => u.id) : ['admin-1'];
+
+  let pushSentTotal = 0;
+  for (const uid of superIds) {
+    const pushRes = await sendWebPushToTargets(
+      { userId: uid },
+      {
+        title: `Hey Boss · Morning AI Briefing (${report.reportDateIst})`,
+        body: report.headline,
+        url: '/?tab=analytics&sub=ai&autospeak=1',
+        tag: morningId,
+      }
+    ).catch(() => ({ sent: 0, failed: 0 }));
+    pushSentTotal += pushRes.sent;
+  }
+
+  // Optional Twilio outbound phone call to Super Admin if Twilio env vars are configured
+  let phoneCallPlaced = false;
+  const twilioSid = (process.env.TWILIO_ACCOUNT_SID || '').trim();
+  const twilioToken = (process.env.TWILIO_AUTH_TOKEN || '').trim();
+  const twilioFrom = (process.env.TWILIO_FROM_NUMBER || '').trim();
+  const callTo = (process.env.SUPER_ADMIN_CALL_TO || '').trim();
+  if (twilioSid && twilioToken && twilioFrom && callTo) {
+    try {
+      const spokenText = `Hey Boss, here is your morning briefing for ${report.reportDateIst}. ${report.executiveSummary}`
+        .replace(/[<>&"]/g, ' ')
+        .slice(0, 1200);
+      const twiml = `<Response><Say voice="Polly.Aditi">${spokenText}</Say></Response>`;
+      const form = new URLSearchParams({ To: callTo, From: twilioFrom, Twiml: twiml });
+      const twRes = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilioSid)}/Calls.json`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64')}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: form.toString(),
+        }
+      );
+      phoneCallPlaced = twRes.ok;
+    } catch {
+      phoneCallPlaced = false;
     }
-  ).catch(() => ({ sent: 0, failed: 0 }));
+  }
 
   const webhookUrl = (process.env.DAILY_REPORT_WEBHOOK_URL || '').trim();
   let webhookSent = false;
@@ -97,7 +141,8 @@ async function runMorningReportDispatch(request: Request) {
   return NextResponse.json({
     success: true,
     aiProvider,
-    pushSent: pushRes.sent,
+    pushSent: pushSentTotal,
+    phoneCallPlaced,
     webhookSent,
     report,
   });

@@ -17,9 +17,10 @@ import {
   ChevronDown,
   RefreshCw,
   MapPin,
+  Sparkles,
 } from 'lucide-react';
 import { CRMUser, PresenceStatus } from '@/types/crm';
-import { hasManagerPermission } from '@/lib/permissions';
+import { hasManagerPermission, isSuperAdminUser } from '@/lib/permissions';
 import { PRESENCE_BADGE } from '@/lib/presence';
 
 export type TabId =
@@ -45,6 +46,7 @@ interface NavbarProps {
   currentUser: CRMUser;
   agentStatus?: PresenceStatus;
   onOpenProfile?: () => void;
+  onOpenAiVoice?: () => void;
   onLogout?: () => void;
   onRefreshApp?: () => void;
   isRefreshingApp?: boolean;
@@ -130,6 +132,7 @@ export default function Navbar({
   currentUser,
   agentStatus = 'online',
   onOpenProfile,
+  onOpenAiVoice,
   onRefreshApp,
   isRefreshingApp = false,
 }: NavbarProps) {
@@ -401,8 +404,20 @@ export default function Navbar({
               )}
             </nav>
 
-            {/* Right Actions: Refresh + Log Call + Logout */}
+            {/* Right Actions: SuperAdmin AI Voice + Refresh + Log Call + Profile */}
             <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+              {isSuperAdminUser(currentUser) && onOpenAiVoice && (
+                <button
+                  type="button"
+                  onClick={onOpenAiVoice}
+                  title="Boss Voice AI Agent (Super Admin Only)"
+                  className="flex items-center gap-1 bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-300/35 text-indigo-100 hover:text-white px-2 xl:px-2.5 py-1.5 rounded-xl transition-all shrink-0 cursor-pointer text-[11px] font-extrabold"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
+                  <span className="hidden sm:inline">AI</span>
+                </button>
+              )}
+
               {onRefreshApp && (
                 <button
                   type="button"

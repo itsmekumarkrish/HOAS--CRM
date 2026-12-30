@@ -3,7 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { getConfiguredAiProvider } from '@/lib/aiClient';
 import type { DateRangeKey } from '@/lib/dateFilter';
 import { generateAndMaybeSaveAiReport, listSavedAiReports } from '@/lib/dailyReportRunner';
-import { hasManagerPermission } from '@/lib/permissions';
+import { isSuperAdminUser } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +11,11 @@ export async function GET(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
-
-    const allowed =
-      auth.user.role === 'admin' ||
-      hasManagerPermission(auth.user, 'viewAnalyticsLeaderboard');
-    if (!allowed) {
-      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    if (!isSuperAdminUser(auth.user)) {
+      return NextResponse.json(
+        { success: false, error: 'AI Reports are restricted to Super Admin only.' },
+        { status: 403 }
+      );
     }
 
     const reports = await listSavedAiReports(20);
@@ -36,12 +35,11 @@ export async function POST(request: Request) {
   try {
     const auth = await requireAuth(request);
     if (auth.error) return auth.error;
-
-    const allowed =
-      auth.user.role === 'admin' ||
-      hasManagerPermission(auth.user, 'viewAnalyticsLeaderboard');
-    if (!allowed) {
-      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    if (!isSuperAdminUser(auth.user)) {
+      return NextResponse.json(
+        { success: false, error: 'AI Reports are restricted to Super Admin only.' },
+        { status: 403 }
+      );
     }
 
     const body = (await request.json().catch(() => ({}))) as {

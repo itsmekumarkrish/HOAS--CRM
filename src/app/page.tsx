@@ -20,6 +20,7 @@ import ProfileDrawer from '@/components/ProfileDrawer';
 import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '@/components/SiteVisitModal';
 import LiveFieldTeamView from '@/components/LiveFieldTeamView';
 import ShopVisitCameraModal from '@/components/ShopVisitCameraModal';
+import AiVoiceAgentPanel from '@/components/AiVoiceAgentPanel';
 import { resolveEffectiveFieldTracking } from '@/lib/fieldTracking';
 import { BulkImportSummary, BulkUploadLeadPayload } from '@/components/BulkLeadUploadModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
@@ -106,6 +107,9 @@ export default function HomePage() {
     visit?: SiteVisit | null;
   } | null>(null);
   const [isShopVisitModalOpen, setIsShopVisitModalOpen] = useState(false);
+  const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
+  const [analyticsInitialSubTab, setAnalyticsInitialSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings' | 'ai'>('employees');
+  const [analyticsAutoSpeak, setAnalyticsAutoSpeak] = useState(false);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
   const [postCallPrefill, setPostCallPrefill] = useState<PostCallPrefill | undefined>(undefined);
   const [historyTarget, setHistoryTarget] = useState<CustomerHistoryTarget | null>(null);
@@ -641,6 +645,12 @@ export default function HomePage() {
       ];
       if (tabParam && validTabs.includes(tabParam)) {
         setActiveTab(tabParam);
+      }
+      if (urlParams.get('sub') === 'ai') {
+        setAnalyticsInitialSubTab('ai');
+      }
+      if (urlParams.get('autospeak') === '1') {
+        setAnalyticsAutoSpeak(true);
       }
     } catch {
       // fallback to defaults
@@ -2975,6 +2985,7 @@ export default function HomePage() {
         currentUser={currentUser}
         agentStatus={isOnline ? agentStatus : 'offline'}
         onOpenProfile={() => setIsProfileOpen(true)}
+        onOpenAiVoice={actorIsSuperAdmin ? () => setIsAiVoiceModalOpen(true) : undefined}
         onLogout={handleLogout}
         onRefreshApp={handleRefreshApp}
         isRefreshingApp={isRefreshingApp || isCloudSyncing}
@@ -3295,6 +3306,7 @@ export default function HomePage() {
             initialFilter={callLogFilter}
             initialAgentFilter={callLogAgentFilter}
             isAdmin={canViewTeamCalls}
+            isSuperAdmin={actorIsSuperAdmin}
             dateRangeLabel={DATE_OPTIONS.find((o) => o.id === dateRange)?.label}
             onEditCall={handleOpenEditCall}
             onViewHistory={(t) => setHistoryTarget(t)}
@@ -3350,6 +3362,9 @@ export default function HomePage() {
             onChangeDateRange={setDateRange}
             customFrom={customFrom}
             customTo={customTo}
+            isSuperAdmin={actorIsSuperAdmin}
+            initialSubTab={analyticsInitialSubTab}
+            autoSpeakBrief={analyticsAutoSpeak}
             onViewEmployeeCalls={(empName) => {
               setCallLogAgentFilter(empName);
               setCallLogFilter('all');
@@ -3453,6 +3468,7 @@ export default function HomePage() {
         leads={leads}
         calls={calls}
         invoiceRequests={invoiceRequests}
+        isSuperAdmin={actorIsSuperAdmin}
         onSavePaymentProof={handleSavePaymentProof}
         onRequestInvoice={handleRequestInvoice}
         onTrustScoreChange={handleTrustScoreChange}
@@ -3526,6 +3542,34 @@ export default function HomePage() {
           handleRefreshApp();
         }}
       />
+
+      {actorIsSuperAdmin && isAiVoiceModalOpen && (
+        <div
+          className="fixed inset-0 z-[85] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setIsAiVoiceModalOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-3 sm:p-4 space-y-2 overflow-y-auto">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+                  Private Voice AI Agent · Super Admin
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsAiVoiceModalOpen(false)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <AiVoiceAgentPanel />
+            </div>
+          </div>
+        </div>
+      )}
 
       {isAndroidGpsLocked && (
         <div className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-5">
