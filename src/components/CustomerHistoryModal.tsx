@@ -730,6 +730,8 @@ export default function CustomerHistoryModal({
                             {/* Call Recording Player */}
                             {call.hasRecording && call.recordingUrl ? (
                               <CallAudioPlayer
+                                callId={call.id}
+                                aiAnalysis={call.aiAnalysis}
                                 recordingUrl={call.recordingUrl}
                                 fileName={`REC_${attemptLabel.replace(/\s+/g, '_')}_${(displayName || 'Call').replace(/\s+/g, '_')}.mp3`}
                                 durationSeconds={call.durationSeconds}

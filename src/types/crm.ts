@@ -38,6 +38,48 @@ export type RunoBucket =
   | 'closed_won'
   | 'junk';
 
+export interface CallAiAnalysis {
+  summary: string;
+  language: string;
+  sentiment: 'positive' | 'neutral' | 'hesitant' | 'negative';
+  interestLevel: 'Hot' | 'Warm' | 'Cold' | 'Not Interested';
+  agentScore: number; // 0-100
+  keyPoints: string[];
+  objections: string[];
+  nextAction: string;
+  coachingTips: string[];
+  transcript: { speaker: string; text: string; time?: string }[];
+  provider: 'gemini' | 'groq';
+  analyzedAt: string;
+}
+
+export interface AiDailyReport {
+  id: string;
+  reportDateIst: string;
+  periodLabel: string;
+  headline: string;
+  executiveSummary: string;
+  highlights: string[];
+  risksAndGaps: string[];
+  actionPlan: string[];
+  coachingFocus: string[];
+  whatsappDigest: string;
+  metrics: {
+    totalCalls: number;
+    connectedCalls: number;
+    connectRatePct: number;
+    totalTalkSeconds: number;
+    hotLeadsCount: number;
+    visitsOrDemosCount: number;
+    closedWonCount: number;
+    activeStaffCount: number;
+    lateCheckInsCount: number;
+    analyzedRecordingsCount: number;
+  };
+  provider: 'gemini' | 'groq' | 'local';
+  generatedAt: string;
+}
+
 export interface CallLog {
   id: string;
   leadId?: string;
@@ -61,6 +103,7 @@ export interface CallLog {
   recordingUrl?: string;
   hasRecording?: boolean;
   trustScore?: number;
+  aiAnalysis?: CallAiAnalysis;
 }
 
 export interface Lead {

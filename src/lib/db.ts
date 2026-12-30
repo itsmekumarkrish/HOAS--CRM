@@ -4,6 +4,7 @@ import {
   AttendanceRecord,
   BgSyncStatus,
   BreakEntry,
+  CallAiAnalysis,
   CallLog,
   CRMUser,
   FieldTrackingMode,
@@ -207,6 +208,14 @@ export async function ensureDbReady(): Promise<void> {
     await sql`
       ALTER TABLE crm_calls
       ADD COLUMN IF NOT EXISTS ring_duration_seconds INTEGER NOT NULL DEFAULT 0
+    `;
+    await sql`
+      ALTER TABLE crm_calls
+      ADD COLUMN IF NOT EXISTS ai_analysis JSONB
+    `;
+    await sql`
+      ALTER TABLE crm_calls
+      ADD COLUMN IF NOT EXISTS ai_analyzed_at TIMESTAMPTZ
     `;
 
     await sql`
@@ -500,6 +509,20 @@ export async function ensureDbReady(): Promise<void> {
 
     await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_address TEXT`;
     await sql`ALTER TABLE crm_site_visits ADD COLUMN IF NOT EXISTS location_url TEXT`;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_ai_reports (
+        id TEXT PRIMARY KEY,
+        report_date_ist TEXT NOT NULL,
+        period_key TEXT NOT NULL,
+        report_json JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_crm_ai_reports_date
+      ON crm_ai_reports (report_date_ist DESC, created_at DESC)
+    `;
 
     // Incremental sync tracking: updated_at columns + auto-touch triggers on crm_calls and crm_leads
     await sql`ALTER TABLE crm_calls ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ`;
@@ -857,6 +880,10 @@ export function mapCallRow(row: Record<string, unknown>): CallLog {
     trustScore:
       row.trust_score !== null && row.trust_score !== undefined
         ? Number(row.trust_score)
+        : undefined,
+    aiAnalysis:
+      row.ai_analysis && typeof row.ai_analysis === 'object'
+        ? (row.ai_analysis as CallAiAnalysis)
         : undefined,
   };
 }

@@ -360,6 +360,8 @@ export default function RunoCallLogs({
                   {call.hasRecording && call.recordingUrl && (
                     <div onClick={(e) => e.stopPropagation()}>
                       <CallAudioPlayer
+                        callId={call.id}
+                        aiAnalysis={call.aiAnalysis}
                         recordingUrl={call.recordingUrl}
                         fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
                         durationSeconds={call.durationSeconds}
@@ -680,6 +682,8 @@ export default function RunoCallLogs({
                         <tr className="bg-blue-50/40">
                           <td colSpan={7} className="px-4 py-2.5">
                             <CallAudioPlayer
+                              callId={call.id}
+                              aiAnalysis={call.aiAnalysis}
                               recordingUrl={call.recordingUrl}
                               fileName={`REC_${(call.callerName ?? 'unknown').replace(/\s/g, '_')}.m4a`}
                               durationSeconds={call.durationSeconds}

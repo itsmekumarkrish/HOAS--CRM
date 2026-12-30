@@ -701,6 +701,8 @@ function LeadCard({
             )}
           </div>
           <CallAudioPlayer
+            callId={latestRecordedCall.id}
+            aiAnalysis={latestRecordedCall.aiAnalysis}
             recordingUrl={latestRecordedCall.recordingUrl}
             fileName={`REC_${lead.name.replace(/\s/g, '_')}_1.mp3`}
             durationSeconds={latestRecordedCall.durationSeconds ?? 0}
@@ -714,6 +716,8 @@ function LeadCard({
                     Earlier Call · {formatLeadCallStamp(recCall.timestamp)}
                   </div>
                   <CallAudioPlayer
+                    callId={recCall.id}
+                    aiAnalysis={recCall.aiAnalysis}
                     recordingUrl={recCall.recordingUrl}
                     fileName={`REC_${lead.name.replace(/\s/g, '_')}_${idx + 2}.mp3`}
                     durationSeconds={recCall.durationSeconds ?? 0}
@@ -2397,6 +2401,8 @@ export default function RunoLeadBuckets({
                           <tr className="bg-blue-50/40">
                             <td colSpan={6} className="px-4 py-2.5">
                               <CallAudioPlayer
+                                callId={latestRecordedCall?.id}
+                                aiAnalysis={latestRecordedCall?.aiAnalysis}
                                 recordingUrl={latestRecordedCall?.recordingUrl}
                                 fileName={`REC_${lead.name.replace(/\s/g, '_')}.mp3`}
                                 durationSeconds={latestRecordedCall?.durationSeconds ?? 0}

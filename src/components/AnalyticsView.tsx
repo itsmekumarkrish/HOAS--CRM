@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BRAND, INDUSTRY_UI } from '@/lib/tenantConfig';
 import {
   Phone,
@@ -15,8 +15,13 @@ import {
   Users,
   CheckCircle,
   FileText,
+  Sparkles,
+  Loader2,
+  BellRing,
+  Copy,
+  AlertTriangle,
 } from 'lucide-react';
-import { AttendanceRecord, CallLog, CRMUser, Lead, SiteVisit } from '@/types/crm';
+import { AiDailyReport, AttendanceRecord, CallLog, CRMUser, Lead, SiteVisit } from '@/types/crm';
 import { formatDuration } from '@/lib/utils';
 import { computeEmployeeReports, isConnectedCall } from '@/lib/employeeStats';
 import {
@@ -107,9 +112,111 @@ export default function AnalyticsView({
   customTo,
   onViewEmployeeCalls,
 }: AnalyticsViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings'>('employees');
+  const [activeSubTab, setActiveSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings' | 'ai'>('employees');
   const [isGraphViewOpen, setIsGraphViewOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [aiReports, setAiReports] = useState<AiDailyReport[]>([]);
+  const [selectedAiReport, setSelectedAiReport] = useState<AiDailyReport | null>(null);
+  const [aiProviderKind, setAiProviderKind] = useState<'gemini' | 'groq' | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPushSending, setAiPushSending] = useState(false);
+  const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
+  const [waDigestCopied, setWaDigestCopied] = useState(false);
+
+  useEffect(() => {
+    if (activeSubTab !== 'ai') return;
+    let active = true;
+    setAiLoading(true);
+    fetch('/api/reports/ai-summary', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { success?: boolean; aiProvider?: 'gemini' | 'groq' | null; reports?: AiDailyReport[] } | null) => {
+        if (!active || !json?.success) return;
+        setAiProviderKind(json.aiProvider ?? null);
+        const list = Array.isArray(json.reports) ? json.reports : [];
+        setAiReports(list);
+        if (list.length > 0 && !selectedAiReport) {
+          setSelectedAiReport(list[0]);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAiLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeSubTab, selectedAiReport]);
+
+  const handleGenerateAiBrief = async (rangeOverride?: DateRangeKey) => {
+    if (aiGenerating) return;
+    setAiGenerating(true);
+    setAiStatusMsg(null);
+    try {
+      const res = await fetch('/api/reports/ai-summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dateRange: rangeOverride || dateRange,
+          customFrom,
+          customTo,
+          save: true,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        aiProvider?: 'gemini' | 'groq' | null;
+        report?: AiDailyReport;
+        error?: string;
+      } | null;
+      if (res.ok && json?.success && json.report) {
+        setAiProviderKind(json.aiProvider ?? null);
+        setSelectedAiReport(json.report);
+        setAiReports((prev) => [json.report!, ...prev.filter((r) => r.id !== json.report!.id)].slice(0, 20));
+        setAiStatusMsg('Report generated & saved.');
+      } else {
+        setAiStatusMsg(json?.error || 'Could not generate AI report.');
+      }
+    } catch {
+      setAiStatusMsg('Network error generating report.');
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleSendMorningPushNow = async () => {
+    if (aiPushSending) return;
+    setAiPushSending(true);
+    setAiStatusMsg(null);
+    try {
+      const res = await fetch('/api/schedules/daily-report?force=1', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        pushSent?: number;
+        webhookSent?: boolean;
+        report?: AiDailyReport;
+        error?: string;
+      } | null;
+      if (res.ok && json?.success) {
+        if (json.report) {
+          setSelectedAiReport(json.report);
+          setAiReports((prev) => [json.report!, ...prev.filter((r) => r.id !== json.report!.id)].slice(0, 20));
+        }
+        setAiStatusMsg(
+          `Morning briefing saved! Mobile Push sent to ${json.pushSent ?? 0} device(s)${json.webhookSent ? ' + webhook delivered' : ''}.`
+        );
+      } else {
+        setAiStatusMsg(json?.error || 'Could not dispatch morning briefing.');
+      }
+    } catch {
+      setAiStatusMsg('Network error dispatching morning briefing.');
+    } finally {
+      setAiPushSending(false);
+    }
+  };
 
   const nonAdminUsers = users.filter((u) => u.role !== 'admin' && u.isActive);
   const [statementAgentId, setStatementAgentId] = useState<string>(() => nonAdminUsers[0]?.id || 'all');
@@ -417,56 +524,69 @@ export default function AnalyticsView({
       </div>
 
       {/* App Segmented Tab Bar */}
-      <div className="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+      <div className="grid grid-cols-5 gap-1 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
         <button
           type="button"
           onClick={() => setActiveSubTab('employees')}
-          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeSubTab === 'employees'
               ? 'bg-[#0B1B3D] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          <Users className="w-3.5 h-3.5 shrink-0" />
+          <Users className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
           <span className="truncate">Staff ({agentStats.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('statement')}
-          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeSubTab === 'statement'
               ? 'bg-[#0B1B3D] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          <FileText className="w-3.5 h-3.5 shrink-0" />
+          <FileText className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
           <span className="truncate">Statement</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('summary')}
-          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeSubTab === 'summary'
               ? 'bg-[#0B1B3D] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <BarChart3 className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
           <span className="truncate">Summary</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('recordings')}
-          className={`py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeSubTab === 'recordings'
               ? 'bg-[#0B1B3D] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
           <span className="truncate">Audio ({recordedCalls.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('ai')}
+          className={`py-2 px-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            activeSubTab === 'ai'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">AI Agent</span>
         </button>
       </div>
 
@@ -992,6 +1112,8 @@ export default function AnalyticsView({
                     </span>
                   </div>
                   <CallAudioPlayer
+                    callId={call.id}
+                    aiAnalysis={call.aiAnalysis}
                     recordingUrl={call.recordingUrl}
                     fileName={`REC_${(call.callerName || call.callerNumber).replace(/\s+/g, '_')}.mp3`}
                     durationSeconds={call.durationSeconds}
@@ -999,6 +1121,199 @@ export default function AnalyticsView({
                   />
                 </div>
               ))
+            )}
+          </div>
+        )}
+
+        {/* Tab 4: AI Reports & Morning Briefing Agent */}
+        {activeSubTab === 'ai' && (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-gradient-to-br from-indigo-950 via-[#15285A] to-[#0B1B3D] text-white p-4 space-y-3 border border-indigo-400/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-indigo-300" />
+                    <h3 className="text-sm sm:text-base font-extrabold">
+                      AI Reports &amp; Daily Morning Agent
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/15 border border-white/20 text-indigo-100">
+                      {aiProviderKind === 'gemini'
+                        ? 'Gemini Free AI'
+                        : aiProviderKind === 'groq'
+                          ? 'Groq Free AI'
+                          : 'Built-in Smart Summary'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-indigo-200">
+                    Generates executive briefings from calls, targets, {INDUSTRY_UI.visitPluralLower}, attendance, field GPS &amp; analyzed recordings.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateAiBrief()}
+                    disabled={aiGenerating}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white text-xs font-extrabold cursor-pointer shadow-sm"
+                  >
+                    {aiGenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>Generate ({activeRangeLabel})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendMorningPushNow()}
+                    disabled={aiPushSending}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {aiPushSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                    <span>Run Morning Push Now</span>
+                  </button>
+                </div>
+              </div>
+
+              {!aiProviderKind && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-300/30 px-3 py-2 text-[11px] text-amber-100 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                  <span>
+                    Currently using <strong>Built-in Free Summary (₹0)</strong>. Add a free{' '}
+                    <code className="px-1 py-0.5 rounded bg-black/30 font-mono">GEMINI_API_KEY</code> (from{' '}
+                    <span className="underline">aistudio.google.com</span>) or{' '}
+                    <code className="px-1 py-0.5 rounded bg-black/30 font-mono">GROQ_API_KEY</code> in Render Environment Variables to unlock full LLM narratives &amp; call audio transcription.
+                  </span>
+                </div>
+              )}
+
+              {aiStatusMsg && (
+                <div className="text-[11px] font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-3 py-1.5">
+                  {aiStatusMsg}
+                </div>
+              )}
+            </div>
+
+            {aiLoading && !selectedAiReport && (
+              <div className="p-6 text-center text-xs text-slate-500 font-semibold flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                <span>Loading saved morning briefings…</span>
+              </div>
+            )}
+
+            {selectedAiReport && (
+              <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold">
+                        {selectedAiReport.periodLabel} · {selectedAiReport.reportDateIst}
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-500 uppercase">
+                        Engine: {selectedAiReport.provider}
+                      </span>
+                    </div>
+                    <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {selectedAiReport.headline}
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(selectedAiReport.whatsappDigest);
+                        setWaDigestCopied(true);
+                        setTimeout(() => setWaDigestCopied(false), 2500);
+                      } catch {
+                        // ignore clipboard failure
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer"
+                  >
+                    {waDigestCopied ? <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{waDigestCopied ? 'Copied Digest' : 'Copy WhatsApp Digest'}</span>
+                  </button>
+                </div>
+
+                <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
+                  {selectedAiReport.executiveSummary}
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                      Key Highlights
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                      {selectedAiReport.highlights.map((h, i) => (
+                        <li key={i}>{h}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                      Risks &amp; Gaps
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                      {selectedAiReport.risksAndGaps.map((r, i) => (
+                        <li key={i}>{r}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">
+                      Today&apos;s Action Plan
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                      {selectedAiReport.actionPlan.map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                      Coaching &amp; Call Focus
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                      {selectedAiReport.coachingFocus.map((c, i) => (
+                        <li key={i}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {aiReports.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Recent Saved Briefings ({aiReports.length})
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {aiReports.slice(0, 6).map((rep) => {
+                    const isSel = selectedAiReport?.id === rep.id;
+                    return (
+                      <button
+                        key={rep.id}
+                        type="button"
+                        onClick={() => setSelectedAiReport(rep)}
+                        className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                          isSel
+                            ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-300'
+                            : 'bg-slate-50 hover:bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mb-0.5">
+                          <span>{rep.reportDateIst} · {rep.periodLabel}</span>
+                          <span className="uppercase">{rep.provider}</span>
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
+                          {rep.headline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
         )}
