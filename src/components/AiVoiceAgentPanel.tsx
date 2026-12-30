@@ -67,14 +67,33 @@ const FEMALE_VOICE_HINTS = [
   'female',
 ];
 
-function scorePreferredMaleVoice(v: SpeechSynthesisVoice): number {
+const VOICE_LANG_OPTIONS = [
+  { code: 'en-IN', label: 'English (India)', aiName: 'English' },
+  { code: 'hi-IN', label: 'Hindi (हिन्दी)', aiName: 'Hindi' },
+  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)', aiName: 'Kannada' },
+  { code: 'ta-IN', label: 'Tamil (தமிழ்)', aiName: 'Tamil' },
+  { code: 'te-IN', label: 'Telugu (తెలుగు)', aiName: 'Telugu' },
+  { code: 'ml-IN', label: 'Malayalam (മലയാളം)', aiName: 'Malayalam' },
+  { code: 'mr-IN', label: 'Marathi (मराठी)', aiName: 'Marathi' },
+  { code: 'bn-IN', label: 'Bengali (বাংলা)', aiName: 'Bengali' },
+  { code: 'gu-IN', label: 'Gujarati (ગુજરાતી)', aiName: 'Gujarati' },
+  { code: 'pa-IN', label: 'Punjabi (ਪੰਜਾਬੀ)', aiName: 'Punjabi' },
+  { code: 'all', label: 'All Installed Device Languages', aiName: 'auto' },
+] as const;
+
+function scorePreferredVoice(v: SpeechSynthesisVoice, targetLangCode = 'en-IN'): number {
   const name = v.name.toLowerCase();
   const lang = v.lang.toLowerCase();
+  const targetPrefix = targetLangCode.split('-')[0].toLowerCase();
   let score = 0;
-  if (lang.includes('in')) score -= 10;
-  else if (lang.startsWith('en')) score -= 4;
-  if (MALE_VOICE_HINTS.some((h) => name.includes(h))) score -= 25;
-  if (FEMALE_VOICE_HINTS.some((h) => name.includes(h))) score += 20;
+  if (targetLangCode !== 'all') {
+    if (lang === targetLangCode.toLowerCase()) score -= 35;
+    else if (targetPrefix && lang.startsWith(targetPrefix)) score -= 24;
+  }
+  if (lang.includes('in')) score -= 8;
+  else if (lang.startsWith('en')) score -= 3;
+  if (MALE_VOICE_HINTS.some((h) => name.includes(h))) score -= 18;
+  if (FEMALE_VOICE_HINTS.some((h) => name.includes(h))) score += 12;
   return score;
 }
 
@@ -102,6 +121,7 @@ export default function AiVoiceAgentPanel({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const [voices, setVoices] = useState<VoiceOptionItem[]>([]);
+  const [selectedLang, setSelectedLang] = useState<string>('en-IN');
   const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
   const [speechRate, setSpeechRate] = useState<number>(1.0);
   const [speechPitch, setSpeechPitch] = useState<number>(1.0);
@@ -119,12 +139,14 @@ export default function AiVoiceAgentPanel({
       if (saved) {
         const parsed = JSON.parse(saved) as {
           agentName?: string;
+          lang?: string;
           voiceUri?: string;
           rate?: number;
           pitch?: number;
           enabled?: boolean;
         };
         if (parsed.agentName?.trim()) setAgentName(parsed.agentName.trim());
+        if (parsed.lang) setSelectedLang(parsed.lang);
         if (parsed.voiceUri) setSelectedVoiceUri(parsed.voiceUri);
         if (typeof parsed.rate === 'number') setSpeechRate(parsed.rate);
         if (typeof parsed.pitch === 'number') setSpeechPitch(parsed.pitch);
@@ -137,10 +159,10 @@ export default function AiVoiceAgentPanel({
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const loadVoices = () => {
       const raw = window.speechSynthesis.getVoices() || [];
-      const sorted = [...raw]
-        .filter((v) => v.lang.toLowerCase().startsWith('en') || v.lang.toLowerCase().startsWith('hi') || v.lang.toLowerCase().startsWith('kn'))
-        .sort((a, b) => scorePreferredMaleVoice(a) - scorePreferredMaleVoice(b));
-      const list = (sorted.length > 0 ? sorted : raw).map((v) => ({
+      const sorted = [...raw].sort(
+        (a, b) => scorePreferredVoice(a, selectedLang) - scorePreferredVoice(b, selectedLang)
+      );
+      const list = sorted.map((v) => ({
         voiceURI: v.voiceURI,
         name: v.name,
         lang: v.lang,
@@ -157,7 +179,7 @@ export default function AiVoiceAgentPanel({
     return () => {
       window.speechSynthesis.onvoiceschanged = null;
     };
-  }, []);
+  }, [selectedLang]);
 
   useEffect(() => {
     try {
@@ -165,6 +187,7 @@ export default function AiVoiceAgentPanel({
         VOICE_PREF_KEY,
         JSON.stringify({
           agentName,
+          lang: selectedLang,
           voiceUri: selectedVoiceUri,
           rate: speechRate,
           pitch: speechPitch,
@@ -174,7 +197,7 @@ export default function AiVoiceAgentPanel({
     } catch {
       // ignore
     }
-  }, [agentName, selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
+  }, [agentName, selectedLang, selectedVoiceUri, speechRate, speechPitch, voiceReplyEnabled]);
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -236,7 +259,7 @@ export default function AiVoiceAgentPanel({
         utter.voice = chosen;
         utter.lang = chosen.lang;
       } else {
-        utter.lang = 'en-IN';
+        utter.lang = selectedLang === 'all' ? 'en-IN' : selectedLang;
       }
       utter.rate = speechRate;
       utter.pitch = speechPitch;
@@ -245,7 +268,7 @@ export default function AiVoiceAgentPanel({
       utter.onerror = () => setIsSpeaking(false);
       window.speechSynthesis.speak(utter);
     },
-    [selectedVoiceUri, speechPitch, speechRate, stopSpeaking, voiceReplyEnabled]
+    [selectedLang, selectedVoiceUri, speechPitch, speechRate, stopSpeaking, voiceReplyEnabled]
   );
 
   useEffect(() => {
@@ -279,10 +302,15 @@ export default function AiVoiceAgentPanel({
     setMessages((prev) => [...prev, userTurn]);
 
     try {
+      const activeLangOpt = VOICE_LANG_OPTIONS.find((l) => l.code === selectedLang);
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, agentName }),
+        body: JSON.stringify({
+          question: q,
+          agentName,
+          preferredLanguage: activeLangOpt?.aiName || 'auto',
+        }),
       });
       const json = (await res.json().catch(() => null)) as {
         success?: boolean;
@@ -362,7 +390,10 @@ export default function AiVoiceAgentPanel({
     stopSpeaking();
     setSpeechUnsupportedMsg(null);
     const rec = new SpeechRec();
-    rec.lang = 'en-IN';
+    rec.lang =
+      selectedLang === 'all'
+        ? (typeof navigator !== 'undefined' && navigator.language) || 'en-IN'
+        : selectedLang;
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     recognitionRef.current = rec;
@@ -467,7 +498,7 @@ export default function AiVoiceAgentPanel({
               Test Voice
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                 Agent Name
@@ -483,7 +514,33 @@ export default function AiVoiceAgentPanel({
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                Voice Selection
+                Mic &amp; Reply Language
+              </label>
+              <select
+                value={selectedLang}
+                onChange={(e) => {
+                  const nextLang = e.target.value;
+                  setSelectedLang(nextLang);
+                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    const raw = window.speechSynthesis.getVoices() || [];
+                    const best = [...raw].sort(
+                      (a, b) => scorePreferredVoice(a, nextLang) - scorePreferredVoice(b, nextLang)
+                    )[0];
+                    if (best) setSelectedVoiceUri(best.voiceURI);
+                  }
+                }}
+                className="w-full h-8 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none"
+              >
+                {VOICE_LANG_OPTIONS.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                Free Device Voice ({voices.length})
               </label>
               <select
                 value={selectedVoiceUri}
@@ -531,7 +588,7 @@ export default function AiVoiceAgentPanel({
             </div>
           </div>
           <p className="text-[10.5px] text-slate-500 leading-snug">
-            Note: Instant custom voice cloning (to speak in your exact uploaded voice) or real outbound phone calls require paid ElevenLabs Starter ($6/mo) or Twilio keys in Render; built-in device voices &amp; Push Morning Briefings work at ₹0.
+            All {voices.length} device voices (Male/Female &amp; every installed language) work at ₹0. Note: Multi-language AI replies use a free Gemini/Groq API key in Render (without a key, built-in local replies run in English), and uploading an audio file to clone your personal voice requires paid ElevenLabs.
           </p>
         </div>
       )}

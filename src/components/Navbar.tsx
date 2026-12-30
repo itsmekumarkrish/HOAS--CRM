@@ -411,10 +411,16 @@ export default function Navbar({
                   type="button"
                   onClick={onOpenAiVoice}
                   title="SK Voice AI Agent (Super Admin Only)"
-                  className="flex items-center gap-1 bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-300/35 text-indigo-100 hover:text-white px-2 xl:px-2.5 py-1.5 rounded-xl transition-all shrink-0 cursor-pointer text-[11px] font-extrabold"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 border border-indigo-200/60 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-sm shadow-indigo-950/40 ring-1 ring-white/15 transition-all shrink-0 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
-                  <span className="hidden sm:inline">SK AI</span>
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                  </span>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                  <span className="text-[11px] font-extrabold tracking-wide whitespace-nowrap">
+                    SK AI
+                  </span>
                 </button>
               )}
 

@@ -39,9 +39,11 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       question?: string;
       agentName?: string;
+      preferredLanguage?: string;
     };
     const question = String(body.question || '').trim();
     const agentName = String(body.agentName || 'SK').trim().slice(0, 24) || 'SK';
+    const preferredLanguage = String(body.preferredLanguage || '').trim().slice(0, 40);
     if (!question) {
       return NextResponse.json({ success: false, error: 'Question is required.' }, { status: 400 });
     }
@@ -164,11 +166,17 @@ export async function POST(request: Request) {
         latestMorningBriefing: latestSavedReport?.executiveSummary || null,
       };
 
+      const langRule =
+        preferredLanguage && preferredLanguage.toLowerCase() !== 'auto'
+          ? `4. Respond in ${preferredLanguage} (or match the language of the Super Admin's question if different), keeping numbers easy to follow aloud.`
+          : `4. Always respond in the same language the Super Admin used (English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, or any other language).`;
+
       const systemPrompt = `You are "${agentName}", the private executive Voice AI Agent exclusively for the Super Admin ("Boss") of ${BRAND.appName}.
 Rules:
 1. Always address the user naturally starting with "Hey Boss," (natural spoken cadence). If asked your name, say you are ${agentName}.
 2. Keep answers concise (2 to 5 crisp sentences), direct, and easy to listen to when spoken aloud — no markdown tables, no asterisks, no bullet symbols.
-3. State ONLY exact facts and numbers from the live CRM snapshot below. Never invent any metric or person.`;
+3. State ONLY exact facts and numbers from the live CRM snapshot below. Never invent any metric or person.
+${langRule}`;
 
       try {
         let replyText = '';
