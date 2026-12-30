@@ -3569,24 +3569,10 @@ export default function HomePage() {
           onClick={() => setIsAiVoiceModalOpen(false)}
         >
           <div
-            className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col bg-white"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-3 sm:p-4 space-y-2 overflow-y-auto">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
-                  SK Voice AI Agent · Super Admin Only
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsAiVoiceModalOpen(false)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-              <AiVoiceAgentPanel />
-            </div>
+            <AiVoiceAgentPanel onClose={() => setIsAiVoiceModalOpen(false)} />
           </div>
         </div>
       )}
