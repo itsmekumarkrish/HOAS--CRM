@@ -74,6 +74,7 @@ export async function middleware(request: NextRequest) {
     pathname === '/sw.js' ||
     pathname.startsWith('/icon-') ||
     pathname.startsWith('/logos/') ||
+    pathname.startsWith('/seed-properties/') ||
     pathname === '/api/health' ||
     pathname.startsWith('/api/schedules/')
   ) {

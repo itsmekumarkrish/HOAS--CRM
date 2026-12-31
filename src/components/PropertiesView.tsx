@@ -182,7 +182,12 @@ export default function PropertiesView({
           .toLowerCase()
           .includes(q);
       })
-      .sort((a, b) => a.monthlyRent - b.monthlyRent);
+      .sort((a, b) => {
+        const aHas = (a.photos?.length || 0) > 0 ? 1 : 0;
+        const bHas = (b.photos?.length || 0) > 0 ? 1 : 0;
+        if (bHas !== aHas) return bHas - aHas;
+        return a.monthlyRent - b.monthlyRent;
+      });
   }, [properties, search, modeFilter, statusFilter, maxRent, furnishingFilter]);
 
   const handleSeedChandapura = async () => {
@@ -337,19 +342,19 @@ export default function PropertiesView({
   const hasAllChandapuraSeed = properties.some((p) => p.id.startsWith('seed-chandapura-'));
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="w-full max-w-6xl min-w-0 mx-auto space-y-3 sm:space-y-4 pb-8 overflow-x-hidden">
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="w-full min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
                 Properties Catalog
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 truncate">
                 {properties.length} saved listings &middot; {filtered.length} matching right now
               </p>
             </div>
@@ -408,57 +413,59 @@ export default function PropertiesView({
       )}
 
       {/* Search & Filters */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-sm">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+      <div className="w-full min-w-0 bg-white rounded-2xl border border-slate-200 p-3 sm:p-3.5 space-y-2.5 shadow-sm">
+        <div className="flex flex-col sm:flex-row gap-2 w-full min-w-0">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Chandapura, Venkateshappa Layout, Keerthi, Aratt, NoBroker..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-500"
+              placeholder="Search area, layout, portal..."
+              className="w-full min-w-0 pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-500"
             />
           </div>
-          <select
-            value={modeFilter}
-            onChange={(e) => setModeFilter(e.target.value as 'all' | PropertyListingMode)}
-            className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
-          >
-            <option value="all">All Types</option>
-            <option value="rent">Rent</option>
-            <option value="lease">Lease</option>
-            <option value="sale">Sale</option>
-          </select>
-          <select
-            value={furnishingFilter}
-            onChange={(e) => setFurnishingFilter(e.target.value)}
-            className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
-          >
-            <option value="all">Any Furnishing</option>
-            <option value="Semi-Furnished">Semi-Furnished</option>
-            <option value="Fully Furnished">Fully Furnished</option>
-            <option value="Unfurnished">Unfurnished</option>
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | PropertyListingStatus)}
-            className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
-          >
-            <option value="all">All Status</option>
-            <option value="available">Available</option>
-            <option value="shortlisted">Shortlisted</option>
-            <option value="rented">Rented</option>
-          </select>
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-2 min-w-0">
+            <select
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value as 'all' | PropertyListingMode)}
+              className="w-full min-w-0 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 truncate"
+            >
+              <option value="all">All Types</option>
+              <option value="rent">Rent</option>
+              <option value="lease">Lease</option>
+              <option value="sale">Sale</option>
+            </select>
+            <select
+              value={furnishingFilter}
+              onChange={(e) => setFurnishingFilter(e.target.value)}
+              className="w-full min-w-0 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 truncate"
+            >
+              <option value="all">Furnishing</option>
+              <option value="Semi-Furnished">Semi-Furnished</option>
+              <option value="Fully Furnished">Fully Furnished</option>
+              <option value="Unfurnished">Unfurnished</option>
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | PropertyListingStatus)}
+              className="w-full min-w-0 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 truncate"
+            >
+              <option value="all">All Status</option>
+              <option value="available">Available</option>
+              <option value="shortlisted">Shortlisted</option>
+              <option value="rented">Rented</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 w-full min-w-0">
           {MAX_RENT_PRESETS.map((preset) => (
             <button
               key={preset.value}
               type="button"
               onClick={() => setMaxRent(preset.value)}
-              className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                 maxRent === preset.value
                   ? 'bg-blue-600 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -472,14 +479,14 @@ export default function PropertiesView({
 
       {/* Cards Grid */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <div className="w-full min-w-0 bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
           <p className="text-sm font-bold text-slate-700">No matching properties found</p>
           <p className="text-xs text-slate-500">
             Clear filters or click <strong>+ Add Property</strong> to add a new unit.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0">
           {filtered.map((prop) => {
             const photos = prop.photos || [];
             const activePhotoIdx = Math.min(photoIdxById[prop.id] || 0, Math.max(0, photos.length - 1));
@@ -488,7 +495,7 @@ export default function PropertiesView({
             return (
               <div
                 key={prop.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between"
+                className="w-full min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between"
               >
                 <div>
                   {/* Photo Header */}
