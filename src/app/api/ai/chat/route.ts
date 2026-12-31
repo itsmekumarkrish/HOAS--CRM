@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
-import { getConfiguredAiProvider } from '@/lib/aiClient';
+import { callGeminiGenerateContent, getConfiguredAiProvider } from '@/lib/aiClient';
 import { DateRangeKey, filterCallsByDateRange, toIstIsoDate } from '@/lib/dateFilter';
 import {
   collectSuperAdminIdentitySets,
@@ -255,31 +255,18 @@ ${langRule}`;
           .map((h) => `${h.role === 'user' ? 'Boss' : agentName}: ${h.text || ''}`)
           .join('\n');
         if (provider === 'gemini') {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [
+          replyText = await callGeminiGenerateContent(geminiKey, {
+            contents: [
+              {
+                parts: [
                   {
-                    parts: [
-                      {
-                        text: `${systemPrompt}\n\nCRM Snapshot (today=${todayIst}, yesterday=${yesterdayIst}):\n${JSON.stringify(contextPayload)}\n${historyStr ? `\nRecent chat:\n${historyStr}\n` : ''}\nBoss asks: "${question}"`,
-                      },
-                    ],
+                    text: `${systemPrompt}\n\nCRM Snapshot (today=${todayIst}, yesterday=${yesterdayIst}):\n${JSON.stringify(contextPayload)}\n${historyStr ? `\nRecent chat:\n${historyStr}\n` : ''}\nBoss asks: "${question}"`,
                   },
                 ],
-                generationConfig: { temperature: 0.25 },
-              }),
-            }
-          );
-          const data = (await res.json()) as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-          };
-          if (res.ok) {
-            replyText = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-          }
+              },
+            ],
+            generationConfig: { temperature: 0.25 },
+          });
         } else {
           const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',

@@ -18,6 +18,52 @@ export function getConfiguredAiProvider(): {
   };
 }
 
+/** Calls Gemini generateContent with automatic fallback across current active Flash models. */
+export async function callGeminiGenerateContent(
+  geminiKey: string,
+  payload: Record<string, unknown>
+): Promise<string> {
+  const envModel = (process.env.GEMINI_MODEL || '').trim().replace(/^models\//, '');
+  const models = Array.from(
+    new Set(
+      [
+        envModel,
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-2.5-flash',
+      ].filter(Boolean)
+    )
+  );
+
+  let lastErr = 'Gemini API request failed';
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const json = (await res.json().catch(() => null)) as {
+      error?: { message?: string };
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    } | null;
+    if (res.ok) {
+      return String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+    }
+    const msg = json?.error?.message || `Gemini API failed (${res.status})`;
+    lastErr = msg;
+    const isModelUnavailable =
+      res.status === 404 ||
+      /no longer available|not found|not supported for generateContent/i.test(msg);
+    if (!isModelUnavailable) {
+      throw new Error(msg);
+    }
+  }
+  throw new Error(lastErr);
+}
+
 function encodeWavFromFloat32(samples: Float32Array, sampleRate = 8000): Buffer {
   const buffer = Buffer.alloc(44 + samples.length * 2);
   buffer.write('RIFF', 0);
@@ -246,28 +292,13 @@ Return ONLY valid JSON matching this exact schema:
       };
     }
 
-    const genRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [audioPart, { text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-          },
-        }),
-      }
-    );
-    const genJson = (await genRes.json()) as {
-      error?: { message?: string };
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    if (!genRes.ok) {
-      throw new Error(genJson?.error?.message || `Gemini API failed (${genRes.status})`);
-    }
-    const rawText = genJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const rawText = await callGeminiGenerateContent(geminiKey, {
+      contents: [{ parts: [audioPart, { text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    });
     return normalizeCallAnalysis(extractJsonObject(rawText), 'gemini');
   }
 
@@ -497,25 +528,13 @@ Return ONLY valid JSON:
   try {
     let rawJsonText = '';
     if (provider === 'gemini') {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.25,
-              responseMimeType: 'application/json',
-            },
-          }),
-        }
-      );
-      const data = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      if (!res.ok) throw new Error(`Gemini error ${res.status}`);
-      rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      rawJsonText = await callGeminiGenerateContent(geminiKey, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: 'application/json',
+        },
+      });
     } else {
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',

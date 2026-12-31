@@ -92,33 +92,35 @@ async function synthesizeGeminiAudio(text: string, gender: VoiceGender): Promise
   if (!geminiKey) return null;
 
   const voiceName = gender === 'female' ? 'Kore' : 'Puck';
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(geminiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName },
+  for (const model of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
             },
           },
-        },
-      }),
-    }
-  );
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[];
-  };
-  const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-  if (!inline?.data) return null;
-  const buf = Buffer.from(inline.data, 'base64');
-  if (buf.length === 0) return null;
-  return { buf, mime: inline.mimeType || 'audio/wav' };
+        }),
+      }
+    );
+    if (!res.ok) continue;
+    const data = (await res.json()) as {
+      candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[];
+    };
+    const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    if (!inline?.data) continue;
+    const buf = Buffer.from(inline.data, 'base64');
+    if (buf.length > 0) return { buf, mime: inline.mimeType || 'audio/wav' };
+  }
+  return null;
 }
 
 function splitTextForChunks(text: string, maxLen = 175): string[] {
