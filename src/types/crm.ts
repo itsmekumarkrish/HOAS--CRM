@@ -370,3 +370,23 @@ export interface PropertyListing {
   createdAt: string;
   updatedAt: string;
 }
+
+export type TeamChatSenderRole = 'ai_coach' | 'super_admin' | 'admin' | 'manager' | 'employee';
+
+export interface TeamChatMessage {
+  id: string;
+  agentId: string;
+  agentName: string;
+  leadId?: string;
+  leadName?: string;
+  leadPhone?: string;
+  senderRole: TeamChatSenderRole;
+  senderName: string;
+  title?: string;
+  message: string;
+  actionHint?: string;
+  readByAgent: boolean;
+  readByAdmin: boolean;
+  dedupeKey?: string;
+  createdAt: string;
+}

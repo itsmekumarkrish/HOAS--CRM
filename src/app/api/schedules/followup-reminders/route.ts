@@ -15,6 +15,7 @@ import { computeIstFollowUps } from '@/lib/followUpSchedule';
 import { formatTimeDisplay, parseTimeTo24h } from '@/lib/followUps';
 import { findManagersForEmployee } from '@/lib/permissions';
 import { sendWebPushToTargets } from '@/lib/webPush';
+import { runAutonomousTeamAudit } from '@/lib/teamCoach';
 import { getCloudBackupConfig, runFullGoogleDriveBackup } from '@/lib/googleDriveBackup';
 import { getLiveSubscriptionState } from '@/lib/tenantConfig';
 
@@ -368,5 +369,10 @@ export const POST = handleSchedule(async () => {
         }
       }
     }
+  }
+
+  // Autonomous Fact-Locked AI Coach audit during work hours (9 AM - 9 PM IST)
+  if (istMinutesOfDay >= 9 * 60 && istMinutesOfDay <= 21 * 60) {
+    await runAutonomousTeamAudit({ sql }).catch(() => {});
   }
 });

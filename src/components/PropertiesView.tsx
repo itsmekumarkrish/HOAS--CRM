@@ -36,12 +36,15 @@ interface PropertiesViewProps {
 }
 
 const MAX_RENT_PRESETS = [
-  { label: 'All Budgets', value: 0 },
-  { label: '≤ ₹10,000', value: 10000 },
-  { label: '≤ ₹12,000', value: 12000 },
-  { label: '≤ ₹15,000', value: 15000 },
-  { label: '≤ ₹20,000', value: 20000 },
-];
+  { label: 'All Budgets', value: 'all' },
+  { label: '≤ ₹10,000', value: '10000' },
+  { label: '≤ ₹12,000', value: '12000' },
+  { label: '≤ ₹15,000', value: '15000' },
+  { label: '≤ ₹20,000', value: '20000' },
+  { label: '₹20,000+', value: '20000+' },
+] as const;
+
+type BudgetPresetKey = (typeof MAX_RENT_PRESETS)[number]['value'] | 'custom';
 
 function extractAreaKeywords(lead?: Lead | null): string[] {
   if (!lead) return [];
@@ -116,7 +119,9 @@ export default function PropertiesView({
     if (kw[0]) setSearch(kw[0]);
   }, [matchedLead]);
   const [modeFilter, setModeFilter] = useState<'all' | PropertyListingMode>('all');
-  const [maxRent, setMaxRent] = useState<number>(0);
+  const [budgetPreset, setBudgetPreset] = useState<BudgetPresetKey>('all');
+  const [customMinBudget, setCustomMinBudget] = useState<string>('');
+  const [customMaxBudget, setCustomMaxBudget] = useState<string>('');
   const [furnishingFilter, setFurnishingFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PropertyListingStatus>('all');
   const [photoIdxById, setPhotoIdxById] = useState<Record<string, number>>({});
@@ -159,7 +164,21 @@ export default function PropertiesView({
       .filter((p) => {
         if (modeFilter !== 'all' && p.listingMode !== modeFilter) return false;
         if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-        if (maxRent > 0 && p.monthlyRent > maxRent) return false;
+        if (budgetPreset === '20000+') {
+          if (p.monthlyRent < 20000) return false;
+        } else if (budgetPreset === 'custom') {
+          const minVal = Number(customMinBudget);
+          const maxVal = Number(customMaxBudget);
+          if (customMinBudget.trim() && Number.isFinite(minVal) && p.monthlyRent < minVal) {
+            return false;
+          }
+          if (customMaxBudget.trim() && Number.isFinite(maxVal) && maxVal > 0 && p.monthlyRent > maxVal) {
+            return false;
+          }
+        } else if (budgetPreset !== 'all') {
+          const cap = Number(budgetPreset);
+          if (Number.isFinite(cap) && cap > 0 && p.monthlyRent > cap) return false;
+        }
         if (furnishingFilter !== 'all') {
           if (!(p.furnishing || '').toLowerCase().includes(furnishingFilter.toLowerCase())) {
             return false;
@@ -188,7 +207,7 @@ export default function PropertiesView({
         if (bHas !== aHas) return bHas - aHas;
         return a.monthlyRent - b.monthlyRent;
       });
-  }, [properties, search, modeFilter, statusFilter, maxRent, furnishingFilter]);
+  }, [properties, search, modeFilter, statusFilter, budgetPreset, customMinBudget, customMaxBudget, furnishingFilter]);
 
   const handleSeedChandapura = async () => {
     setIsSeeding(true);
@@ -464,9 +483,9 @@ export default function PropertiesView({
             <button
               key={preset.value}
               type="button"
-              onClick={() => setMaxRent(preset.value)}
+              onClick={() => setBudgetPreset(preset.value)}
               className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                maxRent === preset.value
+                budgetPreset === preset.value
                   ? 'bg-blue-600 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -474,7 +493,56 @@ export default function PropertiesView({
               {preset.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() =>
+              setBudgetPreset((prev) => (prev === 'custom' ? 'all' : 'custom'))
+            }
+            className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+              budgetPreset === 'custom'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
+            }`}
+          >
+            + Any Budget
+          </button>
         </div>
+
+        {budgetPreset === 'custom' && (
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 pt-1 w-full min-w-0">
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={customMinBudget}
+              onChange={(e) => setCustomMinBudget(e.target.value)}
+              placeholder="Min Budget (₹)"
+              className="w-full min-w-0 sm:w-40 px-3 py-1.5 text-xs rounded-xl border border-indigo-200 bg-indigo-50/40 focus:bg-white focus:outline-none focus:border-indigo-500"
+            />
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={customMaxBudget}
+              onChange={(e) => setCustomMaxBudget(e.target.value)}
+              placeholder="Max Budget (₹)"
+              className="w-full min-w-0 sm:w-40 px-3 py-1.5 text-xs rounded-xl border border-indigo-200 bg-indigo-50/40 focus:bg-white focus:outline-none focus:border-indigo-500"
+            />
+            {(customMinBudget || customMaxBudget) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomMinBudget('');
+                  setCustomMaxBudget('');
+                  setBudgetPreset('all');
+                }}
+                className="col-span-2 sm:col-span-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
+              >
+                Reset Budget
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Cards Grid */}

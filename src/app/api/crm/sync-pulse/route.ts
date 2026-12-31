@@ -79,6 +79,21 @@ export async function GET(request: Request) {
 
     const dataChanged = changedScopes.size > 0;
     const actorIsSuper = isSuperAdminUser(auth.user);
+    const isManagerOrAdmin = auth.user.role === 'admin' || auth.user.role === 'manager';
+    const unreadChatRows = (isManagerOrAdmin
+      ? await sql`
+          SELECT COUNT(*)::int AS cnt
+          FROM crm_team_chat
+          WHERE sender_role = 'employee' AND read_by_admin = FALSE
+        `
+      : await sql`
+          SELECT COUNT(*)::int AS cnt
+          FROM crm_team_chat
+          WHERE (agent_id = ${auth.user.id} OR LOWER(agent_name) = LOWER(${auth.user.name}))
+            AND sender_role != 'employee'
+            AND read_by_agent = FALSE
+        `) as { cnt?: number }[];
+    const teamChatUnreadCount = Number(unreadChatRows[0]?.cnt ?? 0);
 
     if (!dataChanged) {
       const presenceRows = (await sql`
@@ -136,6 +151,7 @@ export async function GET(request: Request) {
         syncVersions,
         dataChanged: false,
         userPresence,
+        teamChatUnreadCount,
       });
     }
 
@@ -198,6 +214,7 @@ export async function GET(request: Request) {
       dataVersion,
       syncVersions,
       dataChanged: true,
+      teamChatUnreadCount,
     };
 
     if (userRows) {

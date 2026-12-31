@@ -21,6 +21,8 @@ import {
   ShopVisitProof,
   SiteVisit,
   SiteVisitStatus,
+  TeamChatMessage,
+  TeamChatSenderRole,
   UserRole,
 } from '@/types/crm';
 import { SECURE_STAY_SEED_PROPERTIES } from '@/lib/propertiesSeed';
@@ -564,6 +566,34 @@ export async function ensureDbReady(): Promise<void> {
     await sql`
       CREATE INDEX IF NOT EXISTS idx_crm_properties_status_updated
       ON crm_properties (status, updated_at DESC)
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_team_chat (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        agent_name TEXT NOT NULL,
+        lead_id TEXT,
+        lead_name TEXT,
+        lead_phone TEXT,
+        sender_role TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        title TEXT,
+        message TEXT NOT NULL,
+        action_hint TEXT,
+        read_by_agent BOOLEAN NOT NULL DEFAULT FALSE,
+        read_by_admin BOOLEAN NOT NULL DEFAULT FALSE,
+        dedupe_key TEXT UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_crm_team_chat_agent_created
+      ON crm_team_chat (agent_id, created_at DESC)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_crm_team_chat_created
+      ON crm_team_chat (created_at DESC)
     `;
     if (BRAND.isSecureStay) {
       const cntRows = (await sql`SELECT COUNT(*)::int AS cnt FROM crm_properties`) as {
@@ -1343,4 +1373,33 @@ export async function seedChandapuraProperties(sql: ReturnType<typeof getSql>): 
     if ((res as unknown[]).length > 0) inserted++;
   }
   return inserted;
+}
+
+export function mapTeamChatRow(row: Record<string, unknown>): TeamChatMessage {
+  const rawRole = String(row.sender_role || 'ai_coach');
+  const senderRole: TeamChatSenderRole =
+    rawRole === 'super_admin' ||
+    rawRole === 'admin' ||
+    rawRole === 'manager' ||
+    rawRole === 'employee'
+      ? rawRole
+      : 'ai_coach';
+
+  return {
+    id: String(row.id),
+    agentId: String(row.agent_id),
+    agentName: String(row.agent_name),
+    leadId: row.lead_id ? String(row.lead_id) : undefined,
+    leadName: row.lead_name ? String(row.lead_name) : undefined,
+    leadPhone: row.lead_phone ? String(row.lead_phone) : undefined,
+    senderRole,
+    senderName: String(row.sender_name || 'SK AI Coach'),
+    title: row.title ? String(row.title) : undefined,
+    message: String(row.message || ''),
+    actionHint: row.action_hint ? String(row.action_hint) : undefined,
+    readByAgent: Boolean(row.read_by_agent),
+    readByAdmin: Boolean(row.read_by_admin),
+    dedupeKey: row.dedupe_key ? String(row.dedupe_key) : undefined,
+    createdAt: new Date(String(row.created_at || Date.now())).toISOString(),
+  };
 }

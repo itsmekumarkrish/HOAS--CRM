@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { analyzeCallRecordingAudio, getConfiguredAiProvider } from '@/lib/aiClient';
 import { extractB2KeyFromUrl, getPresignedDownloadUrl, isB2Configured } from '@/lib/b2';
 import { ensureDbReady, getSql, hasDatabaseConfigured, mapCallRow, mapUserRow, touchDataSyncVersion } from '@/lib/db';
+import { auditAnalyzedCallForAgent } from '@/lib/teamCoach';
 import { getScopedUsersForActor, hasManagerPermission, isSuperAdminUser, matchesScopedUser } from '@/lib/permissions';
 import type { CallAiAnalysis } from '@/types/crm';
 
@@ -152,6 +153,7 @@ export async function POST(request: Request) {
           ai_analyzed_at = NOW()
       WHERE id = ${call.id}
     `;
+    await auditAnalyzedCallForAgent(sql, call, analysis).catch(() => {});
     await touchDataSyncVersion(sql, 'calls');
 
     return NextResponse.json({

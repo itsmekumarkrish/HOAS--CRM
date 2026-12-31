@@ -21,6 +21,7 @@ import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '
 import LiveFieldTeamView from '@/components/LiveFieldTeamView';
 import ShopVisitCameraModal from '@/components/ShopVisitCameraModal';
 import AiVoiceAgentPanel from '@/components/AiVoiceAgentPanel';
+import TeamChatModal from '@/components/TeamChatModal';
 import PropertiesView from '@/components/PropertiesView';
 import { resolveEffectiveFieldTracking } from '@/lib/fieldTracking';
 import { BulkImportSummary, BulkUploadLeadPayload } from '@/components/BulkLeadUploadModal';
@@ -42,7 +43,7 @@ import {
   matchesScopedUser,
 } from '@/lib/permissions';
 import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, PropertyListing, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
-import { Sparkles } from 'lucide-react';
+import { Bell, Sparkles } from 'lucide-react';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
 const SESSION_STORAGE_KEY = 'hoas_crm_session_v1';
@@ -112,6 +113,8 @@ export default function HomePage() {
   } | null>(null);
   const [isShopVisitModalOpen, setIsShopVisitModalOpen] = useState(false);
   const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
+  const [isTeamChatOpen, setIsTeamChatOpen] = useState(false);
+  const [teamChatUnreadCount, setTeamChatUnreadCount] = useState(0);
   const [analyticsInitialSubTab, setAnalyticsInitialSubTab] = useState<'employees' | 'statement' | 'summary' | 'recordings' | 'ai'>('employees');
   const [analyticsAutoSpeak, setAnalyticsAutoSpeak] = useState(false);
   const [isPostCallModalOpen, setIsPostCallModalOpen] = useState(false);
@@ -478,6 +481,9 @@ export default function HomePage() {
     if (Array.isArray(data.properties)) {
       setProperties(data.properties as PropertyListing[]);
     }
+    if (typeof data.teamChatUnreadCount === 'number') {
+      setTeamChatUnreadCount(data.teamChatUnreadCount);
+    }
   };
 
   const refreshFromCloud = async (activeSessionId?: string | null, forceReload = false) => {
@@ -659,6 +665,9 @@ export default function HomePage() {
       }
       if (urlParams.get('autospeak') === '1') {
         setAnalyticsAutoSpeak(true);
+      }
+      if (urlParams.get('openChat') === '1') {
+        setIsTeamChatOpen(true);
       }
     } catch {
       // fallback to defaults
@@ -3566,23 +3575,53 @@ export default function HomePage() {
         }}
       />
 
-      {actorIsSuperAdmin && activeTab === 'dashboard' && !isAiVoiceModalOpen && (
-        <button
-          type="button"
-          onClick={() => setIsAiVoiceModalOpen(true)}
-          title="SK Voice AI Agent (Super Admin Only)"
-          aria-label="Open SK Voice AI Agent"
-          className="fixed right-4 bottom-20 md:right-6 md:bottom-6 z-40 w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 via-violet-600 to-purple-700 hover:from-indigo-400 hover:to-purple-600 hover:scale-105 active:scale-95 text-white shadow-lg shadow-indigo-950/35 ring-2 ring-white flex flex-col items-center justify-center cursor-pointer transition-all"
-        >
-          <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border-2 border-white" />
-          </span>
-          <Sparkles className="w-3.5 h-3.5 text-amber-200 leading-none" />
-          <span className="text-[10px] font-extrabold leading-none tracking-wide mt-0.5">
-            SK
-          </span>
-        </button>
+      {activeTab === 'dashboard' && !isAiVoiceModalOpen && !isTeamChatOpen && (
+        <div className="fixed right-4 bottom-20 md:right-6 md:bottom-6 z-40 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setIsTeamChatOpen(true)}
+            title="Team Coach & Alerts"
+            aria-label="Open Team Coach & Alerts"
+            className="relative w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 hover:scale-105 active:scale-95 text-white shadow-lg shadow-blue-950/35 ring-2 ring-white flex items-center justify-center cursor-pointer transition-all"
+          >
+            <Bell className="w-5 h-5" />
+            {teamChatUnreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold ring-2 ring-white flex items-center justify-center animate-pulse">
+                {teamChatUnreadCount}
+              </span>
+            )}
+          </button>
+
+          {actorIsSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsAiVoiceModalOpen(true)}
+              title="SK Voice AI Agent (Super Admin Only)"
+              aria-label="Open SK Voice AI Agent"
+              className="relative w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 via-violet-600 to-purple-700 hover:from-indigo-400 hover:to-purple-600 hover:scale-105 active:scale-95 text-white shadow-lg shadow-indigo-950/35 ring-2 ring-white flex flex-col items-center justify-center cursor-pointer transition-all"
+            >
+              <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border-2 border-white" />
+              </span>
+              <Sparkles className="w-3.5 h-3.5 text-amber-200 leading-none" />
+              <span className="text-[10px] font-extrabold leading-none tracking-wide mt-0.5">
+                SK
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {isTeamChatOpen && (
+        <TeamChatModal
+          currentUser={currentUser}
+          staffUsers={scopedAllUsers}
+          authToken={authTokenRef.current}
+          onUnreadCountChange={setTeamChatUnreadCount}
+          onClose={() => setIsTeamChatOpen(false)}
+          onShowToast={showToast}
+        />
       )}
 
       {actorIsSuperAdmin && isAiVoiceModalOpen && (

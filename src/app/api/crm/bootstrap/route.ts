@@ -41,6 +41,7 @@ export async function GET(request: Request) {
         invoiceRequests: [],
         siteVisits: [],
         properties: BRAND.isSecureStay ? SECURE_STAY_SEED_PROPERTIES : [],
+        teamChatUnreadCount: 0,
       });
     }
 
@@ -84,6 +85,22 @@ export async function GET(request: Request) {
       );
     }
 
+    const isManagerOrAdmin = auth.user.role === 'admin' || auth.user.role === 'manager';
+    const unreadChatRows = (isManagerOrAdmin
+      ? await sql`
+          SELECT COUNT(*)::int AS cnt
+          FROM crm_team_chat
+          WHERE sender_role = 'employee' AND read_by_admin = FALSE
+        `
+      : await sql`
+          SELECT COUNT(*)::int AS cnt
+          FROM crm_team_chat
+          WHERE (agent_id = ${auth.user.id} OR LOWER(agent_name) = LOWER(${auth.user.name}))
+            AND sender_role != 'employee'
+            AND read_by_agent = FALSE
+        `) as { cnt?: number }[];
+    const teamChatUnreadCount = Number(unreadChatRows[0]?.cnt ?? 0);
+
     return NextResponse.json({
       success: true,
       source: 'postgres',
@@ -99,6 +116,7 @@ export async function GET(request: Request) {
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
       siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),
       properties: (propertyRows as Record<string, unknown>[]).map(mapPropertyRow),
+      teamChatUnreadCount,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Bootstrap failed';

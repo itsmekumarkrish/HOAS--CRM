@@ -12,6 +12,7 @@ import {
   mapLeadRow,
   mapLocationPingRow,
   mapSiteVisitRow,
+  mapTeamChatRow,
   mapUserRow,
 } from '@/lib/db';
 import { computeEmployeeReports } from '@/lib/employeeStats';
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
     const todayStartUtcIso = new Date(istTodayStartMs).toISOString();
     const todayEndUtcIso = new Date(istTodayStartMs + 24 * 60 * 60 * 1000).toISOString();
 
-    const [userRows, callRows, leadRows, attendanceRows, visitRows, pingRows, reportRows] =
+    const [userRows, callRows, leadRows, attendanceRows, visitRows, pingRows, reportRows, teamChatRows] =
       await Promise.all([
         sql`SELECT * FROM crm_users WHERE is_active = TRUE ORDER BY created_at ASC`,
         sql`SELECT * FROM crm_calls WHERE timestamp >= NOW() - INTERVAL '30 days' ORDER BY timestamp DESC`,
@@ -102,7 +103,9 @@ export async function POST(request: Request) {
           LIMIT 25000
         `,
         sql`SELECT report_date_ist, report_json FROM crm_ai_reports ORDER BY created_at DESC LIMIT 10`,
+        sql`SELECT * FROM crm_team_chat ORDER BY created_at DESC LIMIT 30`,
       ]);
+    const teamChatMessages = (teamChatRows as Record<string, unknown>[]).map(mapTeamChatRow);
 
     const rawUsers = userRows as Record<string, unknown>[];
     const superSets = collectSuperAdminIdentitySets(rawUsers);
@@ -235,6 +238,17 @@ export async function POST(request: Request) {
         fieldGpsYesterday: fieldYesterdaySnapshot,
         savedMorningBriefing: latestSavedReport?.executiveSummary || null,
         yesterdaySavedBriefing: yesterdaySavedReport?.executiveSummary || null,
+        recentTeamChatReplies: teamChatMessages
+          .filter((m) => m.senderRole === 'employee')
+          .slice(0, 10)
+          .map((m) => ({
+            agentName: m.agentName,
+            leadName: m.leadName || null,
+            leadPhone: m.leadPhone || null,
+            reply: m.message,
+            unread: !m.readByAdmin,
+            at: m.createdAt,
+          })),
       };
 
       const langRule =
