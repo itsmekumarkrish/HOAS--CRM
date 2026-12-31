@@ -27,6 +27,7 @@ import {
   Navigation,
   UserCheck,
   FileSpreadsheet,
+  Building2,
 } from 'lucide-react';
 import { CallLog, CRMUser, InvoiceRequest, Lead, RunoDisposition, SiteVisit } from '@/types/crm';
 import { hasManagerPermission, isLeadAssignableUser, isSuperAdminUser } from '@/lib/permissions';
@@ -323,6 +324,7 @@ interface LeadCardProps {
   isSuperAdmin?: boolean;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  onMatchProperties?: (lead: Lead) => void;
 }
 
 function LeadCard({
@@ -343,6 +345,7 @@ function LeadCard({
   isSuperAdmin = false,
   onCallLead,
   onViewHistory,
+  onMatchProperties,
 }: LeadCardProps) {
   const [showAllRecordings, setShowAllRecordings] = useState(false);
   const [showDisp, setShowDisp] = useState(false);
@@ -866,6 +869,16 @@ function LeadCard({
           <MessageCircle className="w-3.5 h-3.5" />
           WhatsApp
         </button>
+        {onMatchProperties && (
+          <button
+            type="button"
+            onClick={() => onMatchProperties(lead)}
+            className="p-2.5 rounded-xl border bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 transition-all cursor-pointer"
+            title="Match Saved Properties"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         {onViewHistory && (
           <button
             type="button"
@@ -928,6 +941,7 @@ interface RunoLeadBucketsProps {
   ) => void;
   onCallLead?: (target: { name?: string; phone: string }) => void;
   onViewHistory?: (target: { name?: string; phone: string }) => void;
+  onMatchProperties?: (lead: Lead) => void;
   navResetKey?: number;
 }
 
@@ -953,6 +967,7 @@ export default function RunoLeadBuckets({
   onRescheduleFollowUp,
   onCallLead,
   onViewHistory,
+  onMatchProperties,
   navResetKey,
 }: RunoLeadBucketsProps) {
   const [activeBucket, setActiveBucket] = useState<BucketKey>(initialBucket);
@@ -1907,6 +1922,7 @@ export default function RunoLeadBuckets({
                   isSuperAdmin={isSuperAdminUser(currentUser)}
                   onCallLead={onCallLead}
                   onViewHistory={onViewHistory}
+                  onMatchProperties={onMatchProperties}
                 />
               );
             })}
@@ -2374,6 +2390,16 @@ export default function RunoLeadBuckets({
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
                               </button>
+                              {onMatchProperties && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMatchProperties(lead)}
+                                  className="inline-flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 p-1.5 rounded-lg transition-colors cursor-pointer"
+                                  title="Match Saved Properties"
+                                >
+                                  <Building2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               {onViewHistory && (
                                 <button
                                   type="button"

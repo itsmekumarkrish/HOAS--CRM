@@ -14,12 +14,17 @@ import {
   LocationPingEntry,
   LocationStatus,
   PresenceStatus,
+  PropertyListing,
+  PropertyListingMode,
+  PropertyListingStatus,
   RunoDisposition,
   ShopVisitProof,
   SiteVisit,
   SiteVisitStatus,
   UserRole,
 } from '@/types/crm';
+import { SECURE_STAY_SEED_PROPERTIES } from '@/lib/propertiesSeed';
+import { BRAND } from '@/lib/tenantConfig';
 import { INITIAL_USERS } from '@/lib/mockData';
 import {
   decryptPasswordForAdmin,
@@ -523,6 +528,51 @@ export async function ensureDbReady(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_crm_ai_reports_date
       ON crm_ai_reports (report_date_ist DESC, created_at DESC)
     `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS crm_properties (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        locality TEXT NOT NULL,
+        city TEXT NOT NULL DEFAULT 'Bangalore',
+        property_type TEXT NOT NULL DEFAULT 'Independent House',
+        bhk TEXT NOT NULL DEFAULT '2 BHK',
+        listing_mode TEXT NOT NULL DEFAULT 'rent',
+        monthly_rent INTEGER NOT NULL DEFAULT 0,
+        deposit INTEGER NOT NULL DEFAULT 0,
+        maintenance_text TEXT,
+        area_sqft INTEGER,
+        furnishing TEXT,
+        facing TEXT,
+        parking TEXT,
+        portal_name TEXT NOT NULL DEFAULT 'Direct Owner',
+        listing_url TEXT,
+        owner_name TEXT,
+        owner_phone TEXT,
+        highlights TEXT,
+        photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+        status TEXT NOT NULL DEFAULT 'available',
+        added_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_crm_properties_mode_rent
+      ON crm_properties (listing_mode, monthly_rent ASC)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_crm_properties_status_updated
+      ON crm_properties (status, updated_at DESC)
+    `;
+    if (BRAND.isSecureStay) {
+      const cntRows = (await sql`SELECT COUNT(*)::int AS cnt FROM crm_properties`) as {
+        cnt?: number;
+      }[];
+      if ((Number(cntRows[0]?.cnt) || 0) === 0) {
+        await seedChandapuraProperties(sql);
+      }
+    }
 
     // Incremental sync tracking: updated_at columns + auto-touch triggers on crm_calls and crm_leads
     await sql`ALTER TABLE crm_calls ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ`;
@@ -1213,4 +1263,84 @@ export function mapShopVisitRow(row: Record<string, unknown>): ShopVisitProof {
     serverVerifiedAt: new Date(String(row.server_verified_at)).toISOString(),
     createdAt: new Date(String(row.created_at)).toISOString(),
   };
+}
+
+export function mapPropertyRow(row: Record<string, unknown>): PropertyListing {
+  const rawMode = String(row.listing_mode || 'rent');
+  const listingMode: PropertyListingMode =
+    rawMode === 'lease' || rawMode === 'sale' ? rawMode : 'rent';
+  const rawStatus = String(row.status || 'available');
+  const status: PropertyListingStatus =
+    rawStatus === 'shortlisted' || rawStatus === 'rented' ? rawStatus : 'available';
+
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    locality: String(row.locality),
+    city: String(row.city || 'Bangalore'),
+    propertyType: String(row.property_type || 'Independent House'),
+    bhk: String(row.bhk || '2 BHK'),
+    listingMode,
+    monthlyRent: Number(row.monthly_rent ?? 0),
+    deposit: Number(row.deposit ?? 0),
+    maintenanceText: row.maintenance_text ? String(row.maintenance_text) : undefined,
+    areaSqft:
+      row.area_sqft !== undefined && row.area_sqft !== null ? Number(row.area_sqft) : undefined,
+    furnishing: row.furnishing ? String(row.furnishing) : undefined,
+    facing: row.facing ? String(row.facing) : undefined,
+    parking: row.parking ? String(row.parking) : undefined,
+    portalName: String(row.portal_name || 'Direct Owner'),
+    listingUrl: row.listing_url ? String(row.listing_url) : undefined,
+    ownerName: row.owner_name ? String(row.owner_name) : undefined,
+    ownerPhone: row.owner_phone ? String(row.owner_phone) : undefined,
+    highlights: row.highlights ? String(row.highlights) : undefined,
+    photos: Array.isArray(row.photos) ? (row.photos as string[]) : [],
+    status,
+    addedBy: row.added_by ? String(row.added_by) : undefined,
+    createdAt: new Date(String(row.created_at || Date.now())).toISOString(),
+    updatedAt: new Date(String(row.updated_at || Date.now())).toISOString(),
+  };
+}
+
+export async function seedChandapuraProperties(sql: ReturnType<typeof getSql>): Promise<number> {
+  let inserted = 0;
+  for (const p of SECURE_STAY_SEED_PROPERTIES) {
+    const res = await sql`
+      INSERT INTO crm_properties (
+        id, title, locality, city, property_type, bhk, listing_mode,
+        monthly_rent, deposit, maintenance_text, area_sqft, furnishing,
+        facing, parking, portal_name, listing_url, owner_name, owner_phone,
+        highlights, photos, status, added_by, created_at, updated_at
+      ) VALUES (
+        ${p.id},
+        ${p.title},
+        ${p.locality},
+        ${p.city},
+        ${p.propertyType},
+        ${p.bhk},
+        ${p.listingMode},
+        ${p.monthlyRent},
+        ${p.deposit},
+        ${p.maintenanceText ?? null},
+        ${p.areaSqft ?? null},
+        ${p.furnishing ?? null},
+        ${p.facing ?? null},
+        ${p.parking ?? null},
+        ${p.portalName},
+        ${p.listingUrl ?? null},
+        ${p.ownerName ?? null},
+        ${p.ownerPhone ?? null},
+        ${p.highlights ?? null},
+        ${JSON.stringify(p.photos || [])}::jsonb,
+        ${p.status},
+        ${p.addedBy ?? 'SecureStay Catalog'},
+        ${p.createdAt}::timestamptz,
+        ${p.updatedAt}::timestamptz
+      )
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
+    `;
+    if ((res as unknown[]).length > 0) inserted++;
+  }
+  return inserted;
 }

@@ -11,9 +11,12 @@ import {
   mapCallRow,
   mapInvoiceRequestRow,
   mapLeadRow,
+  mapPropertyRow,
   mapSiteVisitRow,
   mapUsersForActor,
 } from '@/lib/db';
+import { SECURE_STAY_SEED_PROPERTIES } from '@/lib/propertiesSeed';
+import { BRAND } from '@/lib/tenantConfig';
 import { isSuperAdminUser } from '@/lib/permissions';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
 
@@ -37,6 +40,7 @@ export async function GET(request: Request) {
         attendance: [],
         invoiceRequests: [],
         siteVisits: [],
+        properties: BRAND.isSecureStay ? SECURE_STAY_SEED_PROPERTIES : [],
       });
     }
 
@@ -44,7 +48,7 @@ export async function GET(request: Request) {
     const sql = getSql();
 
     const serverNowMs = Date.now();
-    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows, syncVersions] =
+    const [userRows, leadRows, callRows, attendanceRows, invoiceRows, visitRows, propertyRows, syncVersions] =
       await Promise.all([
         sql`SELECT * FROM crm_users ORDER BY created_at ASC`,
         sql`SELECT * FROM crm_leads ORDER BY created_at DESC`,
@@ -52,6 +56,7 @@ export async function GET(request: Request) {
         sql`SELECT * FROM crm_attendance ORDER BY date DESC, check_in_time DESC`,
         sql`SELECT * FROM crm_invoice_requests ORDER BY created_at DESC`,
         sql`SELECT * FROM crm_site_visits ORDER BY visit_date ASC, visit_time ASC, created_at DESC`,
+        sql`SELECT * FROM crm_properties ORDER BY updated_at DESC, monthly_rent ASC, title ASC`,
         getSyncVersions(sql),
       ]);
 
@@ -93,6 +98,7 @@ export async function GET(request: Request) {
       attendance,
       invoiceRequests: (invoiceRows as Record<string, unknown>[]).map(mapInvoiceRequestRow),
       siteVisits: (visitRows as Record<string, unknown>[]).map(mapSiteVisitRow),
+      properties: (propertyRows as Record<string, unknown>[]).map(mapPropertyRow),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Bootstrap failed';

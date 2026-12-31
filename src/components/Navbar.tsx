@@ -17,6 +17,7 @@ import {
   ChevronDown,
   RefreshCw,
   MapPin,
+  Building2,
 } from 'lucide-react';
 import { CRMUser, PresenceStatus } from '@/types/crm';
 import { hasManagerPermission, isSuperAdminUser } from '@/lib/permissions';
@@ -25,6 +26,7 @@ import { PRESENCE_BADGE } from '@/lib/presence';
 export type TabId =
   | 'dashboard'
   | 'leads'
+  | 'properties'
   | 'calls'
   | 'followups'
   | 'attendance'
@@ -54,6 +56,7 @@ interface NavbarProps {
 const EMPLOYEE_BOTTOM_NAV: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
+  { id: 'properties', label: 'Properties', icon: <Building2 className="w-5 h-5" /> },
   { id: 'calls', label: 'Calls', icon: <Phone className="w-5 h-5" /> },
   { id: 'followups', label: 'Follow-ups', icon: <Calendar className="w-5 h-5" /> },
   { id: 'attendance', label: 'Attendance', icon: <Clock className="w-5 h-5" /> },
@@ -62,6 +65,7 @@ const EMPLOYEE_BOTTOM_NAV: { id: TabId; label: string; icon: React.ReactNode }[]
 const ADMIN_BOTTOM_NAV: { id: TabId | 'admin_menu'; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
+  { id: 'properties', label: 'Properties', icon: <Building2 className="w-5 h-5" /> },
   { id: 'calls', label: 'Calls', icon: <Phone className="w-5 h-5" /> },
   { id: 'field', label: 'Field Map', icon: <MapPin className="w-5 h-5" /> },
   { id: 'admin_menu', label: 'Menu', icon: <ShieldCheck className="w-5 h-5" /> },
@@ -70,6 +74,7 @@ const ADMIN_BOTTOM_NAV: { id: TabId | 'admin_menu'; label: string; icon: React.R
 const EMPLOYEE_DESKTOP_NAV: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <Home className="w-3.5 h-3.5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-3.5 h-3.5" /> },
+  { id: 'properties', label: 'Properties', icon: <Building2 className="w-3.5 h-3.5" /> },
   { id: 'calls', label: 'Call Logs', icon: <Phone className="w-3.5 h-3.5" /> },
   { id: 'followups', label: 'Follow-ups', icon: <Calendar className="w-3.5 h-3.5" /> },
   { id: 'attendance', label: 'Attendance', icon: <Clock className="w-3.5 h-3.5" /> },
@@ -78,6 +83,7 @@ const EMPLOYEE_DESKTOP_NAV: { id: TabId; label: string; icon: React.ReactNode }[
 const ADMIN_PRIMARY_NAV: { id: TabId; label: string; shortLabel?: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: <Home className="w-3.5 h-3.5" /> },
   { id: 'leads', label: 'Leads', icon: <Users className="w-3.5 h-3.5" /> },
+  { id: 'properties', label: 'Properties', icon: <Building2 className="w-3.5 h-3.5" /> },
   { id: 'calls', label: 'Call Logs', shortLabel: 'Calls', icon: <Phone className="w-3.5 h-3.5" /> },
   { id: 'followups', label: 'Follow-ups', icon: <Calendar className="w-3.5 h-3.5" /> },
   { id: 'attendance', label: 'Attendance', icon: <Clock className="w-3.5 h-3.5" /> },
@@ -162,6 +168,7 @@ export default function Navbar({
     ? [
         { id: 'dashboard', label: 'Home', icon: <Home className="w-5 h-5" /> },
         { id: 'leads', label: 'Leads', icon: <Users className="w-5 h-5" /> },
+        { id: 'properties', label: 'Properties', icon: <Building2 className="w-5 h-5" /> },
         { id: 'calls', label: 'Calls', icon: <Phone className="w-5 h-5" /> },
         { id: 'attendance', label: 'Attendance', icon: <Clock className="w-5 h-5" /> },
         { id: 'manager_menu', label: 'Team Tools', icon: <BarChart2 className="w-5 h-5" /> },

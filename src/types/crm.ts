@@ -340,3 +340,33 @@ export interface TeamRouteTrail {
   userId: string;
   points: { lat: number; lng: number; recordedAt: string }[];
 }
+
+export type PropertyListingMode = 'rent' | 'lease' | 'sale';
+export type PropertyListingStatus = 'available' | 'shortlisted' | 'rented';
+
+export interface PropertyListing {
+  id: string;
+  title: string;
+  locality: string;
+  city: string;
+  propertyType: string;
+  bhk: string;
+  listingMode: PropertyListingMode;
+  monthlyRent: number;
+  deposit: number;
+  maintenanceText?: string;
+  areaSqft?: number;
+  furnishing?: string;
+  facing?: string;
+  parking?: string;
+  portalName: string;
+  listingUrl?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  highlights?: string;
+  photos: string[];
+  status: PropertyListingStatus;
+  addedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}

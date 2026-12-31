@@ -237,6 +237,8 @@ export const INDUSTRY_UI = IS_SOFTWARE_SALES
 export const BRAND = {
   appName: rawAppName,
   shortName: rawShortName,
+  isSecureStay: isSecureStayBrand,
+  isHoas: isHoasBrand,
   crmLabel: `${rawShortName} CRM`,
   tagline: (process.env.NEXT_PUBLIC_APP_TAGLINE || 'Telecalling & Lead Management').trim(),
   logoUrl: customLogoEnv || (isSecureStayBrand ? '/logos/securestay-logo.png' : ''),

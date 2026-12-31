@@ -21,6 +21,7 @@ import SiteVisitModal, { SiteVisitAssignPayload, SiteVisitUpdatePayload } from '
 import LiveFieldTeamView from '@/components/LiveFieldTeamView';
 import ShopVisitCameraModal from '@/components/ShopVisitCameraModal';
 import AiVoiceAgentPanel from '@/components/AiVoiceAgentPanel';
+import PropertiesView from '@/components/PropertiesView';
 import { resolveEffectiveFieldTracking } from '@/lib/fieldTracking';
 import { BulkImportSummary, BulkUploadLeadPayload } from '@/components/BulkLeadUploadModal';
 import { INITIAL_CALL_LOGS, INITIAL_LEADS, INITIAL_USERS } from '@/lib/mockData';
@@ -40,7 +41,7 @@ import {
   isSuperAdminUser,
   matchesScopedUser,
 } from '@/lib/permissions';
-import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
+import { AttendanceRecord, BreakType, CallLog, CRMUser, InvoiceRequest, Lead, LeadStatus, ManagerPermissions, PresenceStatus, PropertyListing, RunoDisposition, SiteVisit, UserRole } from '@/types/crm';
 import { Sparkles } from 'lucide-react';
 
 const USERS_STORAGE_KEY = 'hoas_crm_users_v1';
@@ -102,6 +103,8 @@ export default function HomePage() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [invoiceRequests, setInvoiceRequests] = useState<InvoiceRequest[]>([]);
   const [siteVisits, setSiteVisits] = useState<SiteVisit[]>([]);
+  const [properties, setProperties] = useState<PropertyListing[]>([]);
+  const [matchedLeadForProperties, setMatchedLeadForProperties] = useState<Lead | null>(null);
   const [siteVisitModalState, setSiteVisitModalState] = useState<{
     mode: 'assign' | 'complete';
     lead?: Lead | null;
@@ -472,6 +475,9 @@ export default function HomePage() {
         // ignore
       }
     }
+    if (Array.isArray(data.properties)) {
+      setProperties(data.properties as PropertyListing[]);
+    }
   };
 
   const refreshFromCloud = async (activeSessionId?: string | null, forceReload = false) => {
@@ -633,6 +639,7 @@ export default function HomePage() {
       const validTabs: TabId[] = [
         'dashboard',
         'leads',
+        'properties',
         'calls',
         'followups',
         'attendance',
@@ -3287,6 +3294,10 @@ export default function HomePage() {
             onTrustScoreChange={handleTrustScoreChange}
             onCallLead={handleStartSimCall}
             onViewHistory={(t) => setHistoryTarget(t)}
+            onMatchProperties={(lead) => {
+              setMatchedLeadForProperties(lead);
+              navigateTab('properties');
+            }}
             invoiceRequests={invoiceRequests}
             onRequestInvoice={handleRequestInvoice}
             onSavePaymentProof={handleSavePaymentProof}
@@ -3297,6 +3308,17 @@ export default function HomePage() {
               setSiteVisitModalState({ mode: 'complete', visit })
             }
             onRescheduleFollowUp={handleRescheduleFollowUp}
+          />
+        )}
+        {activeTab === 'properties' && (
+          <PropertiesView
+            properties={properties}
+            currentUser={currentUser}
+            authToken={authTokenRef.current}
+            matchedLead={matchedLeadForProperties}
+            onClearMatchedLead={() => setMatchedLeadForProperties(null)}
+            onPropertiesUpdated={setProperties}
+            onShowToast={showToast}
           />
         )}
         {activeTab === 'calls' && (
